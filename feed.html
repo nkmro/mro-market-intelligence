@@ -801,6 +801,7 @@ font-size: 13px; padding: 2px 4px; display: none;
 .wk-t th.grp { background: #e7e3ef; }
 .wk-t td.sub { background: #f4f2f8; font-weight: 700; }
 .wk-t td.tot { background: var(--accent-soft); font-weight: 700; color: var(--accent); }
+.wk-t tr.wi-totrow td { border-top: 2px solid var(--accent); } .wk-t .wi-totn { font-weight: 400; font-size: 11.5px; } /* 2026-11-30 입력 표 합계 줄 */
 .wk-t td.na { color: #b0ada6; }
 .wk-t td.sticky, .wk-t th.sticky { position: sticky; left: 0; z-index: 1; }
 /* 고객사별 실적 표 머리글 고정 (2026-11-17 재홍님 요청, PC·휴대폰): 표 상자 안에서 세로로 넘기면 제목 2줄이 위에, 가로로 넘기면 구매사명 칸이 왼쪽에 남음 */
@@ -8996,6 +8997,11 @@ x += `<tr><td class="l sticky">${escapeHtml(r.name)}</td><td class="${three && !
 <td><input class="pf-in${chS ? ' wi-chgd' : ''}" id="wi-s-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.sales)}" placeholder="0">${chS ? `<div class="wi-orig">담당 원래 ${o.sales === null ? '빈칸' : wkFmtIn_(o.sales)}</div>` : ''}</td><td><input class="pf-in${chP ? ' wi-chgd' : ''}" id="wi-p-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.profit)}" placeholder="0">${chP ? `<div class="wi-orig">담당 원래 ${o.profit === null ? '빈칸' : wkFmtIn_(o.profit)}</div>` : ''}</td>
 <td><input class="pf-in pf-note" id="wi-n-${i}" maxlength="200" ${dis} value="${escapeHtml(r.note || '')}" placeholder="특이사항(선택)"></td></tr>`;
 });
+// 2026-11-30 재홍님: 입력 표 맨 아래 합계(팀장 = 팀 전체, 담당 = 내 담당 고객사). 숫자를 넣는 대로 바로 바뀜(wkInTotals_)
+if (d.rows.length) {
+const ps = d.rows.reduce(function (a, r) { return a + (r.prevSales || 0); }, 0), pp = d.rows.reduce(function (a, r) { return a + (r.prevProfit || 0); }, 0), anyPrev = d.rows.some(function (r) { return r.prevSales !== null || r.prevProfit !== null; });
+x += `<tr class="wi-totrow"><td class="l tot sticky">${asMgr ? '내 담당 합계' : '팀 합계'} <span class="wi-totn">${d.rows.length}곳</span></td><td class="tot"></td><td class="tot">${anyPrev ? wkFmtIn_(ps) : '—'}<br>${anyPrev ? wkFmtIn_(pp) : '—'}</td><td class="tot" id="wi-tot-s"></td><td class="tot" id="wi-tot-p"></td><td class="tot l" id="wi-tot-r"></td></tr>`;
+}
 x += `</table></div>`;
 const editBtn = !asMgr && d.edit && !wkEditOpen_ ? `<button class="wi-add" onclick="wkEditOpen_=true;wkCe_={};wkInMsg_='';wkRenderInput_()">✎ 고객사 정보 고치기</button>` : '';
 const editBox = !asMgr && d.edit && wkEditOpen_ ? wkCeHtml_(d) : '';
@@ -9029,6 +9035,7 @@ x += (editBtn ? `<div class="wi-addrow">${editBtn}</div>` : '') + editBox; // �
 if (wkInMsg_) x += `<div class="${/^✓/.test(wkInMsg_) ? 'wi-st' : 'wi-err'}" style="margin-top:6px">${escapeHtml(wkInMsg_)}</div>`;
 box.innerHTML = x;
 if (keep) keep.forEach(function (e, i) { [['wi-s-', e.sales], ['wi-p-', e.profit], ['wi-n-', e.note]].forEach(function (z) { const el = document.getElementById(z[0] + i); if (el && !el.disabled) el.value = z[1]; }); });
+wkInTotals_(); box.oninput = function (ev) { if (ev.target && /^wi-[sp]-\d+$/.test(ev.target.id || '')) wkInTotals_(); }; // 합계 줄: 입력칸 값으로 바로 계산
 wkInRendered_ = d;
 if (wkNote_) { const n = wkNote_; setTimeout(function () { if (wkNote_ !== n) return; wkNote_ = null; const el = document.querySelector('#wk-in .wi-note'); if (el) { el.classList.add('out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300); } }, 6000); }
 if (d.edit && wkEditOpen_) wkCeStatus_();
@@ -9169,6 +9176,19 @@ wkEditOpen_ = false; wkCe_ = {};
 await wkAfter_('✓ 고객사 ' + (r.rows || 0) + '곳 정보를 고쳤어요(' + (r.month || wkIn_.edit.month) + '월부터 적용).' + (r.warnings && r.warnings.length ? ' 사용을 끈 ' + r.warnings.join(', ') + '은(는) 이번 달 합계에서 빠져요.' : ''));
 }
 
+// 입력 표 합계 줄(2026-11-30): 지금 입력칸 값(쉼표 무시)을 더함. 빈칸·숫자 아님은 0으로 보고, 숫자가 하나도 없으면 '—'. 이익률 = 이익 합 ÷ 매출 합
+function wkInTotals_() {
+if (!wkIn_ || !document.getElementById('wi-tot-s')) return;
+let s = 0, p = 0, ns = 0, np = 0;
+wkIn_.rows.forEach(function (r, i) {
+const v = function (id) { const el = document.getElementById(id); const t = el ? String(el.value).replace(/,/g, '').trim() : ''; const n = t === '' ? NaN : Number(t); return isFinite(n) ? n : null; };
+const a = v('wi-s-' + i), b = v('wi-p-' + i);
+if (a !== null) { s += a; ns++; } if (b !== null) { p += b; np++; }
+});
+document.getElementById('wi-tot-s').textContent = ns ? wkFmtIn_(s) : '—';
+document.getElementById('wi-tot-p').textContent = np ? wkFmtIn_(p) : '—';
+document.getElementById('wi-tot-r').textContent = ns && np && s ? '이익률 ' + (Math.round(p / s * 1000) / 10).toFixed(1) + '%' : '';
+}
 function wkInEntries_() {
 return wkIn_.rows.map(function (r, i) {
 const g = function (id) { const el = document.getElementById(id); return el ? el.value : ''; };
