@@ -5351,6 +5351,17 @@ exports.savePerformanceTest = async (req, res) => {
 const weeklySales = require('./lib/weeklySales');
 const confirmedSales = require('./lib/confirmedSales'); // 2026-11-23 확정 실적
 const confirmedMail = require('./lib/confirmedMail'); // 2026-11-25 확정 실적 알림 메일(올림·담당 모두 확정)
+const salesTodo = require('./lib/salesTodo'); // 2026-11-30 실적 관리 팀장 할 일 NEW(주간 팀 확정 대기·확정 최종 확정 대기)
+// 할 일 문서 켜기/끄기. 실패해도 저장은 성공(배지만 늦게 맞음) — 로그만 남김. 끌 때는 문서가 있을 때만 지움
+async function salesTodoSync_(id, on, data) {
+  try {
+    const ref = firestore.collection(salesTodo.COLL).doc(id);
+    if (on) { await ref.set(Object.assign({}, data, { updatedAt: FieldValue.serverTimestamp() })); return 'ON'; }
+    const snap = await ref.get();
+    if (!snap.exists) return 'NONE';
+    await ref.delete(); return 'OFF';
+  } catch (e) { console.error('[salesTodo] ' + id + ' 갱신 실패(무시): ' + e); return 'FAILED'; }
+}
 // 확정 실적 알림 메일 예약(Firestore confirmedSalesMails). 실제 발송은 issueMailBatchTest의 runConfirmedMail_(회사 메일 비밀번호가 그 함수에만 연결).
 // 실패해도 올리기·확정은 그대로 성공(로그만) — 메일은 부가 기능
 async function cfMailMark_(kind, year, month, team, make) {
@@ -5393,7 +5404,13 @@ exports.getWeeklySalesTest = async (req, res) => {
     if (view === 'badge') {
       const snap = await firestore.collection(WEEKLY_STATE).doc('latest').get();
       const d = snap.exists ? snap.data() : null;
-      res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, key: d ? d.key : null, year: d ? d.year : null, month: d ? d.month : null, label: d ? d.label : null });
+      // 2026-11-30 팀장 할 일(salesTodo, 나를 받는 사람으로 적은 문서만 — 시트 안 읽음)
+      let todos = [];
+      try {
+        const ts = await firestore.collection(salesTodo.COLL).where('recipients', 'array-contains', String(auth.email || '').trim().toLowerCase()).get();
+        todos = salesTodo.forBadge(ts.docs.map(function (x) { return { id: x.id, data: x.data() }; }), Date.now());
+      } catch (te) { console.error('[salesTodo] 배지 읽기 실패(무시): ' + te); }
+      res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, key: d ? d.key : null, year: d ? d.year : null, month: d ? d.month : null, label: d ? d.label : null, todos: todos });
       return;
     }
     if (view !== 'ping' && view !== 'settings') { // settings: 2026-11-23 실적 관리 › 실적 설정(관리자) — ping과 같은 읽기 + 시트 줄 그대로
@@ -5726,6 +5743,15 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
       return n < want ? { ok: false, error: 'PARTIAL_WRITE', updatedCells: n } : { ok: true, updatedCells: n };
     };
     const cells = function (ws) { return ws.reduce(function (a, w) { return a + w.values.filter(function (v) { return v !== ''; }).length; }, 0); }; // 빈칸 쓰기(줄 비움)는 세지 않음
+    // 2026-11-30 팀장 할 일 NEW: 쓰기를 읽은 줄에 반영해 그 달(들)이 '담당 모두 확정 · 최종 확정 전'인지 다시 보고 켜고 끔
+    const cfTodo = async function (months, confWrites, progWrites) {
+      const confAfter = salesTodo.applyWrites(f.confRows, confWrites), progAfter = salesTodo.applyWrites(f.progRows, progWrites), y = Number(b.year), out = {};
+      for (const m of months) {
+        out[m] = await salesTodoSync_(salesTodo.confirmedId(lead.team, y, m), salesTodo.confirmedOn(confAfter, progAfter, y, m, lead.team),
+          { kind: 'confirmed', team: lead.team, year: y, month: m, recipients: salesTodo.recipients(mro.userRows, lead.team, ADMIN_EMAIL), markedAt: nowMs });
+      }
+      return out;
+    };
     if (b.action === 'cfPreview' || b.action === 'cfUpload') {
       const plan = confirmedSales.planUpload(Object.assign({}, common, { items: b.items, links: b.links, customers: f.customers, linkRows: f.linkRows, userRows: mro.userRows, mgrRows: f.mgrRows }));
       const summary = { team: plan.team, unlinked: plan.unlinked, weeklyNames: plan.weeklyNames, diff: plan.diff, reopen: plan.reopen, finalUndone: plan.finalUndone,
@@ -5737,6 +5763,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
         .concat(plan.progWrites.map(function (w) { return { range: q(confirmedSales.TAB_CPROG) + '!' + w.range, values: [w.values] }; }));
       const r = await write(data, cells(plan.linkWrites) + cells(plan.writes) + cells(plan.progWrites));
       if (r.ok) summary.mail = await cfMailMark_(confirmedMail.KIND_UPLOAD, plan.year, plan.month, plan.team, function (prev) { return confirmedMail.uploadRecord(prev, plan, nowMs); }); // 2026-11-25 올림 알림 메일
+      if (r.ok) summary.todo = await cfTodo([Number(plan.month)], plan.writes, plan.progWrites); // 다시 올려 확정이 다시 열리면 끔
       return Object.assign(r, r.ok ? summary : {});
     }
     if (b.action === 'cfLink') {
@@ -5754,6 +5781,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
         .concat(plan.writes.map(function (w) { return { range: q(confirmedSales.TAB_CONF) + '!' + w.range, values: [w.values] }; }))
         .concat(plan.progWrites.map(function (w) { return { range: q(confirmedSales.TAB_CPROG) + '!' + w.range, values: [w.values] }; }));
       const r = await write(data, cells(plan.mgrWrites) + cells(plan.writes) + cells(plan.progWrites));
+      if (r.ok) r.todo = await cfTodo((plan.months || []).map(Number), plan.writes, plan.progWrites); // 담당이 바뀌면 '모두 확정'이 바뀔 수 있음
       return Object.assign(r, { assigned: Object.keys(b.picks || {}).length, months: plan.months, kept: plan.kept, reopened: plan.reopened });
     }
     if (b.action === 'cfSave') {
@@ -5775,6 +5803,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
       const rec = confirmedMail.doneRecord(y, m, lead.team, confirmedSales.confRowsOf(f.confRows, y, m, lead.team), st, nowMs);
       if (rec) r.mail = await cfMailMark_(confirmedMail.KIND_DONE, y, m, lead.team, function () { return rec; });
     }
+    if (r.ok) r.todo = await cfTodo([Number(b.month)], [], [plan.write]); // 확정·확정 취소·최종 확정
     return Object.assign(r, { stage: plan.write.values[3] });
   } finally {
     await releaseLock(firestore, WEEKLY_LOCK_NAME, holderId);
@@ -5950,7 +5979,14 @@ exports.saveWeeklySalesTest = async (req, res) => {
           if (complete && Object.keys(counts).filter(function (x) { return counts[x]; }).every(function (x) { return x === who || mdone[x]; })) {
             try { mail = await markConfirmPending_(en, lead.team, nowMs); } catch (mkErr) { console.error('[weeklySales] 팀 확정 요청 예약 실패: ' + mkErr); mail = 'MARK_FAILED'; }
           }
-          return { ok: true, updatedCells: n, team: lead.team, manager: who, stage: stage, proxy: !asMgr, confirmMail: mail };
+          // 2026-11-30 팀장 할 일 NEW: 담당이 모두 완료 → 켬, 누가 [완료 취소] → 끔(지금 주차만 — 지난 주차는 관리자 일)
+          let todo = null;
+          if (en.isCurrent) {
+            const mdAfter = Object.assign({}, mdone); if (complete) mdAfter[who] = { by: email }; else delete mdAfter[who];
+            todo = await salesTodoSync_(salesTodo.weeklyId(lead.team), salesTodo.weeklyOn({ three: three, isCurrent: true, teamDone: false, counts: counts, mdone: mdAfter }),
+              { kind: 'weekly', team: lead.team, year: en.year, month: en.month, week: weeklySales.weekKeyOf(en.entry), label: en.entry.label, key: weeklySales.confirmKey(en.year, en.month, en.entry, lead.team), recipients: salesTodo.recipients(mro.userRows, lead.team, ADMIN_EMAIL), markedAt: nowMs });
+          }
+          return { ok: true, updatedCells: n, team: lead.team, manager: who, stage: stage, proxy: !asMgr, confirmMail: mail, todo: todo };
         }
         if (b.action === 'complete') {
           if (isDone) return { ok: false, error: 'ALREADY_DONE' };
@@ -5976,7 +6012,13 @@ exports.saveWeeklySalesTest = async (req, res) => {
           const cur = await ref.get();
           if (cur.exists && cur.data().key === key) await ref.delete();
         }
-        return { ok: true, updatedCells: n, team: lead.team, stage: stage, allDone: after.all, mailWaitMin: f.settings.결과메일대기분 };
+        // 2026-11-30 팀장 할 일 NEW: [팀 확정] → 끔, 팀 [완료 취소]인데 담당은 모두 완료 그대로 → 다시 켬(지금 주차만)
+        let todo = null;
+        if (three && en.isCurrent) {
+          todo = await salesTodoSync_(salesTodo.weeklyId(lead.team), salesTodo.weeklyOn({ three: three, isCurrent: true, teamDone: !!after.done[lead.team], counts: counts, mdone: mdone }),
+            { kind: 'weekly', team: lead.team, year: en.year, month: en.month, week: weeklySales.weekKeyOf(en.entry), label: en.entry.label, key: weeklySales.confirmKey(en.year, en.month, en.entry, lead.team), recipients: salesTodo.recipients(mro.userRows, lead.team, ADMIN_EMAIL), markedAt: nowMs });
+        }
+        return { ok: true, updatedCells: n, team: lead.team, stage: stage, allDone: after.all, mailWaitMin: f.settings.결과메일대기분, todo: todo };
       } finally {
         await releaseLock(firestore, WEEKLY_LOCK_NAME, holderId);
       }

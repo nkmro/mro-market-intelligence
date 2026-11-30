@@ -109,6 +109,7 @@
     margin-left: auto; background: #e24b4a; color: #fff;
     font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px;
   }
+  .nav-group-body .nav-item .nav-group-new { margin-right: 12px; } /* 2026-11-30 메뉴 옆 NEW(팀장 할 일) — 묶음 제목 NEW와 오른쪽 끝을 맞춤 */
   /* 1단계-라-나 (설계서 2-1): 인사평가 묶음 안 작은 제목 "역량평가 · 40%" */
   .nav-group-sub { font-size: 11px; color: rgba(255,255,255,.6); padding: 2px 12px 4px 30px; }
   .sidebar-bottom { margin-top: auto; border-top: 1px solid rgba(0,0,0,.08); padding: 10px 12px 16px; }
@@ -1208,8 +1209,8 @@ document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, 
       <div class="nav-group" id="nav-group-sales" data-group="sales" style="display:none;">
         <div class="nav-group-head" onclick="toggleNavGroup_('sales')"><span class="nav-group-caret">▼</span>실적 관리<span class="nav-group-new" id="nav-group-sales-new" style="display:none;">NEW</span></div>
         <div class="nav-group-body">
-          <div class="nav-item" id="nav-weekly" data-view="weekly" onclick="switchView('weekly')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="16" y1="2" x2="16" y2="6"></line><polyline points="7 16 10 13 13 15 17 11"></polyline></svg></span> 주간 실적</div>
-          <div class="nav-item" id="nav-confirmed" data-view="confirmed" onclick="switchView('confirmed')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></span> 확정 실적</div>
+          <div class="nav-item" id="nav-weekly" data-view="weekly" onclick="switchView('weekly')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="16" y1="2" x2="16" y2="6"></line><polyline points="7 16 10 13 13 15 17 11"></polyline></svg></span> 주간 실적<span class="nav-group-new" id="nav-weekly-new" style="display:none;">NEW</span></div>
+          <div class="nav-item" id="nav-confirmed" data-view="confirmed" onclick="switchView('confirmed')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></span> 확정 실적<span class="nav-group-new" id="nav-confirmed-new" style="display:none;">NEW</span></div>
           <div class="nav-item" id="nav-sales-settings" data-view="sales-settings" onclick="switchView('sales-settings')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span> 실적 설정</div>
         </div>
       </div>
@@ -2275,6 +2276,7 @@ function refreshOnResume() {
     if (currentView === 'items') tasks.push(loadItems());
     if (currentView === 'notif') { tasks.push(loadNotifNewPosts().then(function () { renderNotif(); updateNotifBadge(); })); }
     if (currentView === 'users') tasks.push(loadUsers());
+    if (document.getElementById('nav-group-sales').style.display !== 'none' && !wkMgrOnly_()) loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때 다시(Firestore만, 시트 안 읽음)
     refreshSessionViaWhoami_(); // 2026-11-16 최종 접속(K열) 기록용 — fire-and-forget, 위 작업과 무관
     Promise.all(tasks).finally(endAppActivating_);
   }, 600);
@@ -8260,6 +8262,7 @@ const timeoutId = setTimeout(function () { controller.abort(); }, 30000);
 const idem = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
 const res = await fetch(CLOUD_RUN_SAVE_WEEKLY_SALES_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ sessionToken: session ? session.sessionToken : null, idempotencyKey: idem }, body)), signal: controller.signal }).then(function (r) { return r.json(); });
 clearTimeout(timeoutId);
+if (res && res.ok && res.todo && !wkMgrOnly_()) loadWeeklyBadge_(); // 2026-11-30 팀 확정·최종 확정 등으로 할 일이 바뀌면 메뉴 NEW 바로 다시 그림(기다리지 않음)
 return compRateLimit_(res);
 } catch (e) { return null; }
 }
@@ -9333,19 +9336,29 @@ wkAddOpen_ = false;
 await wkAfter_('✓ ' + c.name + ' 을(를) 추가했어요. 이 표에서 바로 숫자를 넣을 수 있어요.');
 }
 // 메뉴 NEW: 서버가 알려 준 '가장 최근 4팀 완료 주차' 키를 이 기기에서 아직 안 열었으면 표시(기기별 — PC·휴대폰 따로)
+// 2026-11-30 재홍님: + 팀장 할 일(todos) — 주간 = 3단계 팀 담당 모두 입력 완료·팀 확정 전, 확정 = 담당 모두 확정·최종 확정 전.
+// 할 일 NEW는 확정할 때까지 모든 기기에 계속 보임(서버 salesTodo). '실적 관리' 묶음 + 해당 메뉴(주간 실적·확정 실적) 옆에 같이
+let wkTodos_ = [];
 async function loadWeeklyBadge_() {
 const res = await wkFetch_({ view: 'badge' });
-if (!res || !res.ok || !res.key) return;
-wkBadgeKey_ = res.key;
+if (!res || !res.ok) return;
+wkBadgeKey_ = res.key || null;
+wkTodos_ = Array.isArray(res.todos) ? res.todos : [];
+salesNewPaint_();
+}
+function salesNewPaint_() {
 let seen = null; try { seen = localStorage.getItem(WK_SEEN_KEY_); } catch (e) {}
-const el = document.getElementById('nav-group-sales-new');
-if (el) el.style.display = seen === res.key ? 'none' : 'inline-block';
+const latestNew = !!wkBadgeKey_ && seen !== wkBadgeKey_;
+const tw = wkTodos_.filter(function (x) { return x.kind === 'weekly'; }), tc = wkTodos_.filter(function (x) { return x.kind === 'confirmed'; });
+const show = function (id, on, title) { const el = document.getElementById(id); if (!el) return; el.style.display = on ? 'inline-block' : 'none'; el.title = on ? (title || '') : ''; };
+show('nav-weekly-new', latestNew || tw.length > 0, tw.map(function (x) { return x.team + '팀 ' + x.month + '월 ' + x.label + ' — 담당 모두 입력 완료, 팀 확정 대기'; }).join('\n'));
+show('nav-confirmed-new', tc.length > 0, tc.map(function (x) { return x.team + '팀 ' + x.month + '월 — 담당 모두 확정, 최종 확정 대기'; }).join('\n'));
+show('nav-group-sales-new', latestNew || tw.length > 0 || tc.length > 0, '');
 }
 function wkMarkSeen_(res) {
 if (!wkBadgeKey_ || !res || wkKeyOfRes_(res) !== wkBadgeKey_) return;
 try { localStorage.setItem(WK_SEEN_KEY_, wkBadgeKey_); } catch (e) {}
-const el = document.getElementById('nav-group-sales-new');
-if (el) el.style.display = 'none';
+salesNewPaint_(); // 4팀 완료 NEW만 해제 — 팀장 할 일 NEW는 확정할 때까지 그대로
 }
 </script>
 </body>
