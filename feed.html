@@ -802,10 +802,10 @@ font-size: 13px; padding: 2px 4px; display: none;
 .wk-team.done { background: #eef8f2; border-color: #bfe3cd; } .wk-team.done .ico { background: #2e8b57; } .wk-team.done em { color: #1d6b43; }
 .wk-team.ing { background: #fffaf0; border-color: #f0d58a; } .wk-team.ing .ico { background: #d9a21b; } .wk-team.ing em { color: #8a5a00; }
 .wk-team.none { background: #faf9f6; } .wk-team.none .ico { background: #b8b4ad; } .wk-team.none em { color: var(--text-muted); }
-.wk-t th.grp { background: #e7e3ef; }
+/* 2026-11-30 재홍님: 묶음 머리글(매출액·매출이익·이익률)도 다른 머리글과 같은 옅은 보라(--accent-soft) — 주간 입력 표와 통일. th.grp 표시는 남겨 둠 */
 .wk-t td.sub { background: #f4f2f8; font-weight: 700; }
 .wk-t td.tot { background: var(--accent-soft); font-weight: 700; color: var(--accent); }
-.wk-t tr.wi-totrow td { border-top: 2px solid var(--accent); } .wk-t .wi-totn { font-weight: 400; font-size: 11.5px; } /* 2026-11-30 입력 표 합계 줄 */
+.wk-t tr td.tot { border-top: 2px solid var(--accent); } .wk-t .wi-totn { font-weight: 400; font-size: 11.5px; } /* 2026-11-30 합계 줄 위 보라 굵은 선 — 주간 입력·주간 전사·확정 실적 모두(재홍님: 서식 통일) */
 .wk-t td.na { color: #b0ada6; }
 .wk-t td.sticky, .wk-t th.sticky { position: sticky; left: 0; z-index: 1; }
 /* 고객사별 실적 표 머리글 고정 (2026-11-17 재홍님 요청, PC·휴대폰): 표 상자 안에서 세로로 넘기면 제목 2줄이 위에, 가로로 넘기면 구매사명 칸이 왼쪽에 남음 */
@@ -8590,7 +8590,8 @@ function cfTable_(d, totLabel) {
     });
   });
   const t = d.total;
-  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)}</td><td class="tot">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot"></td></tr>`;
+  const totN = d.groups.reduce(function (n, g) { return n + (g.unlinked ? g.subs.length : 1); }, 0); // 2026-11-30 주간 입력 합계처럼 '○곳'(주간 고객사 묶음 수, 연결 안 된 곳은 하나씩)
+  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)} <span class="wi-totn">${totN}곳</span></td><td class="tot">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot"></td></tr>`;
   return h + '</table></div>';
 }
 // 고객사 연결(2026-11-25): 연결 안 된 곳 — 그 팀 팀장·관리자가 고르고 [연결 저장]. 연결 탭에 남아 다음 달부터 자동
