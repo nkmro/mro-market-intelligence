@@ -146,6 +146,9 @@
   .content { flex: 1; min-width: 0; }
 
   .header-stack { position: sticky; top: 0; z-index: 25; }
+  /* 2026-11-30 재홍님: 설치한 앱(아이폰 홈 화면)에는 Safari의 '끌어서 새로고침'이 없어 직접 만듦 — ptrSetup_() */
+  .ptr-pill { position: fixed; left: 50%; top: env(safe-area-inset-top, 0px); z-index: 60; transform: translate(-50%, -60px); background: #fff; color: var(--accent); border: 1px solid var(--border); border-radius: 18px; padding: 7px 14px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); pointer-events: none; opacity: 0; white-space: nowrap; }
+  .ptr-pill.ready { background: var(--accent); color: #fff; border-color: var(--accent); }
 
   .brand-header {
 display: flex; align-items: center; gap: 10px;
@@ -2270,6 +2273,56 @@ window.addEventListener('pageshow', function (e) {
   if (e.persisted || document.visibilityState === 'visible') refreshOnResume();
 });
 window.addEventListener('focus', refreshOnResume);
+
+// 2026-11-30 재홍님: 아이폰 홈 화면에 설치한 앱에는 Safari의 "끌어서 새로고침"이 없다(iOS가 설치한 웹앱엔 안 줌).
+// 설치한 앱(standalone)에서만, 화면 맨 위에서 아래로 충분히 끌었다 놓으면 Safari처럼 화면 전체를 새로 불러온다.
+// 주간·확정 실적·성과평가 화면이면 기존 ?view= 바로가기(init)로 같은 화면에 돌아온다. 저장 안 한 입력값이 있으면 새로고침하지 않는다.
+const PTR_PULL_PX = 60; // 끈 거리의 절반이 이만큼 넘으면 "놓으면 새로고침"(손가락 약 120px)
+let ptr_ = null;
+function ptrStandalone_() { try { return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
+function ptrCanStart_(target) {
+  if ((document.scrollingElement || document.documentElement).scrollTop > 0) return false;
+  const sb = document.getElementById('sidebar');
+  if (sb && sb.classList.contains('open')) return false;
+  const ae = document.activeElement;
+  if (ae && ae.matches && ae.matches('input, textarea, select')) return false; // 글자 입력 중(키보드 열림)에는 안 함
+  for (let el = target; el && el !== document.body; el = el.parentElement) {
+    if (el.matches && el.matches('.item-form-overlay, .sidebar')) return false;
+    if (el.scrollTop > 0) return false; // 품목 표·실적 표처럼 안쪽에서 따로 스크롤 중이면 그 스크롤이 우선
+  }
+  return true;
+}
+function ptrDirty_() { try { return wkInDirty_() || perfInDirty_(); } catch (e) { return false; } }
+function ptrPill_(text, ready, y) {
+  let el = document.getElementById('ptr-pill');
+  if (!el) { el = document.createElement('div'); el.id = 'ptr-pill'; el.className = 'ptr-pill'; document.body.appendChild(el); }
+  el.textContent = text; el.classList.toggle('ready', !!ready);
+  el.style.opacity = y > 0 ? '1' : '0';
+  el.style.transform = 'translate(-50%, ' + (y > 0 ? Math.min(y, PTR_PULL_PX + 20) : -60) + 'px)';
+}
+function ptrReloadUrl_() { return ['weekly', 'confirmed', 'perf'].indexOf(currentView) >= 0 ? location.pathname + '?view=' + currentView : location.pathname; }
+function ptrSetup_() {
+  if (!ptrStandalone_()) return;
+  document.addEventListener('touchstart', function (e) {
+    ptr_ = (e.touches.length === 1 && ptrCanStart_(e.target)) ? { y0: e.touches[0].clientY, d: 0 } : null;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!ptr_) return;
+    const dy = e.touches[0].clientY - ptr_.y0;
+    if (dy <= 0 || (document.scrollingElement || document.documentElement).scrollTop > 0) { ptr_ = null; ptrPill_('', false, 0); return; }
+    ptr_.d = dy / 2;
+    ptrPill_(ptr_.d >= PTR_PULL_PX ? '↻ 놓으면 새로고침' : '↓ 당겨서 새로고침', ptr_.d >= PTR_PULL_PX, ptr_.d);
+  }, { passive: true });
+  document.addEventListener('touchend', function () {
+    const p = ptr_; ptr_ = null;
+    if (!p || p.d < PTR_PULL_PX) { ptrPill_('', false, 0); return; }
+    if (ptrDirty_()) { ptrPill_('저장하지 않은 값이 있어 새로고침하지 않았어요', false, 40); setTimeout(function () { ptrPill_('', false, 0); }, 2500); return; }
+    ptrPill_('새로고침 중…', true, 40);
+    location.replace(ptrReloadUrl_());
+  }, { passive: true });
+  document.addEventListener('touchcancel', function () { ptr_ = null; ptrPill_('', false, 0); }, { passive: true });
+}
+ptrSetup_();
 
 async function pollForUpdates(opts) {
 pollLastStartAt = Date.now();
