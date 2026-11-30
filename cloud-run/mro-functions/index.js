@@ -462,8 +462,9 @@ exports.pollSignalTest = async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   const t0 = Date.now();
   try {
-    const { sessionToken } = req.body || {};
-    const auth = await authenticateSession(firestore, sessionToken);
+    const { sessionToken, focused } = req.body || {};
+    // 2026-11-30 A안: 앱이 보낸 "창이 맨 앞인지"(true/false)만 넘김 — 없으면(예전 앱) 예전과 똑같이 동작(lib/auth.js)
+    const auth = await authenticateSession(firestore, sessionToken, typeof focused === 'boolean' ? { focused: focused } : undefined);
     if (!auth.ok) {
       const serverMs = Date.now() - t0;
       res.status(auth.status).json(authFailureResponseBody_(serverMs, auth));

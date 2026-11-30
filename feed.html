@@ -2276,7 +2276,7 @@ if (CLOUD_RUN_POLLSIGNAL_URL) {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(function () { controller.abort(); }, 20000);
-    const cloudRes = await fetch(CLOUD_RUN_POLLSIGNAL_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionToken: session ? session.sessionToken : null }), signal: controller.signal }).then(function (r) { return r.json(); });
+    const cloudRes = await fetch(CLOUD_RUN_POLLSIGNAL_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionToken: session ? session.sessionToken : null, focused: pollFocused_() }), signal: controller.signal }).then(function (r) { return r.json(); });
     clearTimeout(timeoutId);
     if (cloudRes && cloudRes.ok) { res = cloudRes; __psCloudOk = true; }
   } catch (e) {}
@@ -3797,13 +3797,17 @@ function setLastNotifCount_(count) {
 function beginAppActivating_() { appActivating = true; }
 function endAppActivating_() { appActivating = false; }
 
+// 2026-11-30 A안: 이 창이 지금 맨 앞(보이고 + 선택됨)인지 — pollSignal에 실어 보내면 서버가 '앱 본 시각'으로 푸시 건너뛰기를 판단(lib/auth.js·pushSender.js)
+function pollFocused_() { try { return document.visibilityState === 'visible' && document.hasFocus(); } catch (e) { return true; } }
 // updateNotifBadge()를 부르는 모든 곳이 통과하는 유일한 알림 여부 판단 지점.
 function evaluateLocalNotification_(count) {
   if (appActivating) {
     setLastNotifCount_(count);
     return;
   }
-  if (lastNotifCount !== null && count > lastNotifCount && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+  // 2026-11-30 재홍님 선택 ①: 이 기기가 푸시 받기에 등록돼 있으면(mro_fcm_token) 화면 알림은 띄우지 않고 푸시만 — 같은 내용 두 번 방지
+  let pushRegistered = false; try { pushRegistered = !!localStorage.getItem('mro_fcm_token'); } catch (e) {}
+  if (!pushRegistered && lastNotifCount !== null && count > lastNotifCount && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     const diff = count - lastNotifCount;
     showLocalNotification('MRO 워크허브', '새 알림이 ' + diff + '건 있어요.');
   }

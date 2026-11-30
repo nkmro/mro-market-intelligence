@@ -43,7 +43,20 @@ async function touchSession(ref, expiresAtMs) {
 //   인증 성공:      { ok: true, email, ref, timings }
 // 호출부는 auth.timings가 undefined일 때는 응답 JSON에 timings 키를 넣지 않아야
 // (기존 MISSING_SESSION_TOKEN 응답에 timings 키가 전혀 없던 것과) 모양이 정확히 같아진다.
-async function authenticateSession(firestore, sessionToken) {
+// 2026-11-30 재홍님 승인(A안): 앱이 pollSignal 때 "이 창이 지금 맨 앞인지"(focused)를 보낸다. 맨 앞이면 세션 문서에
+// focusAt(마지막으로 앱을 본 시각)을 적고, lib/pushSender.js는 이 시각으로 "앱 보는 중"을 판단한다(다른 창 뒤·최소화면 푸시가 감).
+// 쓰기는 세션 연장과 한 번에 묶는다. 맨 앞이 아니고 focusAt이 아직 없으면 1번만 0(1970)으로 적어 "새 앱"임을 표시한다.
+// opts가 없으면(다른 함수들) 예전과 똑같다.
+const FOCUS_MIN_GAP_MS = SESSION_TOUCH_MIN_GAP_MS;
+function focusUpdate(session, focused, nowMs) {
+  if (focused === true) {
+    const f = session.focusAt && session.focusAt.toDate ? session.focusAt.toDate().getTime() : (session.focusAt ? new Date(session.focusAt).getTime() : NaN);
+    return !(nowMs - f < FOCUS_MIN_GAP_MS) ? { focusAt: new Date(nowMs) } : null;
+  }
+  if (focused === false && session.focusAt === undefined) return { focusAt: new Date(0) };
+  return null;
+}
+async function authenticateSession(firestore, sessionToken, opts) {
   if (!sessionToken) {
     return { ok: false, status: 400, error: 'MISSING_SESSION_TOKEN' };
   }
@@ -60,8 +73,14 @@ async function authenticateSession(firestore, sessionToken) {
   if (!(expiresAt.getTime() > Date.now())) {
     return { ok: false, status: 200, error: 'SESSION_EXPIRED', timings };
   }
-  await touchSession(sessionSnap.ref, expiresAt.getTime()); // 슬라이딩 세션 연장 (2026-11-25: 50초 안이면 건너뜀)
+  const fu = opts ? focusUpdate(session, opts.focused, Date.now()) : null;
+  if (fu) { // 2026-11-30 A안: 앱 본 시각을 세션 연장과 한 번에(연장이 필요 없으면 focusAt만)
+    try { await sessionSnap.ref.update(Object.assign(needsTouch(expiresAt.getTime(), Date.now()) ? { expiresAt: new Date(Date.now() + SESSION_TTL_MS) } : {}, fu)); }
+    catch (e) { console.error('touchSession 실패(무시): ' + e); }
+  } else {
+    await touchSession(sessionSnap.ref, expiresAt.getTime()); // 슬라이딩 세션 연장 (2026-11-25: 50초 안이면 건너뜀)
+  }
   return { ok: true, email: session.email, ref: sessionSnap.ref, timings };
 }
 
-module.exports = { authenticateSession, touchSession, needsTouch, SESSION_TTL_MS, SESSION_TOUCH_MIN_GAP_MS };
+module.exports = { authenticateSession, touchSession, needsTouch, focusUpdate, SESSION_TTL_MS, SESSION_TOUCH_MIN_GAP_MS };

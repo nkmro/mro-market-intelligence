@@ -77,7 +77,10 @@ async function getSessionActivity_(firestore, email) {
     const live = expiresAt > now;
     if (live) anyLive = true;
     const lastTouchedAt = expiresAt - SESSION_TTL_MS; // 위에서 require('./auth')로 가져온 바로 그 상수
-    if (now - lastTouchedAt < SESSION_ACTIVE_WINDOW_MS) recentlyActive = true;
+    // 2026-11-30 A안: 새 앱(focusAt 있음)은 "마지막으로 앱을 본 시각"으로 판단 — 다른 창 뒤·최소화면 앱 열림으로 치지 않음.
+    // focusAt이 없는 세션(아직 새 버전으로 접속 안 한 기기)은 예전처럼 마지막 활동 시각으로.
+    const focusAt = data.focusAt === undefined ? null : ((data.focusAt && data.focusAt.toDate) ? data.focusAt.toDate().getTime() : new Date(data.focusAt).getTime());
+    if ((focusAt === null ? now - lastTouchedAt : now - focusAt) < SESSION_ACTIVE_WINDOW_MS) recentlyActive = true;
     if (data.deviceId) deviceLive[data.deviceId] = deviceLive[data.deviceId] || live;
     else if (live) liveNoDevice = true;
   });
