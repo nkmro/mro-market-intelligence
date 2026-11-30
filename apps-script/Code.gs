@@ -2797,6 +2797,51 @@ Object.keys(agg).forEach(function (k) { Logger.log(k + ' → ' + agg[k].join('  
 Logger.log('AI ' + out.processedCount + '/' + prompts.length + '건 처리, 대상 ' + cases.length + '건, 게시 최소 점수 ' + minScore + ' (시트 쓰기 없음)');
 }
 
+// 2026-11-30 시험 b(시트 쓰기 없음, 편집기에서 직접 실행): testNewsScore1130 고친 판.
+// 고친 점: ① 본문 = 시트에 저장된 AI 요약(수집 때 AI가 본 숫자가 들어 있음). 제목 재검색은 기사 첫머리만 와서 숫자가 빠졌음 — 네이버 검색 안 함
+//          ② 기사마다 번호를 붙여 같은 이름끼리 결과가 섞이지 않게
+// 대상·기준 문장은 testNewsScore1130과 같음(TEST1130_OLD_SCORE_LINE_ / TEST1130_NEW_SCORE_LINES_). 호출: AI (대상 수 × 2기준 × 2회).
+function testNewsScore1130b() {
+const props = PropertiesService.getScriptProperties();
+const ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
+const posts = ss.getSheetByName('시황게시물').getDataRange().getValues().slice(1);   // C 원자재명 D 제목 E 요약 F 링크
+const rej = ss.getSheetByName('탈락뉴스').getDataRange().getValues().slice(1);       // C 원자재명 D 제목 E 요약 F 점수 G 링크 H 사유
+const rows = posts.map(function (r) { return { src: '게시', m: String(r[2]), title: String(r[3]), sum: String(r[4]), link: String(r[5]) }; })
+.concat(rej.map(function (r) { return { src: '탈락(' + r[7] + ',' + r[5] + '점)', m: String(r[2]), title: String(r[3]), sum: String(r[4]), link: String(r[6]) }; }));
+const byLink = function (part) { return rows.filter(function (x) { return x.link.indexOf(part) >= 0; }).pop(); };
+const picked = [];
+const add = function (label, row) { if (!row) { Logger.log(label + ': 시트에서 못 찾음 — 빼고 진행'); return; } if (!row.sum) { Logger.log(label + ': 저장 요약이 비어 있음 — 빼고 진행'); return; } if (picked.some(function (p) { return p.row.link === row.link; })) return; picked.push({ label: label, row: row }); };
+add('철 11/26 선정(물량 중심)', byLink('straightnews.co.kr/news/articleView.html?idxno=316198'));
+add('철 11/26 탈락(단가+%)', byLink('mdtoday.co.kr/news/articleView.html?idxno=627634'));
+add('펄프 11/30 브라질 생산자물가', rows.filter(function (x) { return x.m === '펄프' && (x.title + x.sum).indexOf('브라질') >= 0; }).pop());
+const INTL = /LME|런던금속|COMEX|뉴욕상품|상하이선물|SHFE|아람코|브렌트|WTI|NBSK|BHKP|국제 (구리|알루미늄|니켈|아연|펄프|유가|LPG)|수입물가|수입 단가/;
+rows.filter(function (x) { return INTL.test(x.sum); }).slice(-6).forEach(function (x) { add('국제 기준가격 · ' + x.m + ' · ' + x.src, x); });
+const cases = picked.map(function (p, i) {
+const c = { label: (i + 1) + '. ' + p.label, m: p.row.m, title: p.row.title, desc: p.row.sum };
+Logger.log(c.label + ' 입력(저장 요약) — 제목: ' + c.title + ' / 본문: ' + c.desc);
+return c;
+});
+const jobs = [], prompts = [];
+cases.forEach(function (c) {
+const base = buildSummarizePrompt_(c.m, c.title, c.desc);
+const oldLine = TEST1130_OLD_SCORE_LINE_.split('[M]').join('[' + c.m + ']');
+if (base.indexOf(oldLine) < 0) throw new Error('운영 지시문에서 점수 기준 문장을 못 찾음');
+const V = { '지금': base, '새 기준': base.replace(oldLine, TEST1130_NEW_SCORE_LINES_.split('[M]').join('[' + c.m + ']')) };
+Object.keys(V).forEach(function (v) { for (let k = 0; k < 2; k++) { jobs.push({ c: c, v: v }); prompts.push(V[v]); } });
+});
+const minScore = getSettings_().minPostScore;
+const out = callAIBatch_(prompts, new Date().getTime() + 240000);
+const agg = {};
+out.texts.forEach(function (text, i) {
+const j = jobs[i], key = j.c.label + ' | ' + j.v;
+const r = parseSummarizeResult_(text, j.c.title);
+const first = !agg[key];
+(agg[key] = agg[key] || []).push((r.relevant ? 'Y' : 'N') + '/' + (r.relevanceScore === null ? '-' : r.relevanceScore) + (r.relevant && (r.relevanceScore === null || r.relevanceScore >= minScore) ? '/게시후보' : '/탈락') + (first && r.summary ? ' 「' + r.summary + '」' : ''));
+});
+Object.keys(agg).forEach(function (k) { Logger.log(k + ' → ' + agg[k].join('  ||  ')); });
+Logger.log('AI ' + out.processedCount + '/' + prompts.length + '건 처리, 대상 ' + cases.length + '건, 게시 최소 점수 ' + minScore + ' (본문 = 저장 요약, 시트 쓰기 없음)');
+}
+
 /**
 * 2026-10-23: 수출입 통계 기준(buildSummarizePrompt_) 확인용 수동 테스트 — 편집기에서 직접 실행(트리거·자동 실행 없음).
 * 실제 AI(callAI_)를 6번 부른다. 기사 내용은 원문을 요약해 만든 시험용 문장(실제 수집 데이터 아님).
