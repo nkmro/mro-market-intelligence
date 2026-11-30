@@ -987,6 +987,10 @@ button.cm-tile:hover, button.cm-chip:hover { border-color: var(--accent); }
 .items-scroll-top { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 6px; }
 #items-scroll-top-inner { height: 1px; }
 .items-table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+/* 2026-11-30 재홍님: 스크롤해도 검색줄·표 머리글 고정 — 확정·주간 실적 표(.wk-scroll)와 같은 방식(표 상자 안에서 내려가고 머리글은 위에 붙음) */
+.items-toolbar { position: sticky; top: var(--header-stack-h, 0px); z-index: 4; background: var(--bg); padding: 8px 0; margin-top: -8px; }
+.items-table-wrap { max-height: calc(100vh - var(--header-stack-h, 0px) - 130px); overflow: auto; }
+.items-table thead th { position: sticky; top: 0; z-index: 2; background: var(--card); box-shadow: 0 1px 0 var(--border); }
 .items-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .items-table th { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 600; white-space: nowrap; }
 .items-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
