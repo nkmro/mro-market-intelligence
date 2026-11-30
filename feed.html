@@ -996,6 +996,7 @@ button.cm-tile:hover, button.cm-chip:hover { border-color: var(--accent); }
 .item-status-badge.active { background: #e3f3e9; color: #1e8449; }
 .item-status-badge.inactive { background: #f1f1f1; color: #888; }
 .item-form-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.wk-gmg { width: 380px; text-align: center; } .wk-gmg .ic { font-size: 34px; line-height: 1; } .wk-gmg .t { font-size: 16px; font-weight: 700; margin: 10px 0 8px; color: var(--accent); } .wk-gmg .m { font-size: 14px; line-height: 1.75; } .wk-gmg .pf-btn { margin-top: 18px; min-width: 120px; } /* 2026-11-30 가마감 안내 팝업 */
 .item-form-card { background: #fff; border-radius: 12px; padding: 24px; width: 420px; max-width: 90vw; max-height: 85vh; overflow-y: auto; }
 .item-form-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700; margin-bottom: 18px; }
 .team-lead-badge { background: #fdece9; color: #d35233; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 10px; }
@@ -1750,6 +1751,7 @@ if (view === 'perf-criteria') {
 loadPerfCriteriaPage();
 }
 if (view === 'weekly') {
+wkGmgArm_ = true; // 2026-11-30 가마감 안내 팝업: 메뉴로 들어올 때마다(wkGamagamNotice_)
 loadWeeklyPage();
 }
 if (view === 'sales-settings') {
@@ -8049,7 +8051,7 @@ wkRes_ = res;
 wkRender_(res);
 }
 function wkPick_(o) { wkSel_ = Object.assign({}, wkSel_, o); loadWeeklyPage(); }
-function wkSetTab_(t) { wkTab_ = t; if (wkRes_) wkRender_(wkRes_); }
+function wkSetTab_(t) { wkTab_ = t; if (t === 'in') wkGmgArm_ = true; if (wkRes_) wkRender_(wkRes_); } // 2026-11-30: [우리 팀 입력] 탭을 누를 때도 가마감 안내 팝업
 const WK_DOW_ = ['일', '월', '화', '수', '목', '금', '토'];
 function wkMd_(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); if (!m) return ''; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return Number(m[2]) + '/' + Number(m[3]) + '(' + WK_DOW_[d.getUTCDay()] + ')'; }
 // 주차 막대 기간: 같은 달이면 "11/6~9", 달이 바뀌면 "1/29~2/1" (2026-11-18 재홍님 요청)
@@ -9043,6 +9045,20 @@ wkInTotals_(); box.oninput = function (ev) { if (ev.target && /^wi-[sp]-\d+$/.te
 wkInRendered_ = d;
 if (wkNote_) { const n = wkNote_; setTimeout(function () { if (wkNote_ !== n) return; wkNote_ = null; const el = document.querySelector('#wk-in .wi-note'); if (el) { el.classList.add('out'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300); } }, 6000); }
 if (d.edit && wkEditOpen_) wkCeStatus_();
+wkGamagamNotice_(d);
+}
+// 2026-11-30 재홍님(A안): 가마감 주차에 입력 화면으로 들어올 때마다 안내 팝업 — 입력할 수 있는 사람만(팀장·담당·관리자, [입력 완료]·[팀 확정]으로 잠기면 안 뜸).
+// 들어올 때 = 주간 실적 메뉴·[우리 팀 입력] 탭(wkGmgArm_). 같은 화면에서 저장·팀 바꾸기로 표를 다시 그릴 때는 안 뜸.
+var wkGmgArm_ = false; // var: 메뉴 이동(1754행)이 이 줄보다 먼저 실행돼도 오류 없게
+function wkGamagamNotice_(d) {
+if (!wkGmgArm_) return;
+wkGmgArm_ = false;
+if (!d || !d.gamagam || !d.canEdit || !d.isCurrent || document.getElementById('wk-gmg-pop')) return;
+const o = document.createElement('div');
+o.className = 'item-form-overlay'; o.id = 'wk-gmg-pop';
+o.innerHTML = `<div class="item-form-card wk-gmg"><div class="ic">📦</div><div class="t">${escapeHtml(String(d.month))}월 가마감 실적 입력 주</div><div class="m">이번 주 실적은 <b>가마감 실적</b>을 기입하는 주입니다!<br>최대한 <b>입고를 감안하여</b> 입력 바랍니다!</div><button class="pf-btn pri" onclick="document.getElementById('wk-gmg-pop').remove()">확인</button></div>`;
+o.onclick = function (ev) { if (ev.target === o) o.remove(); };
+document.body.appendChild(o);
 }
 // 2026-11-18 팀장 겸임 2차(재홍님 선택: 팀 버튼 전환): 맡은 팀이 둘 이상인 팀장 = [맡은 팀] 버튼, 관리자 = [입력할 팀] 버튼(전 팀, 예전 드롭다운 대신 — 재홍님 통일 요청).
 // 팀마다 저장·완료·입력 방식은 따로(서버 myTeams·teams·team). 팀이 하나뿐이면 버튼 없음
