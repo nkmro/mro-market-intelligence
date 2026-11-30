@@ -5648,7 +5648,7 @@ function weeklyMgrTeam_(me, teams) {
 
 // ==== 실적 관리 › 확정 실적 (2026-11-23 재홍님 승인, 2단계 서버) — lib/confirmedSales.js ====
 // 같은 실적관리 파일의 탭 3개(실적-고객사연결·실적-확정·실적-확정진행) + 설정·고객사·연간계획을 한 번에 읽는다. 머리줄이 다르면 쓰지 않음
-const CF_ACTIONS = ['cfPreview', 'cfUpload', 'cfSave', 'cfConfirm', 'cfCancel', 'cfFinal', 'cfLink', 'cfAssign'];
+const CF_ACTIONS = ['cfPreview', 'cfUpload', 'cfSave', 'cfConfirm', 'cfCancel', 'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign']; // cfUnfinal 2026-11-30 최종 확정 취소
 async function cfFile_(client, fileId) {
   const q = competency.quoteTab;
   let vr;
@@ -5721,7 +5721,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
   const me = mro.me;
   if (!isAdmin && !(me && me.active && ['팀장', '담당'].indexOf(me.role) >= 0)) return { ok: false, error: 'FORBIDDEN' };
   if (['cfPreview', 'cfUpload'].indexOf(b.action) >= 0 && !isAdmin) return { ok: false, error: 'FORBIDDEN' };
-  if (['cfFinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장') return { ok: false, error: 'FORBIDDEN' }; // 2026-11-25 고객사 연결·담당 정하기 = 그 팀 팀장 + 관리자(팀은 cfTeam_)
+  if (['cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장') return { ok: false, error: 'FORBIDDEN' }; // 2026-11-25 고객사 연결·담당 정하기 = 그 팀 팀장 + 관리자(팀은 cfTeam_)
   if (!mro.fileId) return { ok: false, error: 'SALES_FILE_MISSING', year: Number(b.year) || null };
   const holderId = crypto.randomUUID();
   const gotLock = await acquireLock(firestore, WEEKLY_LOCK_NAME, holderId, { waitMs: WEEKLY_LOCK_WAIT_MS, staleMs: WEEKLY_LOCK_STALE_MS, pollMs: WEEKLY_LOCK_POLL_MS });
@@ -5794,6 +5794,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
     // 확정 = 자기 이름. 확정 취소 = 자기 이름(관리자는 고른 담당도). 최종 확정 = 그 팀 팀장·관리자
     const plan = b.action === 'cfConfirm' ? confirmedSales.planConfirm(Object.assign({}, common, { manager: myName, minNote: f.settings.확정비고최소글자, noteRows: f.noteRows }))
       : b.action === 'cfCancel' ? confirmedSales.planCancel(Object.assign({}, common, { manager: isAdmin && b.manager ? b.manager : myName }))
+      : b.action === 'cfUnfinal' ? confirmedSales.planUnfinal(common) // 2026-11-30 최종 확정 취소(그 팀 팀장·관리자 — 팀은 cfTeam_)
       : confirmedSales.planFinal(common);
     if (!plan.ok) return plan;
     const r = await write([{ range: q(confirmedSales.TAB_CPROG) + '!' + plan.write.range, values: [plan.write.values] }], cells([plan.write]));

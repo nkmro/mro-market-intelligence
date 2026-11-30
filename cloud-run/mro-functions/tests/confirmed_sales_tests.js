@@ -117,7 +117,7 @@ const ca = IX.slice(IX.indexOf('async function confirmedAction_'), IX.indexOf('/
 t('X1 저장: CF 동작은 기존 권한 확인 앞에서 confirmedAction_으로(담당도 들어올 수 있게)', sv.includes('CF_ACTIONS.indexOf(b.action) < 0) {') && sv.indexOf('return await confirmedAction_(') < sv.indexOf("const asMgr = !isAdmin && !!(mro.me"));
 t('X2 confirmedAction_: 올리기·미리보기는 관리자만(잠금 앞), 잠금 안에서 시트 다시 읽기, 쓰기는 perfBatchWrite_ 한 곳', ca.indexOf("['cfPreview', 'cfUpload'].indexOf(b.action) >= 0 && !isAdmin") < ca.indexOf('acquireLock(') &&
   ca.indexOf('acquireLock(') < ca.indexOf('cfFile_(client') && (ca.match(/perfBatchWrite_\(/g) || []).length === 1 && ca.includes('releaseLock(firestore, WEEKLY_LOCK_NAME, holderId)'));
-t('X7 최종 확정·고객사 연결 = 그 팀 팀장 + 관리자: 팀장·관리자 외 FORBIDDEN(잠금 앞), 팀장은 cfTeam_으로 맡은 팀만, 화면에 canFinal', ca.indexOf("if (['cfFinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장') return { ok: false, error: 'FORBIDDEN' };") >= 0 &&
+t('X7 최종 확정·고객사 연결 = 그 팀 팀장 + 관리자: 팀장·관리자 외 FORBIDDEN(잠금 앞), 팀장은 cfTeam_으로 맡은 팀만, 화면에 canFinal', ca.indexOf("if (['cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장') return { ok: false, error: 'FORBIDDEN' };") >= 0 /* 2026-11-30 cfUnfinal(최종 확정 취소)도 같은 권한 */ &&
   ca.indexOf("if (['cfFinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin") < ca.indexOf('acquireLock(') && ca.indexOf('cfTeam_(me, isAdmin,') > ca.indexOf('acquireLock(') && IX.includes("canFinal: isAdmin || me.role === '팀장'"));
 t('X3 확정 = 자기 이름만, 취소 = 관리자만 다른 담당', ca.includes("planConfirm(Object.assign({}, common, { manager: myName,") && ca.includes('manager: isAdmin && b.manager ? b.manager : myName'));
 const gv = IX.slice(IX.indexOf('async function confirmedView_'), IX.indexOf('async function confirmedAction_'));
@@ -172,7 +172,7 @@ t('L2c 최종 확정된 달에서 고쳐도 됨 — 그 달 줄은 안 바꾸고
 const PROG4 = PROG3.concat([[2026, 10, '동부', '담당 확정', '가담당', 'a', ''], [2026, 10, '동부', '담당 확정', '나담당', 'b', '']]);
 t('L4 담당이 모두 확정해도 연결 안 된 곳이 있으면 최종 확정 막힘(UNLINKED_LEFT 이름 목록), 연결하면 됨', cf('planFinal', { confRows: CONF3, progRows: PROG4 }).error === 'UNLINKED_LEFT' && cf('planFinal', { confRows: CONF3, progRows: PROG4 }).names.join() === '세온테크(주)' &&
   cf('planFinal', { confRows: CONF3.map(function (r) { const x = r.slice(); if (!x[4]) x[4] = '다온계열'; return x; }), progRows: PROG4 }).ok);
-t('L5 index: cfLink 동작·연결 탭·E칸 쓰기 1번, 보기에 canLink·withNames(팀장·관리자)', IX.includes("'cfFinal', 'cfLink', 'cfAssign']") && IX.includes('confirmedSales.planLink(') && IX.includes("canLink: isAdmin || me.role === '팀장'") && IX.includes("withNames: isAdmin || me.role === '팀장'"));
+t('L5 index: cfLink 동작·연결 탭·E칸 쓰기 1번, 보기에 canLink·withNames(팀장·관리자)', IX.includes("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign']") && IX.includes('confirmedSales.planLink(') && IX.includes("canLink: isAdmin || me.role === '팀장'") && IX.includes("withNames: isAdmin || me.role === '팀장'"));
 t('L6 화면: 올리기는 관리자만(버튼은 isAdmin일 때만), 파일 안 팀 한 번에, 팀마다 고른 연결 기억, 연결 저장·최종 확정 막힘 안내', FH.includes('if (r.isAdmin) h += cfUpHtml_(d);') && uiGrab('cfUpApply_').includes("action: 'cfUpload'") && uiGrab('cfUpApply_').includes('for (let i = 0; i < teams.length; i++)') &&
   uiGrab('cfUpTeam_').indexOf('links = {}') < 0 && uiGrab('cfLinkSave_').includes("action: 'cfLink'") && uiGrab('cfBar_').includes('연결해야 누를 수 있어요'));
 }

@@ -1,0 +1,28 @@
+// node tests/cf_unfinal_tests.js — 2026-11-30 확정 실적 [최종 확정 취소](lib/confirmedSales.js planUnfinal + index.js 권한 + feed.html 버튼). 가짜 값만.
+const path = require('path');
+const fs = require('fs');
+let pass = 0, fail = 0;
+const t = (n, ok, info) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  → ' + JSON.stringify(info))); };
+const cs = require(path.join(__dirname, '..', 'lib', 'confirmedSales.js'));
+const st = require(path.join(__dirname, '..', 'lib', 'salesTodo.js'));
+const conf = (name, mgr) => { const r = new Array(cs.CONF_COLS).fill(''); r[0] = 2026; r[1] = 11; r[2] = '가산'; r[3] = name; r[4] = name; r[6] = mgr; r[7] = 100; r[8] = 10; return r; };
+const confRows = [conf('가산정밀', '가산'), conf('나주금속', '나주')];
+const P = (stage, who) => [2026, 11, '가산', stage, who || '', 'x@nkmro.com', '2026-11-30 10:00'];
+const prog = [P(cs.ST_UPLOAD), P(cs.ST_CONFIRM, '가산'), P(cs.ST_CONFIRM, '나주'), P(cs.ST_FINAL)];
+const base = { year: 2026, month: 11, team: '가산', confRows: confRows, who: 'Lead@nkmro.com', nowMs: Date.UTC(2026, 10, 30, 3) };
+let r = cs.planUnfinal(Object.assign({ progRows: prog }, base));
+t('U1 최종 확정된 달 → 진행 탭 다음 줄에 \'최종 확정 풀림\' 한 줄', r.ok && r.write.range === 'A6:G6' && r.write.values[3] === cs.ST_UNFINAL && r.write.values[4] === '' && r.write.values[5] === 'lead@nkmro.com', r);
+const after = prog.concat([r.write.values]);
+const s = cs.stateOf(after, 2026, 11, '가산');
+t('U2 취소 뒤 상태: 최종 확정 없음 · 담당 확정 2명 그대로', s.final === null && !!s.confirmed['가산'] && !!s.confirmed['나주'], s);
+t('U3 다시 [최종 확정] 가능(planFinal ok)', cs.planFinal(Object.assign({ progRows: after }, base)).ok === true);
+t('U4 최종 확정 전 달 → NOT_FINAL / 줄 없는 달 → NO_DATA', cs.planUnfinal(Object.assign({}, base, { progRows: prog.slice(0, 3) })).error === 'NOT_FINAL' && cs.planUnfinal(Object.assign({}, base, { month: 10, progRows: prog })).error === 'NO_DATA');
+t('U5 취소 뒤 팀장 할 일 NEW 다시 켜짐(담당 모두 확정·최종 확정 전)', st.confirmedOn(confRows, after, 2026, 11, '가산') === true && st.confirmedOn(confRows, prog, 2026, 11, '가산') === false);
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+t('I1 cfUnfinal: 확정 실적 동작 목록·권한(그 팀 팀장·관리자 = cfFinal과 같음)·계획 연결', SRC.indexOf("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'") > 0 && SRC.indexOf("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장'") > 0 && SRC.indexOf("b.action === 'cfUnfinal' ? confirmedSales.planUnfinal(common)") > 0);
+t('I2 쓰기 뒤 팀장 할 일 갱신(cfTodo) 경로를 그대로 탐', SRC.indexOf("if (r.ok) r.todo = await cfTodo([Number(b.month)], [], [plan.write]);") > 0);
+const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
+t('F1 버튼은 최종 확정 권한(canFinal) + 최종 확정된 달에만, 한 번 더 묻기', H.indexOf('if (r.canFinal && d.final) {') > 0 && H.indexOf('onclick="cfUnfinalAsk_(true)">최종 확정 취소</button>') > 0 && H.indexOf('onclick="cfUnfinal_()">') > 0);
+t('F2 cfUnfinal 요청 · 오류 문구 NOT_FINAL · 다시 불러오면 묻기 닫힘', H.indexOf("cfPost_({ action: 'cfUnfinal' })") > 0 && H.indexOf("NOT_FINAL: '") > 0 && H.indexOf('cf_.unfinalAsk = false; // 2026-11-30') > 0);
+console.log('cf_unfinal_tests: ' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

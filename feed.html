@@ -887,6 +887,7 @@ font-size: 13px; padding: 2px 4px; display: none;
 .cf-t td.cf-notecell { white-space: normal; min-width: 240px; }
 .cf-note { width: 100%; min-width: 220px; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.5; padding: 5px 8px; border: 1px solid #c9c5d8; border-radius: 6px; resize: none; overflow: hidden; display: block; } /* 2026-11-25 묶음 비고: 글이 길면 칸이 아래로 늘어남 */ .cf-note.bad { border-color: #b3413a; background: #fdf3f1; }
 .cf-cnt { display: block; font-size: 10.5px; color: #1d6b43; text-align: right; } .cf-cnt.bad { color: #b3413a; } .cf-cnt.cf-left { text-align: left; margin-top: 3px; }
+.cf-unfinal-ask { font-size: 12.5px; font-weight: 700; color: #9a5b00; background: #fff1d6; border-radius: 8px; padding: 5px 10px; } .pf-btn.cf-unfinal-yes { color: var(--danger); border-color: #e8b4b0; } /* 2026-11-30 최종 확정 취소 묻기 */
 /* 2026-11-30 재홍님: 달성률은 주간 실적처럼 보통 글자(초록·빨강 굵게 없앰) — cfRate_의 up/dn 표시는 남겨 둠 */
 .cf-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; } .cf-bar .pf-mut { font-size: 12.5px; }
 .cf-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #fdecea; color: #b3413a; font-weight: 700; margin: 0 4px 0 0; } .cf-tag.cf-tag-g { background: #e3f3ea; color: #1d6b43; }
@@ -8290,7 +8291,7 @@ let cf_ = { year: null, month: null, team: null, res: null, edits: {}, notes: {}
 const CF_ERR_ = {
   CF_TAB_MISSING: "실적관리 파일에 확정 실적 탭(실적-고객사연결·실적-확정·실적-확정진행·실적-담당지정·실적-확정비고)이 없어요. 관리자에게 알려 주세요.",
   CF_HEADER: '확정 실적 탭 머리줄이 달라요. 관리자에게 알려 주세요.', UNLINKED: '주간 고객사와 연결이 안 된 고객사가 있어요. 모두 골라 주세요.',
-  BAD_LINK: '고른 주간 고객사가 목록에 없어요. 새로고침 후 다시 골라 주세요.', NO_DATA: '이 달에 올린 확정 실적이 없어요.', FINAL_DONE: '이미 최종 확정된 달이에요.',
+  BAD_LINK: '고른 주간 고객사가 목록에 없어요. 새로고침 후 다시 골라 주세요.', NO_DATA: '이 달에 올린 확정 실적이 없어요.', NOT_FINAL: '최종 확정된 달이 아니에요. 새로고침해 주세요.', FINAL_DONE: '이미 최종 확정된 달이에요.',
   SALES_LOCKED: '매출은 고칠 수 없어요(계산서 기준).', NOT_MY_CUSTOMER: '내 담당 고객사가 아니에요. 새로고침 후 다시 해 주세요.', MY_DONE: '이미 [확정]했어요. [확정 취소] 뒤에 고쳐 주세요.',
   MANAGERS_NOT_DONE: '아직 [확정]하지 않은 담당이 있어요', NO_MANAGER: '담당이 정해지지 않은 고객사가 있어요(팀장 없음)', ALREADY_DONE: '이미 [확정]했어요.', NOT_DONE: '확정 상태가 아니에요.',
   BAD_MONTH: '엑셀의 매출마감일을 읽지 못했어요.', NO_ROWS: '확정할 내 고객사가 없어요.', TOO_MANY: '고객사가 너무 많아요(2,000곳까지).', DUPLICATE_CUSTOMER: '같은 이름이 두 번 있어요.',
@@ -8478,6 +8479,7 @@ function cfOutXlsx_(info, rows) {
 async function loadConfirmedPage(keepMsg) {
   const root = document.getElementById('confirmed-view');
   const reqNo = ++cfReq_;
+  cf_.unfinalAsk = false; // 2026-11-30 최종 확정 취소 묻기는 화면을 다시 불러오면 닫힘
   if (!keepMsg) { cf_.msg = null; }
   if (!cf_.res) root.innerHTML = `<div class="feed-loading"><span class="mro-spinner"></span>불러오는 중...</div>`;
   const res = await wkFetch_({ view: 'confirmed', year: cf_.year || undefined, month: cf_.month || undefined, team: cf_.team || undefined });
@@ -8672,6 +8674,11 @@ function cfBar_() {
     const left = d.managers.filter(function (m) { return !m.done; }).map(function (m) { return m.name; }), loose = (d.unlinked || []).length;
     h += `<button type="button" class="btn-primary" ${left.length || loose || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfFinal_()">최종 확정</button><span class="pf-mut">${loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' + (left.length ? ' · ' : '') : ''}${left.length ? escapeHtml(left.join('·')) + ' 담당 확정 뒤 누를 수 있어요' : (loose ? '' : '담당 모두 확정 ✓')}</span>`;
   }
+  // 2026-11-30 재홍님: [최종 확정 취소] — 최종 확정한 사람과 같은 권한(그 팀 팀장·관리자). 한 번 더 묻고 실행, 담당 확정은 그대로
+  if (r.canFinal && d.final) {
+    h += cf_.unfinalAsk ? `<span class="cf-unfinal-ask">최종 확정을 취소할까요? 임원 화면·출력에서 이 달이 빠져요(담당 확정은 그대로).</span><button type="button" class="pf-btn cf-unfinal-yes" ${busy} onclick="cfUnfinal_()">${cf_.busy ? '취소하는 중...' : '네, 최종 확정 취소'}</button><button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(false)">아니요</button>`
+      : `<button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(true)">최종 확정 취소</button><span class="pf-mut">고칠 게 생기면 취소 → 담당 [확정 취소]·수정·[확정] → 다시 [최종 확정]</span>`;
+  }
   if (ch.length) h += `<span class="pf-mut"><span class="csp-chg">바뀐 곳 ${ch.length}곳</span></span>`;
   el.innerHTML = h;
 }
@@ -8697,6 +8704,13 @@ async function cfConfirm_() {
 async function cfCancel_(name) {
   const res = await cfPost_(Object.assign({ action: 'cfCancel' }, name ? { manager: name } : {}));
   cf_.msg = res && res.ok ? { ok: true, text: (name ? name + ' 담당 ' : '') + '확정을 취소했어요. 다시 고칠 수 있어요.' } : { text: cfErr_(res) };
+  loadConfirmedPage(true);
+}
+function cfUnfinalAsk_(on) { cf_.unfinalAsk = !!on; cfBar_(); }
+async function cfUnfinal_() {
+  const res = await cfPost_({ action: 'cfUnfinal' });
+  cf_.unfinalAsk = false;
+  cf_.msg = res && res.ok ? { ok: true, text: '최종 확정을 취소했어요. 담당은 [확정 취소] 후 고칠 수 있고, 다 되면 다시 [최종 확정]해 주세요.' } : { text: cfErr_(res) };
   loadConfirmedPage(true);
 }
 async function cfFinal_() {

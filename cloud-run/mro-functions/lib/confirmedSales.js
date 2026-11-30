@@ -394,6 +394,14 @@ function planFinal(p) {
   if (rows.some(function (r) { return !r.manager; })) return { ok: false, error: 'NO_MANAGER', names: rows.filter(function (r) { return !r.manager; }).map(function (r) { return r.name; }) };
   return { ok: true, write: progRow_(p, team, ST_FINAL, '') };
 }
+// 2026-11-30 재홍님: [최종 확정 취소] — 그 팀 팀장·관리자(index.js 권한은 cfFinal과 같음). 진행 탭에 '최종 확정 풀림' 한 줄만(담당 확정은 그대로)
+function planUnfinal(p) {
+  const year = Number(p.year), month = Number(p.month), team = cfTeam(p.team);
+  const rows = confRowsOf(p.confRows, year, month, team), st = stateOf(p.progRows, year, month, team);
+  if (!rows.length) return { ok: false, error: 'NO_DATA' };
+  if (!st.final) return { ok: false, error: 'NOT_FINAL' };
+  return { ok: true, write: progRow_(p, team, ST_UNFINAL, '') };
+}
 
 // 고객사 연결·연결 고치기(그 팀 팀장·관리자, 2026-11-25 재홍님). p = { year, month(보고 있는 달), team, links:{ 시스템구매사명: 주간고객사명 }, confRows, linkRows, progRows, customers, who, nowMs }
 // - 주간고객사명 = 보고 있는 달의 주간 고객사 이름, 또는 시스템 이름 그대로(새 고객사로 따로)
@@ -458,5 +466,5 @@ module.exports = {
   ST_UPLOAD, ST_REUPLOAD, ST_CONFIRM, ST_CANCEL, ST_REOPEN, ST_FINAL, ST_UNFINAL,
   TAB_MGR, mgrMap, planAssign, teamManagers, TAB_NOTE, noteMap,
   cfTeam, checkHeaders, peopleOf, leadOf, assign, weeklyCustomers, linkMap, stateOf, confRowsOf, managersIn,
-  planUpload, buildView, monthsOf, planEdit, planConfirm, planCancel, planFinal, noteLen, planLink, UNLINKED_GROUP
+  planUpload, buildView, monthsOf, planEdit, planConfirm, planCancel, planFinal, planUnfinal, noteLen, planLink, UNLINKED_GROUP
 };
