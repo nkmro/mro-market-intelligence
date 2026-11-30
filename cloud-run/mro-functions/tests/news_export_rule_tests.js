@@ -38,11 +38,17 @@ const keep = [
   '기술·비교 기사(예: ○배 저렴하다, ○배 가볍다, ○배 오래간다)에 나오는 비교 수치는 시황 수치가 아니야.',
   '요약에 \'시황 수치가 없다\'',
   '반드시 [프로필렌] 바로 옆에 명시된 숫자와 방향(상승/하락/%)만 근거로 판단하고',
-  '1(약함)~5(매우 강함) 정수로 평가해 relevanceScore에 담고, 관련 없으면 relevanceScore는 0으로 둬.',
+  '아래 기준으로 1~5 정수를 relevanceScore에 담고, 관련 없으면 relevanceScore는 0으로 둬.', // 2026-11-30 점수 기준 구체화(c61c1ef)로 문장이 바뀜
   'summary는 반드시 한국어(한글)로만 작성해.',
   '{"relevant": true 또는 false, "summary": "요약 또는 빈 문자열", "relevanceScore": 관련 있으면 1~5 정수, 관련 없으면 0}'
 ];
 keep.forEach(function (k, i) { check('K' + (i + 1) + ' ' + k.slice(0, 24), p.indexOf(k) >= 0); });
+
+console.log('── N: 2026-11-30 점수 기준 구체화 ──');
+check('N1 5점 = 단가 금액 + 오름·내림 폭', p.indexOf('- 5: [프로필렌]의 단가 금액(원·달러 / 톤·kg·리터 등)과 그 오름·내림 폭(금액이나 %)이 함께 있음.') >= 0);
+check('N2 4점 = 둘 중 하나 / 3 이하 = 물량 중심', p.indexOf('- 4: [프로필렌]의 단가 금액이나 가격 오름·내림 폭(%) 중 하나만 있음') >= 0 && p.indexOf('- 3 이하: 수요·생산·판매 같은 물량 수치가 중심') >= 0);
+check('N3 특정 나라 안 통계만 → 최대 3, 국제 기준가격은 예외', p.indexOf('relevanceScore는 최대 3으로 줘') >= 0 && p.indexOf('세계 기준이 되는 국제 가격은 이 제한에 해당하지 않아.') >= 0);
+check('N4 옛 점수 문장은 지시문에 없음', p.indexOf('1(약함)~5(매우 강함)') < 0);
 
 console.log('── T: 수동 시험 함수 ──');
 check('T1 testExportNewsRule 있음', code.indexOf('\nfunction testExportNewsRule() {') >= 0);

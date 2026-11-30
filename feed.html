@@ -880,14 +880,14 @@ font-size: 13px; padding: 2px 4px; display: none;
 .cf-link { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; } .cf-link td { padding: 6px 8px; border-top: 1px solid #f0e6c4; }
 .cf-link select { font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid #c9c5d8; border-radius: 6px; max-width: 220px; }
 .cf-why { font-size: 12.5px; color: var(--text-muted); margin: 4px 0 8px; } .cf-why summary { cursor: pointer; color: #8a5a00; font-weight: 700; }
-.cf-t td.grp { background: #f6f4fb; font-weight: 800; color: var(--accent); } .cf-t td.grp.sticky { border-left: 3px solid var(--accent); }
+.cf-t td.grp { background: #f4f2f8; font-weight: 700; } /* 2026-11-30 재홍님: 묶음 줄 = 주간 실적 '소계' 줄과 같은 연보라 바탕·검은 굵은 글자(보라 글자·왼쪽 막대 없앰) */
 .cf-t td.sys { padding-left: 22px !important; color: #333; } .cf-k { display: block; font-size: 10.5px; color: #b3413a; font-weight: 400; }
 .cf-in { width: 92px; text-align: right; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c5d8; border-radius: 6px; } .cf-in.chg { border-color: var(--accent); background: #f2eaf6; font-weight: 700; }
 .cf-orig { display: block; font-size: 10.5px; color: #9a9a9a; } .cf-orig.chg { color: #b3413a; }
 .cf-t td.cf-notecell { white-space: normal; min-width: 240px; }
 .cf-note { width: 100%; min-width: 220px; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.5; padding: 5px 8px; border: 1px solid #c9c5d8; border-radius: 6px; resize: none; overflow: hidden; display: block; } /* 2026-11-25 묶음 비고: 글이 길면 칸이 아래로 늘어남 */ .cf-note.bad { border-color: #b3413a; background: #fdf3f1; }
 .cf-cnt { display: block; font-size: 10.5px; color: #1d6b43; text-align: right; } .cf-cnt.bad { color: #b3413a; } .cf-cnt.cf-left { text-align: left; margin-top: 3px; }
-.cf-rate.up { color: #1d6b43; font-weight: 700; } .cf-rate.dn { color: #b3413a; font-weight: 700; }
+/* 2026-11-30 재홍님: 달성률은 주간 실적처럼 보통 글자(초록·빨강 굵게 없앰) — cfRate_의 up/dn 표시는 남겨 둠 */
 .cf-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; } .cf-bar .pf-mut { font-size: 12.5px; }
 .cf-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #fdecea; color: #b3413a; font-weight: 700; margin: 0 4px 0 0; } .cf-tag.cf-tag-g { background: #e3f3ea; color: #1d6b43; }
 .cf-x { border: 0; background: transparent; color: #1d6b43; font: inherit; font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 0 0 0 2px; }
@@ -8570,7 +8570,7 @@ function cfGroupNote_(g, gi, d) {
   return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` : '<span class="pf-mut">—</span>';
 }
 function cfTable_(d, totLabel) {
-  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t cf-t"><tr class="wk-h1"><th class="sticky" rowspan="2">구매사명</th><th colspan="3">매출</th><th colspan="3">이익</th><th rowspan="2">비고 <small>(묶음마다 · 확정 전 ${d.minNote}자 이상)</small></th></tr><tr class="wk-h2"><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr>`;
+  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t cf-t"><tr class="wk-h1"><th class="sticky" rowspan="2">구매사명</th><th colspan="3" class="grp">매출액 (천원)</th><th colspan="3" class="grp">매출이익 (천원)</th><th rowspan="2">비고 <small>(묶음마다 · 확정 전 ${d.minNote}자 이상)</small></th></tr><tr class="wk-h2"><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr>`;
   d.groups.forEach(function (g, gi) {
     if (g.unlinked) { h += `<tr><td class="l sticky grp cf-loose">⚠ ${escapeHtml(g.name)} (${g.subs.length}곳)</td><td class="grp cf-loose" colspan="7" style="text-align:left;font-weight:400">주간 고객사와 연결되면 그 묶음 아래로 옮겨져요 · 팀장이 위에서 연결</td></tr>`; }
     else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
