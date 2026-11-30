@@ -2735,6 +2735,68 @@ Logger.log((i + 1) + '회: ' + (r.relevant ? 'Y' : 'N') + '/' + (r.relevanceScor
 Logger.log('AI ' + out.processedCount + '/3건 처리, 게시 최소 점수 ' + minScore + ', 지시문: 운영 buildSummarizePrompt_ 그대로');
 }
 
+// 2026-11-30 시험(시트 쓰기 없음, 편집기에서 직접 실행): 시황 점수 기준을 구체적으로 — 지금 운영 지시문 vs 새 기준 문장 비교.
+// 새 기준: 5 = 단가 금액 + 오름·내림 폭 / 4 = 둘 중 하나 / 3 이하 = 물량 중심·가격 흐릿 / 특정 나라 안 통계만 있고 국내 영향 없음 = 최대 3(A안).
+// 대상: ① 11/26 철 선정 기사·탈락 기사 ② 11/30 펄프 브라질 생산자물가 기사 ③ 시트(시황게시물·탈락뉴스)에서 국제 기준가격 기사(LME·COMEX·아람코 등) 최근 6건.
+// 입력: 링크로 시트 행을 찾고 네이버 뉴스 재검색으로 같은 링크의 짧은 본문을 씀. 못 찾으면 저장된 요약을 본문 대신 씀(로그에 표시).
+// 호출: 네이버 최대 9회 + AI (대상 수 × 2기준 × 2회) — callAIBatch_ 한 번에.
+const TEST1130_OLD_SCORE_LINE_ = '관련 있으면 이 기사가 [M]의 시황(가격/수급) 변화를 얼마나 구체적이고 직접적으로 반영하는지 1(약함)~5(매우 강함) 정수로 평가해 relevanceScore에 담고, 관련 없으면 relevanceScore는 0으로 둬.\n';
+const TEST1130_NEW_SCORE_LINES_ = '관련 있으면 이 기사가 [M]의 시황(가격/수급) 변화를 얼마나 구체적이고 직접적으로 반영하는지 아래 기준으로 1~5 정수를 relevanceScore에 담고, 관련 없으면 relevanceScore는 0으로 둬.\n' +
+'- 5: [M]의 단가 금액(원·달러 / 톤·kg·리터 등)과 그 오름·내림 폭(금액이나 %)이 함께 있음. 예: "톤당 49만4000원, 전년 대비 21% 상승"\n' +
+'- 4: [M]의 단가 금액이나 가격 오름·내림 폭(%) 중 하나만 있음\n' +
+'- 3 이하: 수요·생산·판매 같은 물량 수치가 중심이고 [M]의 가격은 흐릿하게만 나옴(무엇의 가격인지, 어디 기준인지 불분명한 경우 포함)\n' +
+'특정 나라 안에서만 쓰이는 통계·시세(예: 브라질 생산자물가, 중국 내수 판매가, 미국 소비자물가)만 있고 우리나라에 미치는 영향(수입 단가, 국내 가격, 국내 공급)이 기사에 없으면 relevanceScore는 최대 3으로 줘(다른 규칙에서 더 낮은 최대 점수가 정해져 있으면 그 점수). ' +
+'LME·COMEX·상하이선물거래소(SHFE) 시세, 브렌트·WTI 유가, 사우디 아람코 LPG 계약가격(CP), 국제 펄프 가격(NBSK·BHKP), 수입 단가·수입물가처럼 세계 기준이 되는 국제 가격은 이 제한에 해당하지 않아.\n';
+function testNewsScore1130() {
+const props = PropertiesService.getScriptProperties();
+const ss = SpreadsheetApp.openById(props.getProperty('SHEET_ID'));
+const posts = ss.getSheetByName('시황게시물').getDataRange().getValues().slice(1);   // C 원자재명 D 제목 E 요약 F 링크
+const rej = ss.getSheetByName('탈락뉴스').getDataRange().getValues().slice(1);       // C 원자재명 D 제목 E 요약 F 점수 G 링크 H 사유
+const rows = posts.map(function (r) { return { src: '게시', m: String(r[2]), title: String(r[3]), sum: String(r[4]), link: String(r[5]) }; })
+.concat(rej.map(function (r) { return { src: '탈락(' + r[7] + ',' + r[5] + '점)', m: String(r[2]), title: String(r[3]), sum: String(r[4]), link: String(r[6]) }; }));
+const byLink = function (part) { return rows.filter(function (x) { return x.link.indexOf(part) >= 0; }).pop(); };
+const picked = [];
+const add = function (label, row) { if (!row) { Logger.log(label + ': 시트에서 못 찾음 — 빼고 진행'); return; } if (picked.some(function (p) { return p.row.link === row.link; })) return; picked.push({ label: label, row: row }); };
+add('철 11/26 선정(물량 중심)', byLink('straightnews.co.kr/news/articleView.html?idxno=316198'));
+add('철 11/26 탈락(단가+%)', byLink('mdtoday.co.kr/news/articleView.html?idxno=627634'));
+add('펄프 11/30 브라질 생산자물가', rows.filter(function (x) { return x.m === '펄프' && (x.title + x.sum).indexOf('브라질') >= 0; }).pop());
+const INTL = /LME|런던금속|COMEX|뉴욕상품|상하이선물|SHFE|아람코|브렌트|WTI|NBSK|BHKP|국제 (구리|알루미늄|니켈|아연|펄프|유가|LPG)|수입물가|수입 단가/;
+rows.filter(function (x) { return INTL.test(x.sum); }).slice(-6).forEach(function (x) { add('국제 기준가격 · ' + x.m + ' · ' + x.src, x); });
+const cases = picked.map(function (p) {
+const r = p.row;
+let desc = '', how = '저장 요약을 본문 대신';
+try {
+const res = UrlFetchApp.fetch('https://openapi.naver.com/v1/search/news.json?query=' + encodeURIComponent(r.title) + '&display=30&sort=sim', {
+headers: { 'X-Naver-Client-Id': props.getProperty('NAVER_CLIENT_ID'), 'X-Naver-Client-Secret': props.getProperty('NAVER_CLIENT_SECRET') }, muteHttpExceptions: true });
+const items = res.getResponseCode() === 200 ? (JSON.parse(res.getContentText()).items || []) : [];
+const it = items.filter(function (x) { return x.link === r.link || x.originallink === r.link; })[0];
+if (it) { desc = decodeHtmlEntities_(it.description.replace(/<[^>]+>/g, '')); how = '네이버 짧은 본문'; }
+} catch (e) { Logger.log(p.label + ': 네이버 재검색 오류 ' + e); }
+if (!desc) desc = r.sum;
+Logger.log(p.label + ' 입력(' + how + ') — 제목: ' + r.title + ' / 본문: ' + desc);
+return { label: p.label, m: r.m, title: r.title, desc: desc };
+});
+const jobs = [], prompts = [];
+cases.forEach(function (c) {
+const base = buildSummarizePrompt_(c.m, c.title, c.desc);
+const oldLine = TEST1130_OLD_SCORE_LINE_.split('[M]').join('[' + c.m + ']');
+if (base.indexOf(oldLine) < 0) throw new Error('운영 지시문에서 점수 기준 문장을 못 찾음');
+const V = { '지금': base, '새 기준': base.replace(oldLine, TEST1130_NEW_SCORE_LINES_.split('[M]').join('[' + c.m + ']')) };
+Object.keys(V).forEach(function (v) { for (let k = 0; k < 2; k++) { jobs.push({ c: c, v: v }); prompts.push(V[v]); } });
+});
+const minScore = getSettings_().minPostScore;
+const out = callAIBatch_(prompts, new Date().getTime() + 240000);
+const agg = {};
+out.texts.forEach(function (text, i) {
+const j = jobs[i], key = j.c.label + ' | ' + j.v;
+const r = parseSummarizeResult_(text, j.c.title);
+const first = !agg[key];
+(agg[key] = agg[key] || []).push((r.relevant ? 'Y' : 'N') + '/' + (r.relevanceScore === null ? '-' : r.relevanceScore) + (r.relevant && (r.relevanceScore === null || r.relevanceScore >= minScore) ? '/게시후보' : '/탈락') + (first && r.summary ? ' 「' + r.summary + '」' : ''));
+});
+Object.keys(agg).forEach(function (k) { Logger.log(k + ' → ' + agg[k].join('  ||  ')); });
+Logger.log('AI ' + out.processedCount + '/' + prompts.length + '건 처리, 대상 ' + cases.length + '건, 게시 최소 점수 ' + minScore + ' (시트 쓰기 없음)');
+}
+
 /**
 * 2026-10-23: 수출입 통계 기준(buildSummarizePrompt_) 확인용 수동 테스트 — 편집기에서 직접 실행(트리거·자동 실행 없음).
 * 실제 AI(callAI_)를 6번 부른다. 기사 내용은 원문을 요약해 만든 시험용 문장(실제 수집 데이터 아님).
