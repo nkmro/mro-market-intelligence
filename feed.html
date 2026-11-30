@@ -1434,6 +1434,19 @@ const FCM_FIREBASE_CONFIG = {
 const FCM_VAPID_PUBLIC_KEY = 'BPCfY_2ttC5OsORzQm0rDdO41Yz2Muzv0oO0RasmazmnO1WtVM_HBly1OQf0cZLQj-Qak59oJBIk8xWvN_wJMTM';
 if (typeof firebase !== 'undefined') {
   try { firebase.initializeApp(FCM_FIREBASE_CONFIG); } catch (e) { console.error('[push] firebase.initializeApp 실패(무시): ' + e); }
+  pushForegroundSetup_();
+}
+// 2026-11-30 재홍님: PC 앱 창이 다른 창 뒤에 있어도 화면에 조금이라도 보이면 브라우저는 "보이는 중"으로 친다.
+// 그때 Firebase 서비스워커(sw.js)는 푸시를 알림으로 띄우지 않고 열린 앱 창으로 넘긴다(@firebase/messaging onPush → hasVisibleClients).
+// 앱 창에 받는 곳(onMessage)이 없어서 푸시가 조용히 사라지던 것을 여기서 받아, 이 창을 보고 있지 않으면 알림으로 띄운다.
+function pushForegroundSetup_() {
+  try {
+    firebase.messaging().onMessage(function (payload) {
+      if (document.hasFocus()) return; // 지금 이 창을 보고 있으면 안 띄움(서버 A안 pollFocused_와 같은 기준)
+      const d = (payload && payload.data) || {};
+      showLocalNotification(d.title || 'MRO 워크허브', d.body || '');
+    });
+  } catch (e) { console.error('[push] onMessage 연결 실패(무시): ' + e); }
 }
 const ADMIN_EMAIL = 'jhjoo@nkmro.com';
 const GAS_PROJECT_URL = 'https://script.google.com/home/projects/1abBaoRibDm8UCe4C_inwRatU7clqoL5_JpV71Rq2D-2cmeprNyn9gvYe/edit';
