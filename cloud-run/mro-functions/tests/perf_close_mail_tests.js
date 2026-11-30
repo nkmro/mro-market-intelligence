@@ -113,6 +113,11 @@ t('S12 시트 값이 "예"(잘못됨, 꺼짐으로 읽힘) + 끄기 → FALSE로
 t('S13 true/false 말고 "TRUE"·1·null → BAD_CLOSE_MAIL_ENABLED', ['TRUE', 1, null].every(function (v) { return perf.planSettingsWrite({ settingsRows: SS, users: SU, monthlyRows: [], closeMailEnabled: v }).error === 'BAD_CLOSE_MAIL_ENABLED'; }));
 t('S14 화면용 settingsView에 closeMailEnabled {enabled, raw}', JSON.stringify(perf.settingsView({ settingsRows: SS.concat([['성과마감메일사용', 'TRUE']]), users: SU, monthlyRows: [] }).closeMailEnabled) === '{"enabled":true,"raw":"TRUE"}');
 
+// ── C: ⑤ 발송 확인(2026-11-30) 순수 함수
+t('C8 closerOf: 마감자 주소 없으면 null, 목록에 있으면 이름', pc.closerOf(Object.assign({}, job, { closerEmail: '' }), users) === null && pc.closerOf(job, users).name === '주팀장' && pc.closerOf(job, users).email === 'lead@nkmro.com');
+const cp0 = pc.closerParts(job, { email: 'lead@nkmro.com', name: '주팀장' }, { nowMs: KST(2026, 10, 14, 11, 2), publishDays: 1, users: users, recipients: { members: [], execs: [] }, sentTo: [] });
+t('C9 받는 사람 0명도 결과를 알림(팀원 0명·임원 0명·합계 0통), 숫자 없는 요약 + 공개 기간', pc.buildText(cp0).indexOf('· 팀원 0명\n· 임원 0명\n· 합계 0통 발송 · 실패 0통') > 0 && pc.buildText(cp0).indexOf('📅 실적 공개 기간') > 0 && cp0.to === 'lead@nkmro.com', pc.buildText(cp0));
+
 // ── I: index.js — 가짜 시트·Firestore·메일
 const env = { me: 'jhjoo@nkmro.com', sent: [], logs: [], loginFail: false, sendFailTo: {}, throwSheets: false, store: {} };
 const SHEET = {
@@ -126,7 +131,7 @@ function rows(file, r) { const m = /^'?(.+?)'?!([A-Z])(\d+):/.exec(r); const all
 const realSheets = require('../lib/sheetsClient');
 function fsDoc(col, id) {
   return { get: async function () { const d = (env.store[col] || {})[id]; return { exists: !!d, data: function () { return d; } }; },
-    set: async function (v) { env.store[col] = env.store[col] || {}; env.store[col][id] = JSON.parse(JSON.stringify(v)); env.store[col][id].__seq = ++env.seq; } };
+    set: async function (v, o) { env.store[col] = env.store[col] || {}; const prev = o && o.merge ? (env.store[col][id] || {}) : {}; env.store[col][id] = Object.assign({}, prev, JSON.parse(JSON.stringify(v))); env.store[col][id].__seq = ++env.seq; } }; // merge: Firestore set(…, { merge: true })와 같게(2026-11-30)
 }
 env.seq = 0;
 const fakeFirestore = { collection: function (col) { return { doc: function (id) { return fsDoc(col, id); },
@@ -152,10 +157,10 @@ const stubs = {
         return { values: [] };
       });
     } }),
-  './lib/mailer': { FROM_ADDRESS: 'jhjoo@nkmro.com', describeError: function (e) { return { message: String(e && e.message || e) }; },
+  './lib/mailer': { FROM_ADDRESS: 'jhjoo@nkmro.com', isAllowedRecipient: function (e) { return /@nkmro\.com$/.test(String(e).trim().toLowerCase()); }, describeError: function (e) { return { message: String(e && e.message || e) }; },
     verifyLogin: async function () { env.logins = (env.logins || 0) + 1; if (env.loginFail) throw new Error('535 login'); },
     sendMessages: async function (msgs) { return { ok: true, sent: msgs.filter(function (m) { return !env.sendFailTo[m.to]; }).length, failed: msgs.filter(function (m) { return env.sendFailTo[m.to]; }).length,
-      results: msgs.map(function (m) { if (env.sendFailTo[m.to]) return { to: m.to, ok: false, error: { message: 'x' } }; env.sent.push(m); return { to: m.to, ok: true }; }) }; } }
+      results: msgs.map(function (m) { if (env.sendFailTo[m.to]) return { to: m.to, ok: false, error: { message: 'x' } }; (/ — 발송 확인/.test(m.subject) ? (env.closerSent = env.closerSent || []) : env.sent).push(m); return { to: m.to, ok: true }; }) }; } } // 발송 확인(⑤, 2026-11-30)은 따로 모아 기존 I 시험의 통수는 그대로
 };
 const req = function (n) { return stubs[n] || require(n.charAt(0) === '.' ? path.join(dir, n) : n); };
 const mod = { exports: {} };
@@ -168,9 +173,10 @@ vm.runInNewContext(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), ctx);
 const fns = mod.exports;
 async function run(fn, body) { let out = null; await fns[fn]({ method: 'POST', body: body || {}, headers: {} }, { set: function () {}, setHeader: function () {}, status: function () { return { json: function (o) { out = o; }, send: function () {} }; } }); return out; }
 const lastLog = function () { const l = env.logs.filter(function (x) { return x.indexOf('[perfCloseMail]') === 0; }); return l[l.length - 1] || ''; };
-const reset = function () { env.sent = []; env.logs = []; };
+const reset = function () { env.sent = []; env.logs = []; env.closerSent = []; };
 
 (async function () {
+const cs = function () { return env.closerSent || []; }; // ⑤ 발송 확인(2026-11-30)
   // 2026 파일: 사용 줄 없음 → 꺼짐
   let r = await run('issueMailBatchTest');
   t('I1 사용 줄 없음 → 마감 메일 DISABLED(보냄 0), 이슈 메일은 그대로 자기 판단(DISABLED 응답)', lastLog().indexOf('"reason":"DISABLED"') > 0 && env.sent.length === 0 && r.skipped === true && r.reason === 'DISABLED', { log: lastLog(), r: r });
@@ -180,8 +186,12 @@ const reset = function () { env.sent = []; env.logs = []; };
   const doc = env.store.perfCloseMails && env.store.perfCloseMails['2026_동부_9_2026-10-14'];
   t('I3 Firestore perfCloseMails 기록: done·받은 3명·받을 사람 3·제외 없음(마감자 팀장은 범위 밖)', doc && doc.status === 'done' && doc.sentTo.length === 3 && doc.recipientCount === 3 && doc.excluded.length === 0, doc); // 마감자(팀장)는 애초에 받는 사람 범위(일반·담당·임원) 밖
   t('I4 메일 제목·팀원 본문 공개 기간', env.sent[0].subject === '[MRO 워크허브] 9월 성과평가 실적 마감 안내 (동부팀)' && env.sent.find(function (m) { return m.to === 'a@nkmro.com'; }).text.indexOf('10/14(수) ~ 10/15(목) 23:59') > 0);
+  t('C1 ⑤ 마감한 사람(주팀장)에게 발송 확인 1통: 제목·이름·통수, 기록 done 유지 + closerSent', cs().length === 1 && cs()[0].to === 'jhjoo@nkmro.com' && cs()[0].subject === '[MRO 워크허브] 9월 성과평가 실적 마감 안내 (동부팀) — 발송 확인'
+    && cs()[0].text.indexOf('주팀장님이 마감한 동부팀 9월 성과평가 실적 안내 메일을 보냈습니다.') > 0 && cs()[0].text.indexOf('· 팀원 2명: 김가, 이가') > 0 && cs()[0].text.indexOf('· 임원 1명: 임원일') > 0
+    && cs()[0].text.indexOf('· 합계 3통 발송 · 실패 0통') > 0 && cs()[0].html.indexOf('발송 결과') > 0 && doc.status === 'done' && doc.sentTo.length === 3 && doc.closerSent === true, cs().map(function (m) { return m.text; }));
   reset(); await run('issueMailBatchTest');
   t('I5 같은 시각 다시 실행 → ALREADY_DONE, 보냄 0', env.sent.length === 0 && lastLog().indexOf('ALREADY_DONE') > 0, lastLog());
+  t('C2 같은 시각 다시 실행 → 발송 확인도 다시 안 감', cs().length === 0);
   // 같은 날 풀었다 다시 마감(15:00) → 같은 기록 이름 → 1번만
   SHEET.F26['성과-마감'].push([2026, '동부', 9, 'jhjoo@nkmro.com', '2026-10-14 15:00', '다시 마감']);
   fakeNow = KST(2026, 10, 14, 16, 2); reset(); await run('issueMailBatchTest');
@@ -192,14 +202,19 @@ const reset = function () { env.sent = []; env.logs = []; };
   const d2 = env.store.perfCloseMails['2026_동부_9_2026-10-20'];
   t('I7 다른 날 다시 마감 → 새로 보냄, b 실패 → partial + 관리자 알림 1통(실패 제목)', d2.status === 'partial' && d2.sentTo.length === 2 && d2.failNotified === true
     && env.sent.some(function (m) { return m.to === 'jhjoo@nkmro.com' && m.subject.indexOf('성과평가 마감 메일 일부 발송 실패') > 0; }), { d2: d2, sent: env.sent.map(function (m) { return m.to; }) });
+  t('C3 일부 실패 → 발송 확인 제목 (일부 실패), 실패한 사람 ✗·다음 정시 안내', cs().length === 1 && / — 발송 확인 \(일부 실패\)$/.test(cs()[0].subject) && cs()[0].text.indexOf('이가 ✗') > 0
+    && cs()[0].text.indexOf('· 합계 2통 발송 · 실패 1통(이가) — 다음 정시 2분에 다시 보냅니다') > 0 && d2.closerSent === true, cs().map(function (m) { return m.text; }));
   env.sendFailTo = {}; fakeNow = KST(2026, 10, 20, 11, 2); reset(); await run('issueMailBatchTest');
   t('I8 다음 정시: 남은 b만 보내고 done, 관리자 알림 다시 안 보냄', env.sent.map(function (m) { return m.to; }).join() === 'b@nkmro.com' && env.store.perfCloseMails['2026_동부_9_2026-10-20'].status === 'done');
+  t('C4 다음 정시 재발송 → 발송 확인은 다시 안 감(마감 1건에 1번), closerSent 유지', cs().length === 0 && env.store.perfCloseMails['2026_동부_9_2026-10-20'].closerSent === true && env.store.perfCloseMails['2026_동부_9_2026-10-20'].status === 'done');
   // 로그인 실패 → 아무에게도 안 보냄, login_failed, 이슈 메일은 계속
   SHEET.F26['성과-마감'].push([2026, '서부', 9, 'x@nkmro.com', '2026-10-21 08:00', '서부 마감']);
   fakeNow = KST(2026, 10, 21, 9, 2); env.loginFail = true; reset(); r = await run('issueMailBatchTest');
   t('I9 회사 메일 로그인 실패 → 보냄 0, login_failed 기록, 이슈 메일 응답은 그대로', env.sent.length === 0 && env.store.perfCloseMails['2026_서부_9_2026-10-21'].status === 'login_failed' && r.reason === 'DISABLED');
+  t('C5 로그인 실패 → 발송 확인도 안 감', cs().length === 0 && env.store.perfCloseMails['2026_서부_9_2026-10-21'].closerSent === false);
   env.loginFail = false; fakeNow = KST(2026, 10, 21, 10, 2); reset(); await run('issueMailBatchTest');
   t('I10 다음 정시 로그인 성공 → 서부원·임원 2통, done', env.sent.map(function (m) { return m.to; }).sort().join() === 'd@nkmro.com,ex@nkmro.com' && env.store.perfCloseMails['2026_서부_9_2026-10-21'].status === 'done');
+  t('C6 사용자 목록에 없는 마감자(x@) → 이름 없이 인사, 2통 결과', cs().length === 1 && cs()[0].to === 'x@nkmro.com' && cs()[0].text.indexOf('안녕하세요.') === 0 && cs()[0].text.indexOf('· 합계 2통 발송 · 실패 0통') > 0, cs().map(function (m) { return m.text.slice(0, 80); }));
   // 시트 오류 → 마감 메일 블록만 실패 로그, 이슈 메일은 진행(여기서는 이슈 메일도 시트를 읽으므로 500이지만 마감 메일 오류가 먼저 막지 않는지 = 로그 순서로 확인)
   env.throwSheets = true; reset(); r = await run('issueMailBatchTest');
   t('I11 마감 메일 쪽 오류는 자체 try/catch로 로그만 남기고 이슈 메일 처리로 넘어감', env.logs[0].indexOf('[perfCloseMail] 오류: SHEETS_DOWN') === 0 && env.logs.some(function (x) { return x.indexOf('[issueMailBatchTest] 오류') === 0; }), env.logs);
@@ -209,6 +224,7 @@ const reset = function () { env.sent = []; env.logs = []; };
   fakeNow = KST(2026, 11, 13, 12, 2); reset(); await run('issueMailBatchTest');
   t('I12 시험 모드: 시험 주소에만, 팀마다 견본(동부 팀원·임원 2 + 서부 팀원·임원 2 = 4통), 지난 마감도 보냄, test_ 기록', env.sent.length === 4 && env.sent.every(function (m) { return m.to === 'jhjoo@nkmro.com' && m.subject.indexOf('[시험] ') === 0; })
     && !!env.store.perfCloseMails['test_2026-11-13_2026_동부_9'], env.sent.map(function (m) { return m.subject; }));
+  t('C7 시험 모드에서는 발송 확인 안 보냄', cs().length === 0);
   reset(); await run('issueMailBatchTest');
   t('I13 시험 모드 같은 날 다시 → 보내지 않음(팀마다 하루 1번)', env.sent.length === 0);
   // view=settings: 켜짐·시험 모드·최근 기록, 시험 주소는 응답에 없음

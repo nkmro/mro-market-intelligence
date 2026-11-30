@@ -9,6 +9,7 @@
 //  ② 그 시각이 지난 뒤에 마감하면 다음 정시(매시 2분 일괄 실행)에 바로 보낸다
 //  ③ 받는 사람 = 그 팀 활성 일반·담당 + 활성 임원 전원, 마감한 사람 본인 제외
 //  ④ 다시 마감하면 한 번 더(마감일시가 새로 찍힘) — 같은 날 같은 달은 1번(발송 기록 이름에 마감일이 들어감)
+//  ⑤ (2026-11-30 재홍님 승인) 마감한 사람(보통 팀장)에게 '발송 확인' 1통 — 누구에게 몇 통 갔는지·실패. 마감 1건에 1번, 시험 모드에서는 안 보냄
 // 켜기·시험(시트에서만): '성과마감메일사용' = TRUE일 때만 보냄(줄 없음 = 꺼짐 — 이슈 메일 '이슈댓글메일사용'과 같은 관례).
 //   '성과마감메일테스트수신자'에 주소가 있으면 그 한 곳에만 [시험]으로 보낸다(시각·지난 마감 제한 없이 팀마다 하루 1번).
 // 메일에는 점수·매출·이익 숫자를 넣지 않는다(메일은 공개 기간이 끝나도 남으므로).
@@ -158,6 +159,46 @@ function buildHtml(parts, testNote) {
     '</td></tr></table></td></tr></table></td></tr></table></body></html>';
 }
 
+// ⑤ 발송 확인을 받을 사람 = 마감한 사람. 사용자 목록에 없으면 이름 없이 주소만. 마감자 주소가 없으면 null
+function closerOf(job, users) {
+  const e = lc(job.closerEmail);
+  if (!e) return null;
+  const u = (users || []).find(function (x) { return lc(x.email) === e; });
+  return { email: e, name: u ? cell(u.name) : '' };
+}
+// ⑤ 발송 확인 메일 글자들. o = { nowMs, publishDays, users, recipients: recipientsFor 결과, sentTo:[이메일] }
+// 받는 사람 중 sentTo에 없는 사람 = 실패(다음 정시에 다시 보냄 — runPerfCloseMail_ 규칙 그대로)
+function closerParts(job, closer, o) {
+  const label = teamLabel(job.team), rc = o.recipients || { members: [], execs: [] };
+  const sent = {}; (o.sentTo || []).forEach(function (e) { sent[lc(e)] = true; });
+  const failed = rc.members.concat(rc.execs).filter(function (r) { return !sent[r.email]; });
+  const nm = function (r) { return (r.name || r.email) + (sent[r.email] ? '' : ' ✗'); };
+  const d = new Date(o.nowMs + 9 * 3600 * 1000), at = fmtDay(seoul(o.nowMs).iso, false) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+  const nSent = rc.members.length + rc.execs.length - failed.length;
+  const closeText = fmtDay(job.closeDate, job.year !== seoul(o.nowMs).year) + (job.closedAt.length > 10 ? ' ' + job.closedAt.slice(11) : '');
+  const who = closer.name ? closer.name + '님' : '';
+  const result = ['· 팀원 ' + rc.members.length + '명' + (rc.members.length ? ': ' + rc.members.map(nm).join(', ') : ''),
+    '· 임원 ' + rc.execs.length + '명' + (rc.execs.length ? ': ' + rc.execs.map(nm).join(', ') : ''),
+    '· 합계 ' + nSent + '통 발송 · 실패 ' + failed.length + '통' + (failed.length ? '(' + failed.map(function (r) { return r.name || r.email; }).join(', ') + ') — 다음 정시 2분에 다시 보냅니다' : '')];
+  const mp = mailParts(job, { name: '', kind: 'member' }, o);
+  const summary = [mp.lines[0].replace(/ \(마감 .*\)$/, '')].concat(mp.lines.slice(1), mp.period ? (mp.period.title ? [mp.period.title] : mp.period.lines.slice(0, 1)) : []);
+  const box = function (title, rows, color, bg) {
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;"><tr><td bgcolor="' + bg + '" style="background:' + bg + ';padding:12px 16px;font-family:' + FONT + ';font-size:13px;color:' + color + ';line-height:1.8;">' +
+      '<b>' + esc(title) + '</b><br>' + rows.map(esc).join('<br>') + '</td></tr></table>';
+  };
+  const bad = failed.length > 0;
+  return {
+    to: closer.email,
+    subject: mp.subject + ' — 발송 확인' + (bad ? ' (일부 실패)' : ''),
+    hello: who ? who + ', 안녕하세요.' : '안녕하세요.',
+    lines: [(who ? who + '이 ' : '') + '마감한 ' + label + ' ' + job.month + '월 성과평가 실적 안내 메일을 보냈습니다. (마감 ' + closeText + ')', '받은 사람에게는 아래 내용으로 각각 1통씩 갔습니다.'],
+    bodyHtml: box('■ 발송 결과 · ' + at, result, bad ? C.danger : C.green, bad ? C.dangerSoft : C.greenSoft) + box('■ 팀원에게 간 메일(요약)', summary, C.text, '#efede8'),
+    textBlock: ['■ 발송 결과 · ' + at].concat(result, ['', '■ 팀원에게 간 메일(요약)'], summary),
+    period: null, link: APP_URL + '?view=perf', button: '성과평가 바로가기',
+    footer: '이 메일은 MRO 워크허브에서 자동으로 보낸 발송 확인입니다. 마감한 분께만 갑니다.'
+  };
+}
+
 // 한 마감(job)의 메일 목록. o = { nowMs, publishDays, users, testRecipient, alreadySent:[이메일] }
 // 정식: 받는 사람마다 1통(이미 받은 사람 제외). 시험: 시험 주소 1곳에 팀원용·임원용 견본 2통(받는 사람이 그 종류에 없으면 그 견본은 생략)
 function buildMessages(job, o) {
@@ -182,4 +223,5 @@ function buildMessages(job, o) {
   }) };
 }
 
-module.exports = { APP_URL, ENABLED_KEY, TEST_KEY, readMailSettings, lastCloseByTeam, planDue, recipientsFor, mailParts, buildMessages, buildText, buildHtml, fmtDay, teamLabel };
+module.exports = { APP_URL, ENABLED_KEY, TEST_KEY, readMailSettings, lastCloseByTeam, planDue, recipientsFor, mailParts, buildMessages, buildText, buildHtml, fmtDay, teamLabel,
+  closerOf, closerParts };

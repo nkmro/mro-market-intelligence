@@ -3274,14 +3274,19 @@ async function runPerfCloseMail_(nowMs) {
     const base = { key: job.key, test: job.test, year: job.year, team: job.team, month: job.month, closeDate: job.closeDate, closedAt: job.closedAt,
       recipientCount: built.recipients.members.length + built.recipients.execs.length, excluded: built.recipients.excluded.map(function (x) { return x.reason; }) };
     if (!built.messages.length) {
-      await ref.set(Object.assign({ status: 'done', sentTo: prev.sentTo || [], failed: 0, updatedAt: FieldValue.serverTimestamp() }, base));
-      summary.jobs.push({ key: job.key, sent: 0 }); continue;
+      await ref.set(Object.assign({ status: 'done', sentTo: prev.sentTo || [], failed: 0, closerSent: prev.closerSent === true, updatedAt: FieldValue.serverTimestamp() }, base));
+      let closer = null;
+      if (!job.test && prev.closerSent !== true) { // 받는 사람 0명도 발송 확인으로 알림(⑤)
+        try { if (!loggedIn) { await mailer.verifyLogin(); loggedIn = true; } closer = await sendPerfCloserCopy_(ref, job, built, prev.sentTo || [], { nowMs: nowMs, publishDays: publishDays, users: users }); }
+        catch (cErr) { closer = 'FAILED'; console.error('[perfCloseMail] 발송 확인 실패: ' + cErr); }
+      }
+      summary.jobs.push({ key: job.key, sent: 0, closer: closer }); continue;
     }
     if (!loggedIn) {
       // 회사 메일 로그인은 실행마다 1회만(이슈 메일과 같은 계정 잠김 방지). 실패하면 아무에게도 안 보내고 다음 정시에 다시.
       try { await mailer.verifyLogin(); loggedIn = true; } catch (loginErr) {
         const e = mailer.describeError(loginErr);
-        await ref.set(Object.assign({ status: 'login_failed', error: e, sentTo: prev.sentTo || [], updatedAt: FieldValue.serverTimestamp() }, base));
+        await ref.set(Object.assign({ status: 'login_failed', error: e, sentTo: prev.sentTo || [], closerSent: prev.closerSent === true, updatedAt: FieldValue.serverTimestamp() }, base));
         summary.loginFailed = e; return summary;
       }
     }
@@ -3302,10 +3307,27 @@ async function runPerfCloseMail_(nowMs) {
       } catch (notifyErr) { console.error('[perfCloseMail] 관리자 알림 실패: ' + notifyErr); }
     }
     await ref.set(Object.assign({ status: nFail > 0 ? 'partial' : 'done', sentTo: sentTo, failed: nFail, failures: failures.slice(0, 50), failNotified: notified,
-      lastSentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, base));
-    summary.jobs.push({ key: job.key, sent: nSent, failed: nFail });
+      closerSent: prev.closerSent === true, lastSentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, base));
+    // ⑤ 2026-11-30 재홍님 승인: 마감한 사람에게 발송 확인 1통(마감 1건에 1번 — 다시 보내는 정시에는 안 감). 실패해도 팀원 발송 기록은 그대로
+    let closer = null;
+    if (!job.test && prev.closerSent !== true) {
+      try { closer = await sendPerfCloserCopy_(ref, job, built, sentTo, { nowMs: nowMs, publishDays: publishDays, users: users }); }
+      catch (cErr) { closer = 'FAILED'; console.error('[perfCloseMail] 발송 확인 실패: ' + cErr); }
+    }
+    summary.jobs.push({ key: job.key, sent: nSent, failed: nFail, closer: closer });
   }
   return summary;
+}
+// ⑤ 마감한 사람(보통 팀장)에게 '발송 확인' 1통. 보낸 뒤 기록 closerSent = true(다음 정시 재발송 때 다시 안 감). 반환 SENT·FAILED·NO_CLOSER·NOT_COMPANY_MAIL
+async function sendPerfCloserCopy_(ref, job, built, sentTo, o) {
+  const closer = perfCloseMail.closerOf(job, o.users);
+  if (!closer) return 'NO_CLOSER';
+  if (!mailer.isAllowedRecipient(closer.email)) return 'NOT_COMPANY_MAIL';
+  const parts = perfCloseMail.closerParts(job, closer, { nowMs: o.nowMs, publishDays: o.publishDays, users: o.users, recipients: built.recipients, sentTo: sentTo });
+  const r = await mailer.sendMessages([{ to: parts.to, subject: parts.subject, html: perfCloseMail.buildHtml(parts), text: perfCloseMail.buildText(parts) }]);
+  const ok = !!(r && r.ok && r.results && r.results[0] && r.results[0].ok);
+  if (ok) await ref.set({ closerSent: true, closerSentAt: FieldValue.serverTimestamp() }, { merge: true });
+  return ok ? 'SENT' : 'FAILED';
 }
 
 // 담당자 댓글 리마인더 메일(2026-11-27 재홍님 결정 — lib/reminderMail.js 머리말). 예전 reminderBatchTest(앱 푸시)와 같은 대상·같은 시각 규칙,
