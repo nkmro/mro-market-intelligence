@@ -2610,10 +2610,11 @@ exports.registerPushSubscriptionTest = async (req, res) => {
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   const t0 = Date.now();
   try {
-    const { sessionToken, fcmToken, deviceId } = req.body || {};
+    const { sessionToken, fcmToken, deviceId, clientError } = req.body || {};
     const auth = await authenticateSession(firestore, sessionToken);
     if (!auth.ok) {
       const serverMs = Date.now() - t0;
+      pushRegLog_({ ok: false, error: auth.error, deviceId: deviceId, clientError: clientError });
       res.status(auth.status).json(authFailureResponseBody_(serverMs, auth));
       return;
     }
@@ -2622,11 +2623,14 @@ exports.registerPushSubscriptionTest = async (req, res) => {
 
     if (!fcmToken) {
       const serverMs = Date.now() - t0;
+      // 2026-11-30: 앱이 토큰 받기 전에 실패하면 fcmToken 없이 clientError만 보낸다(feed.html syncPushTokenIfNeeded) — 이유를 로그로 남김
+      pushRegLog_({ ok: false, email: email, error: clientError ? 'CLIENT_ERROR' : 'MISSING_FCM_TOKEN', deviceId: deviceId, clientError: clientError });
       res.status(400).json({ ok: false, serverMs, timings, error: 'MISSING_FCM_TOKEN' });
       return;
     }
     if (!deviceId) {
       const serverMs = Date.now() - t0;
+      pushRegLog_({ ok: false, email: email, error: 'MISSING_DEVICE_ID' });
       res.status(400).json({ ok: false, serverMs, timings, error: 'MISSING_DEVICE_ID' });
       return;
     }
@@ -2636,12 +2640,26 @@ exports.registerPushSubscriptionTest = async (req, res) => {
     timings.firestoreMs = Date.now() - u0;
 
     const serverMs = Date.now() - t0;
+    pushRegLog_({ ok: true, email: email, deviceId: deviceId, reason: (req.body || {}).reason });
     res.status(200).json({ ok: true, serverMs, timings });
   } catch (err) {
     const serverMs = Date.now() - t0;
+    pushRegLog_({ ok: false, error: 'SERVER_ERROR', detail: String((err && err.message) || err) });
     res.status(500).json({ ok: false, serverMs, error: String((err && err.message) || err) });
   }
 };
+// 2026-11-30 재홍님 승인(진단): 푸시 기기 등록 결과를 로그 한 줄로 — 누가·어느 기기(앞 8자리)·성공/실패 이유. 토큰 값은 남기지 않음.
+// 로그 탐색기에서 resource.labels.service_name="registerpushsubscriptiontest" textPayload:"[registerPush]"로 본다.
+function pushRegLog_(o) {
+  const out = { ok: !!o.ok };
+  if (o.email) out.email = o.email;
+  if (o.deviceId) out.device = String(o.deviceId).slice(0, 8);
+  if (o.error) out.error = o.error;
+  if (o.reason) out.reason = String(o.reason).slice(0, 20);
+  if (o.clientError) out.clientError = String(o.clientError).slice(0, 200);
+  if (o.detail) out.detail = String(o.detail).slice(0, 200);
+  console.log('[registerPush] ' + JSON.stringify(out));
+}
 
 // PUSH_NOTIFICATION_STAGE4_DESIGN.md 2-3절의 upsert 로직 그대로: 문서 ID를
 // {email}_{deviceId}로 고정해서, 같은 이메일+기기에서 재등록하면 새 문서가 쌓이지 않고

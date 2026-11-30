@@ -3888,31 +3888,49 @@ function getOrCreateDeviceId() {
 // getToken()이 매번 같은 값을 주면(토큰 안 바뀜) 서버에 재요청하지 않는다 — localStorage에
 // 캐시해둔 이전 값과 비교(설계 문서 3-2절 토큰 갱신 감지). Notification.permission이
 // 'granted'가 아니면 아무 것도 하지 않는다(설계 문서 3-3절 미지원/거부 처리).
+// 2026-11-30 재홍님 승인: 토큰이 같아도 하루 1번은 다시 등록한다 — 서버 쪽 등록이 꺼진 채로 남아(로그아웃 기록 등)
+// 푸시가 안 오던 문제를 앱을 여는 것만으로 스스로 복구. 실패하면 이유를 서버 로그로 보낸다(reportPushRegError_).
+const PUSH_RESYNC_MS = 24 * 60 * 60 * 1000;
 async function syncPushTokenIfNeeded() {
   if (!pushSupported_()) return;
   if (Notification.permission !== 'granted') return;
   if (!CLOUD_RUN_REGISTER_PUSH_SUBSCRIPTION_URL) return;
+  let step = 'serviceWorker';
   try {
     const reg = await navigator.serviceWorker.ready;
+    step = 'getToken';
     const messaging = firebase.messaging();
     const token = await messaging.getToken({ vapidKey: FCM_VAPID_PUBLIC_KEY, serviceWorkerRegistration: reg });
-    if (!token) return;
+    if (!token) { reportPushRegError_('NO_TOKEN'); return; }
     const prevToken = localStorage.getItem('mro_fcm_token');
-    if (token === prevToken) return;
+    const prevAt = Number(localStorage.getItem('mro_fcm_token_at')) || 0;
+    if (token === prevToken && Date.now() - prevAt < PUSH_RESYNC_MS) return;
+    step = 'register';
     const deviceId = getOrCreateDeviceId();
     const controller = new AbortController();
     const timeoutId = setTimeout(function () { controller.abort(); }, 20000);
     const resp = await fetch(CLOUD_RUN_REGISTER_PUSH_SUBSCRIPTION_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionToken: session ? session.sessionToken : null, fcmToken: token, deviceId: deviceId }),
+      body: JSON.stringify({ sessionToken: session ? session.sessionToken : null, fcmToken: token, deviceId: deviceId, reason: token !== prevToken ? (prevToken ? 'changed' : 'new') : 'daily' }),
       signal: controller.signal
     }).then(function (r) { return r.json(); });
     clearTimeout(timeoutId);
-    if (resp && resp.ok) localStorage.setItem('mro_fcm_token', token);
+    if (resp && resp.ok) { localStorage.setItem('mro_fcm_token', token); localStorage.setItem('mro_fcm_token_at', String(Date.now())); } // 실패 이유는 서버가 로그로 남김
   } catch (e) {
     console.error('[push] syncPushTokenIfNeeded 실패(무시): ' + e);
+    reportPushRegError_(step + ': ' + String((e && e.message) || e));
   }
+}
+// 등록 실패 이유를 서버 로그로(토큰 없이 clientError만 — 서버는 [registerPush] 한 줄로 남기고 400). 실패해도 화면은 그대로.
+function reportPushRegError_(msg) {
+  try {
+    if (!CLOUD_RUN_REGISTER_PUSH_SUBSCRIPTION_URL) return;
+    fetch(CLOUD_RUN_REGISTER_PUSH_SUBSCRIPTION_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: session ? session.sessionToken : null, deviceId: localStorage.getItem('mro_device_id'), clientError: String(msg).slice(0, 200) })
+    }).catch(function () {});
+  } catch (e) {}
 }
 
 // 로그인 성공 시마다 1번 호출(proceedAfterAuth()에서 딱 1줄로 연결). 위 주석의 기본 원칙을
@@ -7946,6 +7964,7 @@ async function unregisterPushOnLogout_(sessionToken) {
     }
   } catch (e) {}
   localStorage.removeItem('mro_fcm_token');
+  localStorage.removeItem('mro_fcm_token_at');
 }
 
 function doLogout() {
