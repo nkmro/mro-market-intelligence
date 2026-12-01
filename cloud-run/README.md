@@ -149,11 +149,13 @@ gcloud functions deploy <함수이름> \
 
 `<함수이름>`을 위 표의 entry point 중 하나로 바꿔서 실행합니다. `index.js`를 수정한 뒤에는, 그 코드를 실제로 사용하는 **모든** entry point를 각각 다시 배포해야 합니다 (하나의 파일을 여러 함수가 공유하기 때문).
 
+> **요금 관련 (2026-12-01)**: 배포할 때마다 서버 이미지가 Artifact Registry `gcf-artifacts` 저장소에 쌓입니다. 2026-12-01부터 자동 정리 규칙(`keep-latest-2` 함수마다 최근 2개 남김 · `delete-older-than-7d` 그 밖에 7일 지난 것 삭제)이 걸려 있어 따로 지울 필요가 없습니다. 함수를 새로 만들거나 자주 부르는 배치를 추가하면 CPU 무료 한도(지금 약 45%)에 바로 영향이 있으니, 루트 README의 "서버 CPU 및 요금 분석" 절과 [`COST_CPU_REDUCTION_DESIGN_v1.md`](../COST_CPU_REDUCTION_DESIGN_v1.md)를 먼저 확인하세요.
+
 ## 롤백 방법
 
 - **프론트엔드(`feed.html`/`sw.js`) 단독 수정 롤백**: `pushBatchTest`/`reminderBatchTest`/`registerPushSubscriptionTest`처럼 Cloud Run 함수가 관여하지 않는 순수 프론트 수정(예: 2026-09-01 커밋 `2d142b6`, `f214df0`, `f8ad0da`, `abc64bf`)은 GitHub의 이전 커밋으로 파일만 되돌려 다시 커밋하면 됩니다 — GitHub Pages가 자동 재배포하고, `sw.js`의 `fetch` 리스너가 `cache:'no-store'`를 강제하므로 별도 캐시 무효화가 필요 없습니다. `abc64bf`(알림 중복 방지 구조 개선)를 롤백할 경우, 클라이언트 `localStorage`에 이미 저장된 `mro_last_notif_count::{email}` 키는 이전 코드가 그냥 무시하므로 별도로 지울 필요는 없습니다.
 - **개별 API 트래픽 롤백**: 프론트엔드(`index.html`/`feed.html`)의 `CLOUD_RUN_..._URL` 상수를 빈 문자열로 바꾸면, 그 즉시 해당 API는 기존 Apps Script 경로로 되돌아갑니다. (가장 흔히 쓰는 방법)
-- **함수 자체 롤백**: `gcloud functions deploy`는 매번 새 리비전을 만듭니다. Cloud Console → Cloud Functions → 해당 함수 → "리비전" 탭에서 이전 리비전으로 트래픽을 이동할 수 있습니다.
+- **함수 자체 롤백**: `gcloud functions deploy`는 매번 새 리비전을 만듭니다. Cloud Console → Cloud Functions → 해당 함수 → "리비전" 탭에서 이전 리비전으로 트래픽을 이동할 수 있습니다. 단, 2026-12-01부터 서버 이미지 자동 정리 규칙이 함수마다 **최근 2개 이미지**만 남기므로, 그보다 오래된 리비전으로 옮기면 이미지가 없어 실패할 수 있습니다 — 그때는 아래 "소스 롤백"(이전 커밋으로 다시 배포)을 씁니다.
 - **소스 롤백**: 이 저장소의 이전 커밋에 있는 `cloud-run/mro-functions/index.js`로 되돌린 뒤 다시 배포하면 됩니다.
 
 ## 앞으로 지켜야 할 원칙
