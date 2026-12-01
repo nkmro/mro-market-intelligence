@@ -1,0 +1,38 @@
+// node tests/cf_print_filter_tests.js — 2026-12-01 확정 실적: '한눈에' 숫자 누르면 그 줄만 + PDF 인쇄 서식(배경 강제 인쇄·요약·쪽 번호). 가짜 값만.
+const path = require('path'), fs = require('fs'), vm = require('vm');
+let pass = 0, fail = 0;
+const t = (n, ok, info) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  → ' + JSON.stringify(info))); };
+const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
+const grab = (name) => { const i = H.indexOf('function ' + name + '('); const j = H.indexOf('\n}\n', i); return H.slice(i, j + 2); };
+// 화면 함수만 떼어 가짜 환경에서 실행
+const ctx = { cf_: { only: '', edits: {}, notes: {}, res: { isAdmin: true } }, session: { role: '팀장' }, escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), teamLabel: (x) => x + '팀', document: { getElementById: () => null } };
+vm.createContext(ctx);
+['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
+const S = (name, profit, sys, un) => ({ name, sales: 100, profit, sysProfit: sys, edited: profit !== sys, unclosed: un || 0 });
+const d = { final: null, minNote: 10, groups: [{ name: '가산', planSales: 200, sales: 200, planProfit: 20, profit: 21, subs: [S('가산1', 11, 10, 1), S('가산2', 10, 10)] }, { name: '나주', planSales: 100, sales: 100, planProfit: 10, profit: 10, subs: [S('나주1', 10, 10, 2)] }, { name: '연결 안 된 고객사', unlinked: true, sales: 100, profit: 9, subs: [S('다온', 9, 9)] }], total: { planSales: 300, sales: 400, planProfit: 30, profit: 40 } };
+let h = vm.runInContext('cfTable_', ctx)(d, '동부 합계');
+t('P1 거르지 않으면 모든 줄 + 합계 줄', /가산1/.test(h) && /가산2/.test(h) && /나주1/.test(h) && /다온/.test(h) && /동부 합계/.test(h));
+ctx.cf_.only = 'edited'; h = ctx.cfTable_(d, '동부 합계');
+t('P2 이익 고친 곳: 가산1만(묶음 줄 가산 포함), 나머지·합계 줄 없음', /가산1/.test(h) && />가산</.test(h) && !/가산2/.test(h) && !/나주/.test(h) && !/다온/.test(h) && !/동부 합계/.test(h), h.length);
+ctx.cf_.only = 'unclosed'; h = ctx.cfTable_(d, '동부 합계');
+t('P3 매입 미마감: 가산1·나주1만', /가산1/.test(h) && /나주1/.test(h) && !/가산2/.test(h) && !/다온/.test(h));
+ctx.cf_.only = 'loose'; h = ctx.cfTable_(d, '동부 합계');
+t('P4 연결 안 된 곳: 그 묶음만', /다온/.test(h) && !/가산/.test(h) && !/나주/.test(h));
+ctx.cf_.only = 'edited'; ctx.cf_.edits = { '가산2': { profit: '12' } }; h = ctx.cfTable_(d, '동부 합계');
+t('P5 저장 전 고친 줄도 이익 고친 곳에 보임', /가산2/.test(h)); ctx.cf_.edits = {};
+ctx.cf_.only = 'edited';
+t('P6 버튼: 고른 칸 on · 0이면 누를 수 없음 · 시스템 고객사 = 전체(on 아님)', /class="cf-fact on"/.test(ctx.cfFact_('edited', '이익 고친 곳', '1곳', false, 1)) && /disabled/.test(ctx.cfFact_('unclosed', '매입 미마감', '0줄', false, 0)) && !/ on"/.test(ctx.cfFact_('', '시스템 고객사', '4곳', false)));
+t('P7 달·팀을 바꾸면 거르기 풀림', grab('cfPick_').indexOf("cf_.only = '';") > 0);
+// PDF
+const rows = ctx.cfOutRows_([{ team: '동부', data: Object.assign({}, d, { groups: d.groups.slice(0, 2), final: { at: '2026-11-30 17:55' } }) }], 'all', false);
+const html = ctx.cfOutPrintHtml_({ title: '2026년 10월 확정 실적 (동부팀)', mode: 'all', multi: false, skipped: [], stamp: '2026-12-01 10:30', finals: ['동부팀 11/30 17:55'] }, rows, 'x');
+t('Q1 배경 강제 인쇄(브라우저 "배경 그래픽"이 꺼져 있어도)', /print-color-adjust: exact/.test(html) && /-webkit-print-color-adjust: exact/.test(html));
+t('Q2 A4 가로 · 쪽 번호 · 머리 띠 · 최종 확정 표시', /size: A4 landscape/.test(html) && /counter\(page\) " \/ " counter\(pages\)/.test(html) && /class="hd"/.test(html) && /✓ 최종 확정<\/b> 동부팀 11\/30 17:55/.test(html));
+t('Q3 팀 출력 = 요약 칸 5개(매출·달성률·이익·이익 달성률·이익률)', (html.match(/<div><span>/g) || []).length === 5 && /이익률<\/span><b class="big">10.0%/.test(html));
+const rows2 = ctx.cfOutRows_([{ team: '동부', data: Object.assign({}, d, { groups: d.groups.slice(0, 2), final: { at: 'x' } }) }, { team: '중부', data: Object.assign({}, d, { groups: d.groups.slice(1, 2), final: { at: 'y' } }) }], 'groups', true);
+const html2 = ctx.cfOutPrintHtml_({ title: '전사', mode: 'groups', multi: true, skipped: ['서부'], stamp: 's', finals: [] }, rows2, 'x');
+t('Q4 전사 출력 = 팀별 요약 표(팀 2줄 + 전사 합계) · 빠진 팀 표시', /팀별 요약/.test(html2) && /<tr class="a"><td class="l">전사 합계/.test(html2) && /<tr class=""><td class="l">동부팀<\/td>/.test(html2) && /빠진 팀: 서부/.test(html2));
+t('Q5 시스템 고객사 줄 = └ 표시 · 합계 줄 위 보라 선', /tr\.s td\.l::before \{ content: "└ "/.test(html) && /tr\.t td \{[^}]*border-top: 2px solid #4b3a8c/.test(html) && /<tr class="s"><td class="l">가산1<\/td>/.test(html));
+t('Q6 취합 고객사만 = 고객사 줄 번갈아 옅은 음영(팀마다 처음부터), 모든 고객사 = 묶음 줄 음영 그대로', /<tr class="z0"><td class="l">가산<\/td>/.test(html2) && /<tr class="z1"><td class="l">나주<\/td>/.test(html2) && /<tr class="z0"><td class="l">나주<\/td>/.test(html2) && /tr\.z1 td \{ background: #f4f1f9; \}/.test(html2) && /<tr class="g"><td class="l">가산<\/td>/.test(html) && !/class="z[01]"/.test(html));
+console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
