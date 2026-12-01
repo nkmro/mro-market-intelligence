@@ -8333,7 +8333,9 @@ function cfAttr_(v) { return escapeHtml(String(v)).replace(/'/g, '&#39;'); }
 // - PDF = A4 가로 인쇄 화면을 새 창으로 열고 인쇄 창에서 'PDF로 저장'. 엑셀 = 외부 도구 없이 .xlsx를 직접 만듦(zip 저장 방식 + CRC32)
 // - 숫자 = 천원 정수, 달성률 = 화면과 같은 규칙(0.1% 아래 버림)
 function cfOutScope_(r) { return !r ? '' : (r.isAdmin || (session && session.role === '임원')) ? 'all' : (session && session.role === '팀장') ? 'team' : ''; } // 'all' = 전사, 'team' = 자기 팀, '' = 출력 없음
-function cfOutOpen_(on) { cf_.out = on ? (cf_.out || { mode: 'groups', busy: false, msg: '' }) : null; cfRender_(); }
+function cfOutOpen_(on) { cf_.out = on ? (cf_.out || { mode: 'groups', range: 'team', busy: false, msg: '' }) : null; cfRender_(); }
+// 2026-12-01 재홍님: 관리자·임원도 [팀만](화면에서 고른 팀) 뽑을 수 있게 — 기본은 팀만, [전사]를 고르면 전사. 팀장은 지금처럼 자기 팀
+function cfOutEff_(r) { const s = cfOutScope_(r); return s === 'all' && cf_.out && cf_.out.range !== 'all' ? 'team' : s; }
 function cfOutSet_(k, v) { cf_.out[k] = v; cf_.out.msg = ''; cfRender_(); }
 function cfOutHtml_(r, d) {
   const scope = cfOutScope_(r);
@@ -8342,7 +8344,7 @@ function cfOutHtml_(r, d) {
   const o = cf_.out, dis = o.busy ? 'disabled' : '';
   const radio = function (k, v, label) { return `<label class="cf-out-opt"><input type="radio" name="cf-out-${k}" ${o[k] === v ? 'checked' : ''} ${dis} onchange="cfOutSet_('${k}', '${v}')"> ${label}</label>`; };
   return `<div class="cf-warn cf-out"><b>📄 PDF·엑셀 출력</b> <span class="pf-mut">${r.year}년 ${r.month}월 · 단위 천원</span>
-<div class="cf-out-row"><span class="cf-out-k">범위</span><b>${scope === 'all' ? '전사 (' + (r.teams || []).length + '팀 · 팀별 합계 + 전사 합계)' : escapeHtml(teamLabel(r.team))}</b></div>
+<div class="cf-out-row"><span class="cf-out-k">범위</span>${scope === 'all' ? radio('range', 'team', '팀만 (' + escapeHtml(teamLabel(r.team)) + ')') + radio('range', 'all', '전사 (' + (r.teams || []).length + '팀 · 팀별 합계 + 전사 합계)') : '<b>' + escapeHtml(teamLabel(r.team)) + '</b>'}</div>
 <div class="cf-out-row"><span class="cf-out-k">고객사</span>${radio('mode', 'groups', '취합 고객사만')}${radio('mode', 'all', '모든 고객사(취합 고객사 아래 시스템 고객사·사무소)')}</div>
 <div class="cf-bar" style="margin:8px 0 0"><button type="button" class="btn-primary" ${dis} onclick="cfOutGo_('pdf')">PDF 인쇄</button><button type="button" class="pf-btn" ${dis} onclick="cfOutGo_('xlsx')">엑셀 받기</button><button type="button" class="pf-btn" ${dis} onclick="cfOutOpen_(false)">닫기</button>
 <span class="pf-mut">${o.busy ? '<span class="mro-spinner"></span> 만드는 중…' : 'PDF는 인쇄 창에서 대상 = "PDF로 저장"을 고르세요 · 비고는 취합 고객사 줄에 나와요'}</span></div>
@@ -8382,7 +8384,7 @@ function cfOutTitle_(r, scope) { return r.year + '년 ' + r.month + '월 확정 
 function cfOutStamp_() { const n = new Date(), p = function (v) { return String(v).padStart(2, '0'); }; return n.getFullYear() + '-' + p(n.getMonth() + 1) + '-' + p(n.getDate()) + ' ' + p(n.getHours()) + ':' + p(n.getMinutes()); }
 async function cfOutGo_(kind) {
   const r = cf_.res, o = cf_.out; if (!r || !r.data || !r.data.final || !o) return;
-  const scope = cfOutScope_(r); if (!scope) return;
+  const scope = cfOutEff_(r); if (!scope) return;
   let win = null;
   if (kind === 'pdf') { win = window.open('', '_blank'); if (!win) { o.msg = '새 창이 막혀 있어요. 브라우저 주소창 오른쪽의 팝업 차단을 풀어 주세요.'; cfRender_(); return; } win.document.write('<p style="font:14px sans-serif;padding:20px">만드는 중…</p>'); }
   o.busy = true; o.msg = ''; cfRender_();

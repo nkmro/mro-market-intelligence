@@ -34,5 +34,12 @@ const html2 = ctx.cfOutPrintHtml_({ title: '전사', mode: 'groups', multi: true
 t('Q4 전사 출력 = 팀별 요약 표(팀 2줄 + 전사 합계) · 빠진 팀 표시', /팀별 요약/.test(html2) && /<tr class="a"><td class="l">전사 합계/.test(html2) && /<tr class=""><td class="l">동부팀<\/td>/.test(html2) && /빠진 팀: 서부/.test(html2));
 t('Q5 시스템 고객사 줄 = └ 표시 · 합계 줄 위 보라 선', /tr\.s td\.l::before \{ content: "└ "/.test(html) && /tr\.t td \{[^}]*border-top: 2px solid #4b3a8c/.test(html) && /<tr class="s"><td class="l">가산1<\/td>/.test(html));
 t('Q6 취합 고객사만 = 고객사 줄 번갈아 옅은 음영(팀마다 처음부터), 모든 고객사 = 묶음 줄 음영 그대로', /<tr class="z0"><td class="l">가산<\/td>/.test(html2) && /<tr class="z1"><td class="l">나주<\/td>/.test(html2) && /<tr class="z0"><td class="l">나주<\/td>/.test(html2) && /tr\.z1 td \{ background: #f4f1f9; \}/.test(html2) && /<tr class="g"><td class="l">가산<\/td>/.test(html) && !/class="z[01]"/.test(html));
+// 범위 고르기(2026-12-01): 관리자·임원 기본 = 지금 보고 있는 팀, [전사]를 고르면 전사. 팀장 = 자기 팀 그대로
+['cfOutScope_', 'cfOutEff_'].forEach((f) => vm.runInContext(grab(f), ctx));
+const R = { isAdmin: true };
+ctx.cf_.out = { range: 'team' }; const e1 = ctx.cfOutEff_(R); ctx.cf_.out = { range: 'all' }; const e2 = ctx.cfOutEff_(R); ctx.cf_.out = {}; const e3 = ctx.cfOutEff_(R);
+ctx.session = { role: '팀장' }; ctx.cf_.out = { range: 'all' }; const e4 = ctx.cfOutEff_({ isAdmin: false }); ctx.session = { role: '담당' }; const e5 = ctx.cfOutEff_({ isAdmin: false });
+t('R1 관리자: 기본(값 없음)·지금 팀 = team, 전사 = all / 팀장은 전사를 골라도 team / 담당은 출력 없음', e1 === 'team' && e2 === 'all' && e3 === 'team' && e4 === 'team' && e5 === '', [e1, e2, e3, e4, e5]);
+t('R2 출력 상자: 처음 열면 range = team, 관리자·임원만 범위 라디오 2개(지금 팀 먼저), 실제 출력은 cfOutEff_', H.indexOf("cf_.out = on ? (cf_.out || { mode: 'groups', range: 'team', busy: false, msg: '' }) : null;") > 0 && H.indexOf("radio('range', 'team', '팀만 (' + escapeHtml(teamLabel(r.team)) + ')') + radio('range', 'all', '전사 (") > 0 && grab('cfOutGo_').indexOf('const scope = cfOutEff_(r); if (!scope) return;') > 0);
 console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
