@@ -266,7 +266,7 @@ function buildView(p) {
     const g = r.weekly ? group(r.weekly, true) : loose;
     const profit = r.profit === null ? r.sysProfit : r.profit;
     g.subs.push({ name: r.name, office: r.office, sales: r.sales, sysProfit: r.sysProfit, profit: profit, edited: r.profit !== null && r.profit !== r.sysProfit,
-      unclosed: r.unclosed, recheck: r.recheck, mine: !!me && r.manager === me, done: !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
+      unclosed: r.unclosed, recheck: r.recheck, mine: !!me && r.manager === me, done: !p.twoStep && !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
     g.sales += r.sales; g.profit += profit;
   });
   if (loose.subs.length) groups.push(loose);
@@ -278,10 +278,10 @@ function buildView(p) {
   out.forEach(function (g) { delete g.active; });
   const total = { planSales: 0, planProfit: 0, sales: 0, profit: 0 };
   out.forEach(function (g) { total.planSales += g.planSales || 0; total.planProfit += g.planProfit || 0; total.sales += g.sales; total.profit += g.profit; });
-  const managers = managersIn(rows).map(function (m) { const c = st.confirmed[m]; return { name: m, done: !!c, at: c ? c.at : '' }; });
+  const managers = p.twoStep ? [] : managersIn(rows).map(function (m) { const c = st.confirmed[m]; return { name: m, done: !!c, at: c ? c.at : '' }; }); // 2026-12-01 2단계 팀 = 담당 확정 없음
   return { year: year, month: month, team: team, uploaded: st.uploaded || rows.length > 0, final: st.final ? { at: st.final.at } : null,
     lastUpload: st.lastUpload ? { at: st.lastUpload.at } : null, groups: out, total: total, managers: managers, minNote: p.minNote,
-    myDone: !!me && !!st.confirmed[me], unclosedTotal: rows.reduce(function (a, r) { return a + r.unclosed; }, 0),
+    twoStep: !!p.twoStep, myDone: !p.twoStep && !!me && !!st.confirmed[me], unclosedTotal: rows.reduce(function (a, r) { return a + r.unclosed; }, 0),
     unlinked: rows.filter(function (r) { return !r.weekly; }).map(function (r) { return { name: r.name, sales: r.sales }; }),
     weeklyNames: p.withNames ? wc.map(function (c) { return c.name; }) : undefined, // 연결 고르기 목록(팀장·관리자 화면만)
     mgrChoices: p.withNames ? mgrChoices_(p, rows, team) : undefined, teamManagers: p.withNames ? teamMgrNames_(p, team) : undefined };
@@ -324,8 +324,11 @@ function planEdit(p) {
     seen[name] = true;
     if ('sales' in e) return { ok: false, error: 'SALES_LOCKED', field: name };
     if ('note' in e) return { ok: false, error: 'NOTE_PER_GROUP', field: name };
-    if (!p.isAdmin && r.manager !== me) return { ok: false, error: 'NOT_MY_CUSTOMER', field: name };
-    if (st.confirmed[r.manager]) return { ok: false, error: 'MY_DONE', field: name };
+    if (p.twoStep) { if (!p.isAdmin && !p.isLead) return { ok: false, error: 'MODE_2STEP', field: name }; } // 2026-12-01 2단계 팀: 팀장·관리자만, 담당 확정 없음
+    else {
+      if (!p.isAdmin && r.manager !== me) return { ok: false, error: 'NOT_MY_CUSTOMER', field: name };
+      if (st.confirmed[r.manager]) return { ok: false, error: 'MY_DONE', field: name };
+    }
     let profit = r.profit;
     if ('profit' in e) {
       const n = ws.checkNum(e.profit);
@@ -342,8 +345,9 @@ function planEdit(p) {
     if (!gr.length) return { ok: false, error: 'UNKNOWN_GROUP', field: g };
     if (gseen[g]) return { ok: false, error: 'DUPLICATE_CUSTOMER', field: g };
     gseen[g] = true;
+    if (p.twoStep && !p.isAdmin && !p.isLead) return { ok: false, error: 'MODE_2STEP', field: g };
     if (!p.isAdmin && !p.isLead && !gr.some(function (r) { return r.manager === me; })) return { ok: false, error: 'NOT_MY_CUSTOMER', field: g };
-    if (gr.some(function (r) { return st.confirmed[r.manager]; })) return { ok: false, error: 'GROUP_DONE', field: g };
+    if (!p.twoStep && gr.some(function (r) { return st.confirmed[r.manager]; })) return { ok: false, error: 'GROUP_DONE', field: g };
     const note = cell(e.note);
     if (note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG', field: g };
     const old = nm[g];
@@ -366,6 +370,7 @@ function planConfirm(p) {
   const rows = confRowsOf(p.confRows, year, month, team), st = stateOf(p.progRows, year, month, team);
   if (!rows.length) return { ok: false, error: 'NO_DATA' };
   if (st.final) return { ok: false, error: 'FINAL_DONE' };
+  if (p.twoStep) return { ok: false, error: 'MODE_2STEP' };
   const mine = rows.filter(function (r) { return r.manager === mgr; });
   if (!mgr || !mine.length) return { ok: false, error: 'NO_ROWS' };
   if (st.confirmed[mgr]) return { ok: false, error: 'ALREADY_DONE' };
@@ -387,10 +392,17 @@ function planFinal(p) {
   const rows = confRowsOf(p.confRows, year, month, team), st = stateOf(p.progRows, year, month, team);
   if (!rows.length) return { ok: false, error: 'NO_DATA' };
   if (st.final) return { ok: false, error: 'FINAL_DONE' };
-  const left = managersIn(rows).filter(function (m) { return !st.confirmed[m]; });
+  const left = p.twoStep ? [] : managersIn(rows).filter(function (m) { return !st.confirmed[m]; });
   if (left.length) return { ok: false, error: 'MANAGERS_NOT_DONE', names: left };
   const loose = rows.filter(function (r) { return !r.weekly; }).map(function (r) { return r.name; });
   if (loose.length) return { ok: false, error: 'UNLINKED_LEFT', names: loose };
+  if (p.twoStep) { // 2026-12-01 2단계 팀: 담당 [확정]이 보던 묶음 비고 글자 수를 최종 확정에서 봄 · 담당 없음 검사 안 함
+    const min = Number(p.minNote) || 0, nm = noteMap(p.noteRows, year, month, team), gs = [];
+    rows.forEach(function (r) { if (r.weekly && gs.indexOf(r.weekly) < 0) gs.push(r.weekly); });
+    const short = gs.filter(function (g) { return noteLen(nm[g] ? nm[g].note : '') < min; });
+    if (short.length) return { ok: false, error: 'NOTE_SHORT', min: min, names: short };
+    return { ok: true, write: progRow_(p, team, ST_FINAL, '') };
+  }
   if (rows.some(function (r) { return !r.manager; })) return { ok: false, error: 'NO_MANAGER', names: rows.filter(function (r) { return !r.manager; }).map(function (r) { return r.name; }) };
   return { ok: true, write: progRow_(p, team, ST_FINAL, '') };
 }

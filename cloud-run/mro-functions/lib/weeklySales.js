@@ -31,7 +31,7 @@ HEADERS[TAB_SETTINGS] = ['키', '값', '설명'];
 // 실적-설정 키와 기본값(시트에 줄이 없을 때만 쓴다 — 시트 우선)
 const MODE_KEY_PREFIX = '입력방식_';
 const MODES = ['2단계', '3단계'];
-const DEFAULTS = { 입력요일: '월', 담당마감시각: 15, 팀장마감시각: 16, 메일사용: true, 첫주합침일수: 4, 가마감이월일수: 5, 결과메일대기분: 60, 입력시작일수: 3, 확정비고최소글자: 10 }; // 결과메일대기분: 2026-11-17 재홍님 요청(4팀 완료 1시간 뒤)
+const DEFAULTS = { 입력요일: '월', 담당마감시각: 15, 팀장마감시각: 16, 메일사용: true, 첫주합침일수: 4, 가마감이월일수: 5, 결과메일대기분: 60, 입력시작일수: 3, 확정비고최소글자: 10, 확정2단계담당보기: false }; // 결과메일대기분: 2026-11-17 재홍님 요청(4팀 완료 1시간 뒤)
 const GAMAGAM = '가마감';
 
 function cell(v) { return String(v === undefined || v === null ? '' : v).trim(); }
@@ -118,7 +118,8 @@ const SETTING_RULES = [
   { key: '가마감이월일수', parse: function (v) { return intIn(v, 1, 8); }, why: '1~8 정수 (8 = 넘기지 않음)', desc: '말일이 월요일에서 이 일수 이상 남으면 가마감(1~8)' },
   { key: '결과메일대기분', parse: function (v) { return intIn(v, 0, 1440); }, why: '0~1440 정수(분)', desc: '주간 실적 4팀 완료·확정 실적 올림·담당 모두 확정 시각부터 이 분(0~1440)이 지난 뒤, 처음 오는 정시(매시 2분)에 메일 발송' }, // 2026-11-25 확정 실적도 같은 값 · 같은 날 재홍님: 실제 발송 시각(첫 정시)을 설명에
   { key: '입력시작일수', parse: function (v) { return intIn(v, 0, 6); }, why: '0~6 정수 (3 = 전주 금요일부터)', desc: '마감 월요일 며칠 전부터 입력이 열리나(0~6)' }, // 2026-11-18 재홍님 요청
-  { key: '확정비고최소글자', parse: function (v) { return intIn(v, 0, 200); }, why: '0~200 정수', desc: '확정 실적: 담당 [확정] 전 고객사마다 써야 하는 비고 글자 수(0~200)' } // 2026-11-23 확정 실적
+  { key: '확정비고최소글자', parse: function (v) { return intIn(v, 0, 200); }, why: '0~200 정수', desc: '확정 실적: 담당 [확정] 전 고객사마다 써야 하는 비고 글자 수(0~200)' }, // 2026-11-23 확정 실적
+  { key: '확정2단계담당보기', parse: function (v) { const s = cell(v).toUpperCase(); return s === 'TRUE' ? true : s === 'FALSE' ? false : null; }, why: 'TRUE 또는 FALSE', desc: '확정 실적: 입력방식 2단계 팀의 담당 역할 계정에게 확정 실적을 보여 줄지(TRUE/FALSE, 기본 FALSE = 안 보임). 보여도 고치기·확정은 팀장만' } // 2026-12-01 재홍님
 ];
 
 // [실적 설정] 저장 계획(관리자). p = { settingRows(실적-설정 A2:C 그대로), changes:[{ key, value }] }

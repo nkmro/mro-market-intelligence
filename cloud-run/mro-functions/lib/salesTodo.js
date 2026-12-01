@@ -41,8 +41,9 @@ function applyWrites(rows, writes) {
 }
 
 // 확정: 그 달 그 팀 줄이 있고, 담당이 모두 확정, 최종 확정 전
-function confirmedOn(confRows, progRows, year, month, team) {
+function confirmedOn(confRows, progRows, year, month, team, twoStep) {
   const rows = cs.confRowsOf(confRows, year, month, team), mgrs = cs.managersIn(rows);
+  if (twoStep) return rows.length > 0 && !cs.stateOf(progRows, year, month, team).final; // 2026-12-01 2단계 팀: 올린 뒤 최종 확정 전 = 팀장 할 일
   if (!rows.length || !mgrs.length) return false;
   const st = cs.stateOf(progRows, year, month, team);
   return !st.final && mgrs.every(function (m) { return !!st.confirmed[m]; });

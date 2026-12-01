@@ -144,7 +144,7 @@ const chg = new Function('cf_', uiGrab('cfChanges_') + '; return cfChanges_();')
 const RES = { data: { groups: [{ subs: [{ name: 'A', edited: false, profit: 100, sysProfit: 100, note: '메모' }, { name: 'B', edited: true, profit: 90, sysProfit: 100, note: '' }] }] } };
 t('F6 바뀐 값: 쉼표 무시·시스템 값 그대로는 안 보냄·고친 값을 시스템 값으로 되돌리면 보냄(고객사별 비고는 안 보냄)', JSON.stringify(chg({ res: RES, edits: { A: { profit: '100' }, B: { profit: '1,00' } } })) === JSON.stringify([{ name: 'B', profit: '100' }]) &&
   JSON.stringify(chg({ res: RES, edits: { A: { profit: '1,234', note: ' 새 메모 ' } } })) === JSON.stringify([{ name: 'A', profit: '1234' }]));
-t('F7 [최종 확정] 버튼 = canFinal(팀장·관리자), 단계 이름 "③ 팀장 최종 확정"', uiGrab('cfBar_').includes('if (r.canFinal && !d.final) {') && uiGrab('cfSteps_').includes('③ 팀장 최종 확정') && !FH.includes('관리자 최종 확정'));
+t('F7 [최종 확정] 버튼 = canFinal(팀장·관리자), 단계 이름 "③ 팀장 최종 확정"', uiGrab('cfBar_').includes('if (r.canFinal && !d.final && !d.twoStep) {') && uiGrab('cfSteps_').includes('③ 팀장 최종 확정') && !FH.includes('관리자 최종 확정'));
 // 10) 2026-11-25 재홍님: 연결 안 돼도 올라감 · 팀장이 화면에서 연결 · 연결 안 된 곳이 있으면 최종 확정 막힘 · 파일 안 팀을 한 번에(관리자만)
 {
 const UP = up({});
@@ -173,7 +173,7 @@ const PROG4 = PROG3.concat([[2026, 10, '동부', '담당 확정', '가담당', '
 t('L4 담당이 모두 확정해도 연결 안 된 곳이 있으면 최종 확정 막힘(UNLINKED_LEFT 이름 목록), 연결하면 됨', cf('planFinal', { confRows: CONF3, progRows: PROG4 }).error === 'UNLINKED_LEFT' && cf('planFinal', { confRows: CONF3, progRows: PROG4 }).names.join() === '세온테크(주)' &&
   cf('planFinal', { confRows: CONF3.map(function (r) { const x = r.slice(); if (!x[4]) x[4] = '다온계열'; return x; }), progRows: PROG4 }).ok);
 t('L5 index: cfLink 동작·연결 탭·E칸 쓰기 1번, 보기에 canLink·withNames(팀장·관리자)', IX.includes("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign']") && IX.includes('confirmedSales.planLink(') && IX.includes("canLink: isAdmin || me.role === '팀장'") && IX.includes("withNames: isAdmin || me.role === '팀장'"));
-t('L6 화면: 올리기는 관리자만(버튼은 isAdmin일 때만), 파일 안 팀 한 번에, 팀마다 고른 연결 기억, 연결 저장·최종 확정 막힘 안내', FH.includes('if (r.isAdmin) h += cfUpHtml_(d);') && uiGrab('cfUpApply_').includes("action: 'cfUpload'") && uiGrab('cfUpApply_').includes('for (let i = 0; i < teams.length; i++)') &&
+t('L6 화면: 올리기는 관리자만(버튼은 isAdmin일 때만), 파일 안 팀 한 번에, 팀마다 고른 연결 기억, 연결 저장·최종 확정 막힘 안내', FH.includes('if (r.isAdmin && (!d || cf_.up)) h += cfUpHtml_(d);') && uiGrab('cfTools_').includes('if (r.isAdmin) b.push(') && uiGrab('cfUpApply_').includes("action: 'cfUpload'") && uiGrab('cfUpApply_').includes('for (let i = 0; i < teams.length; i++)') &&
   uiGrab('cfUpTeam_').indexOf('links = {}') < 0 && uiGrab('cfLinkSave_').includes("action: 'cfLink'") && uiGrab('cfBar_').includes('연결해야 누를 수 있어요'));
 }
 t('L7 미리보기에서는 연결을 고르지 않음(팀장이 화면에서), 연결 고치기 = 전체 목록·주간 고객사와 같은 이름이면 "새 고객사로 따로" 중복 없음', !uiGrab('cfUpHtml_').includes('<select') && uiGrab('cfLinkHtml_').includes('cfRelink_(true)') && uiGrab('cfLinkHtml_').includes("(d.weeklyNames || []).indexOf(n) >= 0 ? ''"));

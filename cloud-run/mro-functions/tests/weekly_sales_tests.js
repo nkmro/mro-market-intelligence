@@ -76,10 +76,10 @@ for (let y = 2026; y <= 2030; y++) for (let m = 1; m <= 12; m++) { const pl = ws
 t('F6 5년간 다음 주차 입력 시작이 앞 주차 마감보다 늦음(겹침 없음)', olap.length === 0, olap.join(','));
 
 // 3) 설정 읽기
-let s = ws.readSettings([['입력방식_동부', '2단계'], ['입력방식_서부', '3단계'], ['입력요일', '월'], ['담당마감시각', 15], ['팀장마감시각', 16], ['메일사용', true], ['첫주합침일수', 4], ['가마감이월일수', 5], ['결과메일대기분', 60], ['확정비고최소글자', 10], ['입력시작일수', 3]]);
+let s = ws.readSettings([['입력방식_동부', '2단계'], ['입력방식_서부', '3단계'], ['입력요일', '월'], ['담당마감시각', 15], ['팀장마감시각', 16], ['메일사용', true], ['첫주합침일수', 4], ['가마감이월일수', 5], ['결과메일대기분', 60], ['확정비고최소글자', 10], ['입력시작일수', 3], ['확정2단계담당보기', 'FALSE']]);
 t('S1 정상 값', s.bad.length === 0 && s.modes.동부 === '2단계' && s.modes.서부 === '3단계' && s.팀장마감시각 === 16 && s.메일사용 === true && s.usedDefault.length === 0);
 s = ws.readSettings([]);
-t('S2 줄 없음 → 기본값 + usedDefault 표시', s.담당마감시각 === 15 && s.팀장마감시각 === 16 && s.usedDefault.length === 9 && s.결과메일대기분 === 60 && s.확정비고최소글자 === 10 && s.입력시작일수 === 3 && s.bad.length === 0);
+t('S2 줄 없음 → 기본값 + usedDefault 표시', s.담당마감시각 === 15 && s.팀장마감시각 === 16 && s.usedDefault.length === 10 && s.확정2단계담당보기 === false && s.결과메일대기분 === 60 && s.확정비고최소글자 === 10 && s.입력시작일수 === 3 && s.bad.length === 0);
 t('S5 결과메일대기분: 0~1440, 잘못되면 기본 60', ws.readSettings([['결과메일대기분', 0]]).결과메일대기분 === 0 && ws.readSettings([['결과메일대기분', '90']]).결과메일대기분 === 90 && ws.readSettings([['결과메일대기분', '2000']]).결과메일대기분 === 60 && ws.readSettings([['결과메일대기분', '2000']]).bad.length === 1);
 const H1MS = Date.parse('2026-11-17T16:09:00+09:00');
 t('S6 결과 메일 때: 완료 16:09 → 17:02 기다림, 18:02 보냄, 대기 0분이면 17:02 보냄, 완료 시각 없으면 바로', !ws.resultDue(H1MS, Date.parse('2026-11-17T17:02:00+09:00'), ws.readSettings([])) && ws.resultDue(H1MS, Date.parse('2026-11-17T18:02:00+09:00'), ws.readSettings([])) && ws.resultDue(H1MS, Date.parse('2026-11-17T17:02:00+09:00'), ws.readSettings([['결과메일대기분', 0]])) && ws.resultDue(null, H1MS, ws.readSettings([])));
@@ -541,7 +541,7 @@ t('Q16 예상치 안내(누적 기간 끝나기 전, 가마감 제외)·담당 2
 // 2026-11-23 재홍님 승인: 실적 관리 › 실적 설정(관리자) — SETTING_RULES / planSaveSettings / rowsAfter / 서버·화면 배선
 {
 const SR = [['입력요일', '월', ''], ['담당마감시각', 15, ''], ['메일사용', 'TRUE', ''], ['결과메일대기분', 60, ''], ['입력방식_동부', '3단계', ''], ['메모줄', 'abc', '자유 메모'], ['담당마감시각', 14, '아래 줄이 이김']];
-t('SS1 SETTING_RULES = readSettings 키 9개, 확정비고최소글자 0~200', ws.SETTING_RULES.length === 9 && ws.SETTING_RULES.every(function (x) { return x.desc && x.why; }) &&
+t('SS1 SETTING_RULES = readSettings 키 10개(2026-12-01 확정2단계담당보기 추가), 확정비고최소글자 0~200', ws.SETTING_RULES.length === 10 && ws.SETTING_RULES.every(function (x) { return x.desc && x.why; }) &&
   ws.SETTING_RULES.find(function (x) { return x.key === '확정비고최소글자'; }).parse('201') === null && ws.SETTING_RULES.find(function (x) { return x.key === '확정비고최소글자'; }).parse('0') === 0);
 let ps = ws.planSaveSettings({ settingRows: SR, changes: [{ key: '담당마감시각', value: '13' }] });
 t('SS2 같은 키가 둘이면 아래 줄(8행) B칸만', ps.ok && ps.writes.length === 1 && ps.writes[0].range === 'B8' && ps.writes[0].values[0] === 13 && ps.keys[0] === '담당마감시각');

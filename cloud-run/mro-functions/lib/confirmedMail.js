@@ -56,7 +56,8 @@ function buildJob(p) {
   const admin = people.find(function (u) { return u.email === cell(p.adminEmail).toLowerCase(); });
   const mgrs = cs.managersIn(rows);
   const info = { year: year, month: month, team: team, kind: d.kind, first: !!d.first, finalUndone: !!d.finalUndone,
-    managers: mgrs, unlinked: rows.filter(function (r) { return !r.weekly; }).length, minNote: Number(p.minNote) || 0,
+    managers: mgrs, unlinked: rows.filter(function (r) { return !r.weekly; }).length, minNote: Number(p.minNote) || 0, twoStep: !!p.twoStep,
+    customers: rows.length, recheck: rows.filter(function (r) { return r.recheck; }).length,
     confirmed: mgrs.map(function (m) { return { name: m, at: st.confirmed[m] ? st.confirmed[m].at : '' }; }) };
   if (!rows.length) return { skip: 'NO_DATA', recipients: [], info: info };
   if (st.final && d.kind === KIND_DONE) return { skip: 'ALREADY_FINAL', recipients: [], info: info };
@@ -71,6 +72,13 @@ function buildJob(p) {
     if (mgrs.some(function (m) { return !st.confirmed[m]; })) return { skip: 'NOT_ALL_DONE', recipients: [], info: info };
     leads.forEach(function (u) { add(u, 'lead'); });
     if (!out.length && admin) add(admin, 'admin'); // 팀장 없음 → 관리자(주간 실적 알림과 같은 규칙)
+    return { recipients: out, info: info };
+  }
+  if (p.twoStep) { // 2026-12-01 2단계 팀(팀장이 직접 입력): 담당 메일 없음 — 팀장(없으면 관리자)에게만. 다시 올림은 다시 확인할 곳이나 최종 확정 풀림이 있을 때만
+    if (!d.first && !info.recheck && !info.finalUndone) return { skip: 'NOTHING_REOPENED', recipients: [], info: info };
+    info.reopened = []; info.mgrChoices = 0;
+    leads.forEach(function (u) { add(u, 'lead'); });
+    if (!out.length && admin) add(admin, 'admin');
     return { recipients: out, info: info };
   }
   // 올림 메일: 담당(처음 = 그 달 담당 모두, 다시 = 다시 열린 담당 중 아직 확정 전인 사람) → 팀장(담당을 겸해도 팀장용 한 통)
@@ -102,6 +110,18 @@ function mailParts(info, r, appUrl) {
       lines: [label + ' 담당 ' + info.managers.length + '명이 ' + title + '을 모두 [확정]했어요.'].concat(proxy),
       period: { title: null, lines: info.confirmed.map(function (c) { return '· ✓ ' + c.name + (c.at ? ' · ' + c.at.slice(5).replace('-', '/') + ' 확정' : ''); })
         .concat(left, ['', '숫자와 묶음 비고를 확인하고 [최종 확정]을 눌러 주세요. 최종 확정하면 임원 화면에 보여요.']) },
+      button: '확정 실적 열기', link: link, footer: FOOTER };
+  }
+  if (info.twoStep) { // 2026-12-01 2단계 팀: 담당 [확정] 없이 팀장이 고치고 바로 [최종 확정]
+    const todo2 = '① 이익 확인(매입 마감 차이만 고침) ② ' + note + ' ③ [최종 확정]';
+    const loose = info.unlinked ? ['· 연결 안 된 고객사: ' + info.unlinked + '곳 → 화면에서 주간 고객사에 연결해 주세요.'] : [];
+    if (!info.first) return { to: r.email, subject: '[MRO 워크허브] ' + title + ' 다시 올림 — 확인 후 [최종 확정]해 주세요 (' + label + ')', hello: hello,
+      lines: [title + '(' + label + ')을 관리자가 다시 올렸어요.'].concat(proxy),
+      period: { title: null, lines: (info.recheck ? ['· 다시 확인할 고객사: ' + info.recheck + '곳 (화면에 "다시 확인" 표시)'] : []).concat(info.finalUndone ? ['· 바뀐 고객사가 있어 [최종 확정]이 풀렸어요.'] : [], loose, ['', '확인 뒤 [최종 확정]을 눌러 주세요.']) },
+      button: '확정 실적 열기', link: link, footer: FOOTER };
+    return { to: r.email, subject: '[MRO 워크허브] ' + title + '이 올라왔어요 — 확인 후 [최종 확정]해 주세요 (' + label + ')', hello: hello,
+      lines: [info.month + '월 매출마감 기준 확정 실적(' + label + ')이 올라왔어요.'].concat(proxy),
+      period: { title: null, lines: ['· 고객사: ' + info.customers + '곳', '· 할 일: ' + todo2].concat(loose, ['· 매출은 계산서 기준이라 고칠 수 없어요.', '', '2단계 팀이라 담당 [확정] 없이 팀장님이 바로 [최종 확정]해요.']) },
       button: '확정 실적 열기', link: link, footer: FOOTER };
   }
   const mine = r.mine && r.mine.customers ? r.mine : null;
