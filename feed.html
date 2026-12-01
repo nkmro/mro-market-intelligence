@@ -8417,12 +8417,12 @@ function cfOutPrintHtml_(info, rows, fname) {
   const zebra = info.mode !== 'all';
   rows.forEach(function (x) {
     if (x.lv === 'all') return;
-    if (x.lv === 'team') { body += `<tr class="tm"><td colspan="8">${e(x.name)}</td></tr>`; zi = 0; return; }
+    if (x.lv === 'team') { body += `<tr class="tm"><td colspan="9">${e(x.name)}</td></tr>`; zi = 0; return; }
     const sub = x.lv === 'sub';
-    if (sub) { body += `<tr class="s"><td class="l">${e(x.name)}</td><td></td><td>${N(x.s)}</td><td></td><td></td><td>${N(x.p)}</td><td></td><td class="n"></td></tr>`; return; }
+    if (sub) { body += `<tr class="s"><td class="l">${e(x.name)}</td><td></td><td>${N(x.s)}</td><td></td><td></td><td>${N(x.p)}</td><td></td><td>${P(x.p, x.s)}</td><td class="n"></td></tr>`; return; }
     const gc = x.lv === 'tot' ? 't' : (zebra ? 'z' + (zi++ % 2) : 'g');
     if (x.lv === 'tot') zi = 0;
-    body += `<tr class="${gc}"><td class="l">${e(x.name)}</td><td>${N(x.ps)}</td><td>${N(x.s)}</td><td>${P(x.s, x.ps)}</td><td>${N(x.pp)}</td><td>${N(x.p)}</td><td>${P(x.p, x.pp)}</td><td class="n">${e(x.note || '')}</td></tr>`;
+    body += `<tr class="${gc}"><td class="l">${e(x.name)}</td><td>${N(x.ps)}</td><td>${N(x.s)}</td><td>${P(x.s, x.ps)}</td><td>${N(x.pp)}</td><td>${N(x.p)}</td><td>${P(x.p, x.pp)}</td><td>${P(x.p, x.s)}</td><td class="n">${e(x.note || '')}</td></tr>`; // 2026-12-01 이익률(이익 실적 ÷ 매출 실적) 칸 추가
   });
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${e(fname)}</title><style>
 @page { size: A4 landscape; margin: 11mm 10mm 12mm; @bottom-left { content: "MRO 워크허브 · ${e(info.title).replace(/"/g, '')}"; font: 7.5pt 'Malgun Gothic',sans-serif; color: #8a8790; } @bottom-right { content: counter(page) " / " counter(pages); font: 7.5pt 'Malgun Gothic',sans-serif; color: #8a8790; } }
@@ -8452,8 +8452,8 @@ thead { display: table-header-group; } tr { break-inside: avoid; }
 <div class="stamp"><b>✓ 최종 확정</b> ${e(info.finals.join(' · '))}<br>출력 ${e(info.stamp)}</div></div>
 ${top}
 ${info.multi ? '<div class="sec">구매사별 확정 실적</div>' : ''}
-<table><colgroup><col style="width:21%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:6.5%"><col style="width:34%"></colgroup>
-<thead><tr><th rowspan="2" class="l">구매사명</th><th colspan="3">매출액 (천원)</th><th colspan="3">매출이익 (천원)</th><th rowspan="2" class="l">비고</th></tr><tr><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr></thead>
+<table><colgroup><col style="width:20%"><col style="width:8%"><col style="width:8%"><col style="width:6.2%"><col style="width:7%"><col style="width:7%"><col style="width:6.2%"><col style="width:5.8%"><col style="width:31.8%"></colgroup>
+<thead><tr><th rowspan="2" class="l">구매사명</th><th colspan="3">매출액 (천원)</th><th colspan="3">매출이익 (천원)</th><th rowspan="2">이익률</th><th rowspan="2" class="l">비고</th></tr><tr><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr></thead>
 <tbody>${body}</tbody></table></body></html>`;
 }
 // ---- .xlsx 직접 만들기(시트 1개, 글자는 inlineStr, 숫자는 천원 정수·달성률은 0.0% 숫자) ----
