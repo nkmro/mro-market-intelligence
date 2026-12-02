@@ -807,6 +807,8 @@ font-size: 13px; padding: 2px 4px; display: none;
 .wk-t td.tot { background: var(--accent-soft); font-weight: 700; color: var(--accent); }
 .wk-t tr td.tot { border-top: 2px solid var(--accent); } .wk-t .wi-totn { font-weight: 400; font-size: 11.5px; } /* 2026-11-30 합계 줄 위 보라 굵은 선 — 주간 입력·주간 전사·확정 실적 모두(재홍님: 서식 통일) */
 .wk-t td.na { color: #b0ada6; }
+/* 2026-12-02 재홍님: 계획 숫자는 옅게(실적이 잘 보이게) — 주간 전사 보기·확정 실적 표 · 소계·합계 줄도 굵기 빼고 옅은 보라 */
+.wk-t td.pl { color: #8f8b98; font-weight: 400; } .wk-t td.sub.pl, .wk-t td.tot.pl { color: #877eaa; } .wk-t td.na.pl { color: #c9c6c0; }
 .wk-t td.sticky, .wk-t th.sticky { position: sticky; left: 0; z-index: 1; }
 /* 고객사별 실적 표 머리글 고정 (2026-11-17 재홍님 요청, PC·휴대폰): 표 상자 안에서 세로로 넘기면 제목 2줄이 위에, 가로로 넘기면 구매사명 칸이 왼쪽에 남음 */
 .wk-scroll { max-height: calc(100vh - var(--header-stack-h, 0px) - 24px); overflow: auto; } /* 2026-11-25 재홍님: 확정 실적 표도 같은 상자(cfTable_) — 구매사명·매출·이익·비고 머리글 고정 */
@@ -8209,8 +8211,8 @@ return `<div class="pf-mycard wk-sum"><div><div class="pf-mut">전사 매출 누
 <div class="pf-bars"><div class="pf-mut" style="margin-bottom:4px">팀별 매출 달성률</div>${bars}</div></div>`;
 }
 function wkLine_(cls, first, r, note) {
-const c = cls ? ` class="${cls}"` : '';
-return `<tr>${first}<td${c}>${perfNum_(r.planSales)}</td><td${c}>${r.entered === false && r.sales === null ? '—' : perfNum_(r.sales)}</td><td${c}>${perfPct_(r.salesRate)}</td><td${c}>${perfNum_(r.planProfit)}</td><td${c}>${r.entered === false && r.profit === null ? '—' : perfNum_(r.profit)}</td><td${c}>${perfPct_(r.profitRate)}</td><td${c}>${perfPct_(r.marginPlan)}</td><td${c}>${perfPct_(r.marginActual)}</td><td${c}>${wkDiff_(r.marginDiff)}</td>${note}</tr>`;
+const c = cls ? ` class="${cls}"` : '', cp = ` class="${cls ? cls + ' ' : ''}pl"`; // pl = 계획 칸(옅게)
+return `<tr>${first}<td${cp}>${perfNum_(r.planSales)}</td><td${c}>${r.entered === false && r.sales === null ? '—' : perfNum_(r.sales)}</td><td${c}>${perfPct_(r.salesRate)}</td><td${cp}>${perfNum_(r.planProfit)}</td><td${c}>${r.entered === false && r.profit === null ? '—' : perfNum_(r.profit)}</td><td${c}>${perfPct_(r.profitRate)}</td><td${cp}>${perfPct_(r.marginPlan)}</td><td${c}>${perfPct_(r.marginActual)}</td><td${c}>${wkDiff_(r.marginDiff)}</td>${note}</tr>`;
 }
 // 위쪽 가로 스크롤 막대: 표 너비만큼 빈 상자를 만들고 두 막대가 서로 따라 움직임(표가 안 넘치면 숨김). 창 크기가 바뀌면 다시 맞춤
 function wkTopScroll_() {
@@ -8410,7 +8412,7 @@ function cfOutPrintHtml_(info, rows, fname) {
   const e = escapeHtml, N = cfOutNum_, P = cfOutPct_;
   const tots = rows.filter(function (x) { return x.lv === 'tot'; }), all = rows.find(function (x) { return x.lv === 'all'; });
   const kpi = function (t) { return `<div class="kpi"><div><span>매출 실적</span><b>${N(t.s)}</b><small>계획 ${N(t.ps)}</small></div><div><span>매출 달성률</span><b class="big">${P(t.s, t.ps) || '—'}</b></div><div><span>매출이익</span><b>${N(t.p)}</b><small>계획 ${N(t.pp)}</small></div><div><span>이익 달성률</span><b class="big">${P(t.p, t.pp) || '—'}</b></div><div><span>이익률</span><b class="big">${P(t.p, t.s) || '—'}</b></div></div>`; };
-  const sumRow = function (t, cls, name) { return `<tr class="${cls}"><td class="l">${e(name)}</td><td>${N(t.ps)}</td><td>${N(t.s)}</td><td>${P(t.s, t.ps)}</td><td>${N(t.pp)}</td><td>${N(t.p)}</td><td>${P(t.p, t.pp)}</td><td>${P(t.p, t.s)}</td></tr>`; };
+  const sumRow = function (t, cls, name) { return `<tr class="${cls}"><td class="l">${e(name)}</td><td class="pl">${N(t.ps)}</td><td>${N(t.s)}</td><td>${P(t.s, t.ps)}</td><td class="pl">${N(t.pp)}</td><td>${N(t.p)}</td><td>${P(t.p, t.pp)}</td><td>${P(t.p, t.s)}</td></tr>`; };
   const top = info.multi ? `<div class="sec">팀별 요약</div><table class="sum"><colgroup><col style="width:22%"><col><col><col><col><col><col><col></colgroup><thead><tr><th rowspan="2" class="l">팀</th><th colspan="3">매출액 (천원)</th><th colspan="3">매출이익 (천원)</th><th rowspan="2">이익률</th></tr><tr><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr></thead><tbody>${tots.map(function (t) { return sumRow(t, '', t.name.replace(/ 합계$/, '')); }).join('')}${all ? sumRow(all, 'a', '전사 합계') : ''}</tbody></table>`
     : (tots[0] ? kpi(tots[0]) : '');
   let body = '', zi = 0; // zi = 팀 안 고객사 순번(취합 고객사만 출력할 때 한 줄씩 번갈아 아주 옅은 음영 — 2026-12-01 재홍님 "구별이 잘 안 돼서")
@@ -8422,7 +8424,7 @@ function cfOutPrintHtml_(info, rows, fname) {
     if (sub) { body += `<tr class="s"><td class="l">${e(x.name)}</td><td></td><td>${N(x.s)}</td><td></td><td></td><td>${N(x.p)}</td><td></td><td>${P(x.p, x.s)}</td><td class="n"></td></tr>`; return; }
     const gc = x.lv === 'tot' ? 't' : (zebra ? 'z' + (zi++ % 2) : 'g');
     if (x.lv === 'tot') zi = 0;
-    body += `<tr class="${gc}"><td class="l">${e(x.name)}</td><td>${N(x.ps)}</td><td>${N(x.s)}</td><td>${P(x.s, x.ps)}</td><td>${N(x.pp)}</td><td>${N(x.p)}</td><td>${P(x.p, x.pp)}</td><td>${P(x.p, x.s)}</td><td class="n">${e(x.note || '')}</td></tr>`; // 2026-12-01 이익률(이익 실적 ÷ 매출 실적) 칸 추가
+    body += `<tr class="${gc}"><td class="l">${e(x.name)}</td><td class="pl">${N(x.ps)}</td><td>${N(x.s)}</td><td>${P(x.s, x.ps)}</td><td class="pl">${N(x.pp)}</td><td>${N(x.p)}</td><td>${P(x.p, x.pp)}</td><td>${P(x.p, x.s)}</td><td class="n">${e(x.note || '')}</td></tr>`; // 2026-12-01 이익률(이익 실적 ÷ 매출 실적) 칸 추가
   });
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${e(fname)}</title><style>
 @page { size: A4 landscape; margin: 11mm 10mm 12mm; @bottom-left { content: "MRO 워크허브 · ${e(info.title).replace(/"/g, '')}"; font: 7.5pt 'Malgun Gothic',sans-serif; color: #8a8790; } @bottom-right { content: counter(page) " / " counter(pages); font: 7.5pt 'Malgun Gothic',sans-serif; color: #8a8790; } }
@@ -8444,6 +8446,7 @@ tr.z0 td, tr.z1 td { background: #fff; } tr.z1 td { background: #f4f1f9; } tr.z0
 tr.s td { color: #555; font-size: 8pt; padding-top: 2px; padding-bottom: 2px; } tr.s td.l { padding-left: 18px; } tr.s td.l::before { content: "└ "; color: #b9b2d3; }
 tr.t td { font-weight: 800; background: #efeaf7; color: #2f2566; border-top: 2px solid #4b3a8c; }
 tr.a td { font-weight: 800; background: #4b3a8c; color: #fff; }
+table tr td.pl { color: #8c8896; font-weight: 400; } table tr.t td.pl { color: #7e74a8; } table tr.a td.pl { color: #d4cdec; } /* 2026-12-02 재홍님: 계획은 옅게 — 실적이 잘 보이게 */
 tr.tm td { text-align: left; font-weight: 800; font-size: 10pt; color: #2f2566; background: #fff; border-bottom: 2px solid #4b3a8c; padding: 10px 2px 4px; }
 table.sum { margin-bottom: 12px; } table.sum td.l { font-weight: 700; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
@@ -8670,7 +8673,7 @@ function cfTable_(d, totLabel) {
     if (only === 'loose' && !g.unlinked) return; // 2026-12-01 '한눈에'로 고른 줄만(묶음 번호 gi는 그대로 → 비고 저장 영향 없음)
     if (only && only !== 'loose' && !g.subs.some(cfSubPick_)) return;
     if (g.unlinked) { h += `<tr><td class="l sticky grp cf-loose">⚠ ${escapeHtml(g.name)} (${g.subs.length}곳)</td><td class="grp cf-loose" colspan="7" style="text-align:left;font-weight:400">주간 고객사와 연결되면 그 묶음 아래로 옮겨져요 · 팀장이 위에서 연결</td></tr>`; }
-    else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
+    else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp pl">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp pl">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
     g.subs.forEach(function (s) {
       if (only !== 'loose' && !cfSubPick_(s)) return;
       const ed = cfCanEdit_(s, d), k = cfAttr_(s.name);
@@ -8688,7 +8691,7 @@ function cfTable_(d, totLabel) {
   const t = d.total;
   const totN = d.groups.reduce(function (n, g) { return n + (g.unlinked ? g.subs.length : 1); }, 0); // 2026-11-30 주간 입력 합계처럼 '○곳'(주간 고객사 묶음 수, 연결 안 된 곳은 하나씩)
   if (only) return h + '</table></div>'; // 골라 보는 중에는 합계 줄을 숨김(일부만 보이므로 헷갈리지 않게)
-  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)} <span class="wi-totn">${totN}곳</span></td><td class="tot">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot"></td></tr>`;
+  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)} <span class="wi-totn">${totN}곳</span></td><td class="tot pl">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot pl">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot"></td></tr>`;
   return h + '</table></div>';
 }
 // 고객사 연결(2026-11-25): 연결 안 된 곳 — 그 팀 팀장·관리자가 고르고 [연결 저장]. 연결 탭에 남아 다음 달부터 자동
