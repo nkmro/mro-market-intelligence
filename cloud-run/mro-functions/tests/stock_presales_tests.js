@@ -160,18 +160,18 @@ const FILE_ITEMS = [ST('5601123', '가산정밀(주)', 4000), ST('5590871', '나
 const FILE_SUMS = [{ team: '동부', kind: '재고', buyer: '가산정밀(주)', prev: 5000, settle: 2000, add: 1000, cur: 4000 }];
 (async function () {
   let r = await call('getWeeklySalesTest', 'mgr@nkmro.com', { view: 'stock' });
-  t('B1 담당(권한 없음) view=stock → FORBIDDEN (1단계 = 관리자·임원·팀장·올리기 권한자)', r.error === 'FORBIDDEN', r);
+  t('B1 담당 view=stock → ok · 내 품목 화면(2026-12-07 2단계: 4팀 활성 회원 모두) · 4팀 밖 사람(임원 말고, 올리기 권한 없음) → FORBIDDEN', r.ok && r.leadView === false && r.team === '동부' && r.cards.length === 0, r);
   r = await call('getWeeklySalesTest', ADMIN, { view: 'stock' });
-  t('B2 관리자, 탭이 아직 없음 → ok · 올린 달 없음 · 탭 3개 없음 표시 · 올리기 가능 · 팀 4개 고르기', r.ok && r.ym === null && r.months.length === 0 && r.missingTabs.length === 3 && r.canUpload && r.team === '동부' && r.teams.join() === '동부,서부,중부,영업지원' && r.data === null, r);
+  t('B2 관리자, 탭이 아직 없음 → ok · 올린 달 없음 · 탭 4개 없음 표시(2026-12-07 답변자지정 탭 추가) · 올리기 가능 · 팀 4개 고르기', r.ok && r.ym === null && r.months.length === 0 && r.missingTabs.length === 4 && r.canUpload && r.team === '동부' && r.teams.join() === '동부,서부,중부,영업지원' && r.data === null, r);
   r = await up('mgr@nkmro.com', { mode: 'preview', ym: '2026-11', items: FILE_ITEMS, sums: FILE_SUMS });
   t('B3 담당 올리기 → FORBIDDEN, 비활성 퇴사자(M=TRUE) → FORBIDDEN', r.error === 'FORBIDDEN' && (await up('old@nkmro.com', { mode: 'preview', ym: '2026-11', items: FILE_ITEMS })).error === 'FORBIDDEN');
   r = await up('lead.w@nkmro.com', { mode: 'preview', ym: '2026-11', items: FILE_ITEMS, sums: FILE_SUMS });
-  t('B4 서부 팀장(M=TRUE) 미리보기: 쓰기 없음 · 팀 3개(동부·서부·영업지원) 건수·금액 · 탭 없음 알림', r.ok && r.preview && writes.length === 0 && batchReqs.length === 0 && r.teams.map(function (x) { return x.team + x.stock.n + '/' + x.pre.n; }).join() === '동부2/1,서부1/0,영업지원0/1' && r.missingTabs.length === 3, r);
+  t('B4 서부 팀장(M=TRUE) 미리보기: 쓰기 없음 · 팀 3개(동부·서부·영업지원) 건수·금액 · 탭 없음 알림', r.ok && r.preview && writes.length === 0 && batchReqs.length === 0 && r.teams.map(function (x) { return x.team + x.stock.n + '/' + x.pre.n; }).join() === '동부2/1,서부1/0,영업지원0/1' && r.missingTabs.length === 4, r);
   r = await up('lead.w@nkmro.com', { mode: 'save', ym: '2026-11', items: FILE_ITEMS, sums: FILE_SUMS });
-  t('B5 저장: 탭 3개를 요청 1번으로 만듦(머리글 줄 고정·칸 수 = 머리글 수·줄 1,000), 머리글 + 품목 5줄 + 요약 1줄 + 진행 3줄을 쓰기 1번',
-    r.ok && r.createdTabs.length === 3 && batchReqs.length === 3 && batchReqs.every(function (q) { return q.addSheet && q.addSheet.properties.gridProperties.frozenRowCount === 1 && q.addSheet.properties.gridProperties.rowCount === 1000; })
+  t('B5 저장: 탭 4개(2026-12-07 답변자지정 탭 포함)를 요청 1번으로 만듦(머리글 줄 고정·칸 수 = 머리글 수·줄 1,000), 머리글 + 품목 5줄 + 요약 1줄 + 진행 3줄을 쓰기 1번',
+    r.ok && r.createdTabs.length === 4 && batchReqs.length === 4 && batchReqs.every(function (q) { return q.addSheet && q.addSheet.properties.gridProperties.frozenRowCount === 1 && q.addSheet.properties.gridProperties.rowCount === 1000; })
     && batchReqs[0].addSheet.properties.gridProperties.columnCount === 39 && SHEET.files.F26['재고선매출'].length === 6 && SHEET.files.F26['재고선매출'][0][38] === '저장 시각'
-    && SHEET.files.F26['재고선매출-진행'].length === 4 && SHEET.files.F26['재고선매출-진행'][1].join('|') === '2026-11|동부|올림|lead.w@nkmro.com|2026-12-02 09:10', { r: r, n: batchReqs.length });
+    && SHEET.files.F26['재고선매출-답변자지정'].length === 1 && SHEET.files.F26['재고선매출-답변자지정'][0].join() === '팀,구매사담당,답변자,지정자,시각' && SHEET.files.F26['재고선매출-진행'].length === 4 && SHEET.files.F26['재고선매출-진행'][1].join('|') === '2026-11|동부|올림|lead.w@nkmro.com|2026-12-02 09:10', { r: r, n: batchReqs.length });
   t('B6 저장 파일 = 연월의 해(2026 파일), 2027 파일은 그대로', !SHEET.files.F27['재고선매출'] && writes.every(function (x) { return x.file === 'F26'; }));
   r = await call('getWeeklySalesTest', ADMIN, { view: 'stock' });
   t('B7 관리자 보기: 11월 · 동부 · 팀 카드 4개(중부 안 올림) · 보고서·품목 · 마지막 올림 = 김서준', r.ok && r.ym === '2026-11' && r.months.join() === '2026-11' && r.cards.map(function (x) { return x.team + (x.uploaded ? 'Y' : 'N'); }).join() === '동부Y,서부Y,중부N,영업지원Y'

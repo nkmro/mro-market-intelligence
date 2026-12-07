@@ -8,11 +8,13 @@
 //   탭이 없으면 서버가 처음 올릴 때 머리글과 함께 만듦(index.js — spreadsheets.batchUpdate addSheet)
 // - 다시 올리기(설계서 2절): 같은 연월·같은 팀 줄을 새 파일 줄로 바꿈. 답변 칸(답변자~저장 시각)은 분류+아이템키로 이어 붙임. 새 파일에 없는 품목은 지움
 // - 1단계 = 올리기·보기(읽기)만. 답변할 사람 배정·답변 입력은 2단계, 메일·최종 확정은 3단계, 지난 약속은 4단계
+// - 2단계(2026-12-07 재홍님): 답변할 사람 배정(팀별 답변 방식) · 담당 입력(처리 예정월·처리 방법·미처리 원인) · 입력 완료/완료 취소 · 팀장 화면 안 [바꾸기]로 답변 방식
 
 const TAB_ITEMS = '재고선매출';
 const TAB_SUM = '재고선매출-요약';
 const TAB_PROG = '재고선매출-진행';
-const TABS = [TAB_ITEMS, TAB_SUM, TAB_PROG];
+const TAB_ASSIGN = '재고선매출-답변자지정'; // 2026-12-07 2단계: 팀장이 구매사담당 이름별로 넘긴 답변자(기억 → 다음 달부터 자동)
+const TABS = [TAB_ITEMS, TAB_SUM, TAB_PROG, TAB_ASSIGN];
 
 // 원본 실적 시트 A~AC 29칸(2026-12-05 시안 기준 칸 이름 — 1단계 실제 파일 확인 때 다시 맞춰 봄)
 const ORIG_COLS = ['아이템키', '실적부서', '시트구분', '구분', '고객사', '매출월', '매입월', '구매사-통합', '구매사담당', '품목담당', 'PO_NO', 'mp자재코드',
@@ -24,7 +26,8 @@ const HEADERS = {};
 HEADERS[TAB_ITEMS] = ['연월', '팀', '분류'].concat(ORIG_COLS, ANS_COLS); // 39칸 A:AM ('분류' = 재고/선매출 — 원본 '구분' 칸과 이름이 겹치지 않게)
 HEADERS[TAB_SUM] = ['연월', '팀', '분류', '구매사-통합', '전월재고', '전월정산', '당월신규', '당월재고']; // 8칸 A:H
 HEADERS[TAB_PROG] = ['연월', '팀', '단계', '사람', '시각']; // 5칸 A:E
-const LAST_COL = {}; LAST_COL[TAB_ITEMS] = 'AM'; LAST_COL[TAB_SUM] = 'H'; LAST_COL[TAB_PROG] = 'E';
+HEADERS[TAB_ASSIGN] = ['팀', '구매사담당', '답변자', '지정자', '시각']; // 5칸 A:E — 답변자 빈칸 = 지정 지움
+const LAST_COL = {}; LAST_COL[TAB_ITEMS] = 'AM'; LAST_COL[TAB_SUM] = 'H'; LAST_COL[TAB_PROG] = 'E'; LAST_COL[TAB_ASSIGN] = 'E';
 const N_PRE = 3; // 연월·팀·분류
 const IX = {}; ORIG_COLS.forEach(function (c, i) { IX[c] = i; }); // 원본 칸 → 0부터 셈(원본 안)
 const A_IX = {}; ANS_COLS.forEach(function (c, i) { A_IX[c] = N_PRE + ORIG_COLS.length + i; }); // 답변 칸 → 시트 줄 안 위치
@@ -32,8 +35,17 @@ const A_IX = {}; ANS_COLS.forEach(function (c, i) { A_IX[c] = N_PRE + ORIG_COLS.
 const TEAMS = ['동부', '서부', '중부', '영업지원'];
 const KIND_STOCK = '재고', KIND_PRE = '선매출', KINDS = [KIND_STOCK, KIND_PRE];
 const ST_UPLOAD = '올림', ST_REUPLOAD = '다시 올림';
+const ST_DONE = '입력 완료', ST_UNDONE = '완료 취소'; // 2단계: 진행 탭 D칸 = 그 사람 이메일
+// 2단계 설정(그해 실적관리 파일 실적-설정 — 0단계에서 재홍님이 넣음). 값이 없거나 틀리면 고객사 담당 방식 · 5일
+const MODE_KEY_PREFIX = '재고선매출답변방식_', MODE_OFFICE = '사무소소장', MODE_BUYER = '고객사담당', MODES = [MODE_OFFICE, MODE_BUYER];
+const MODE_NOTE = '재고·선매출 답변 받는 사람: 사무소소장(구매사담당이 일반이면 그 사무소 담당) / 고객사담당(구매사담당 본인)';
+const DUE_KEY = '재고선매출답변기한일', DUE_DEFAULT = 5;
+// 처리 방법 목록(설계서 10절 3) — 2026-12-07 재홍님: 기타는 '기타' 그대로 남기고 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
+const METHODS = ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], METHOD_OTHER = '기타', REASON_MAX = 100;
 const ITEMS_MAX = 5000, SUMS_MAX = 3000, CELL_MAX = 300;
 
+// 시트 칸 번호(0부터) → 글자(A, …, AM)
+function colName(i) { let s = '', n = i + 1; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 function cell(v) { return String(v === undefined || v === null ? '' : v).trim(); }
 function lcs(v) { return cell(v).toLowerCase(); }
 // 실적부서 '동부지역'·'서부지역팀'·'영업지원' → 앱 팀 '동부'·'서부'·'영업지원' (확정 실적 cfTeam과 같은 결과)
@@ -142,9 +154,10 @@ function planUpload(p) {
     const k = it.team + '|' + it.kind + '|' + it.key, pt = per[it.team], bag = it.kind === KIND_STOCK ? pt.stock : pt.pre;
     bag.n++; bag.amount += amountOf(it.kind, it.v);
     newKeys[k] = true;
-    const ans = oldAns[k];
-    if (ans) pt.kept++;
-    return [ym, it.team, it.kind].concat(it.v, ans || ANS_COLS.map(function () { return ''; }));
+    const ans = oldAns[k] ? oldAns[k].slice() : ANS_COLS.map(function () { return ''; });
+    if (oldAns[k] && oldAns[k].slice(1, 6).some(function (x) { return cell(x) !== ''; })) pt.kept++; // 이어 붙인 답변 수 = 답변자 말고 실제 답변이 있는 줄
+    if (!cell(ans[0]) && p.answerer) ans[0] = p.answerer(it.team, it.v); // 2단계: 답변할 사람(이어 붙인 답변이 있으면 그 사람 그대로)
+    return [ym, it.team, it.kind].concat(it.v, ans);
   });
   Object.keys(oldKeys).forEach(function (k) { if (!newKeys[k]) per[k.split('|')[0]].removed++; });
   const newSumRows = p.sums.slice().sort(function (a, b) { return TEAMS.indexOf(a.team) - TEAMS.indexOf(b.team) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind); })
@@ -196,7 +209,8 @@ function buildView(p) {
     if (!r || cell(r[0]) !== ym || normTeam(r[1]) !== team || KINDS.indexOf(cell(r[2])) < 0) return;
     const v = ORIG_COLS.map(function (c, j) { const x = r[N_PRE + j]; return x === undefined || x === null ? '' : x; });
     const ans = {}; ANS_COLS.forEach(function (c) { const x = r[A_IX[c]]; ans[c] = x === undefined || x === null ? '' : x; });
-    items.push({ kind: cell(r[2]), v: v, ans: ans });
+    const who = cell(ans['답변자']) || (p.answerer ? p.answerer(team, v) : ''); // 1단계에 올린 줄(답변자 빈칸)은 지금 방식으로 계산해서 보여 줌(저장할 때 시트에 씀)
+    items.push({ kind: cell(r[2]), v: v, ans: ans, who: who });
   });
   const reports = {};
   KINDS.forEach(function (kind) {
@@ -240,7 +254,162 @@ const UPLOAD_HEADER = '재고선매출올리기'; // M1 머리글 — 다르면 
 function canUploadOf(row) { return !!row && cell(row[UPLOAD_COL]).toUpperCase() === 'TRUE'; }
 function uploadHeaderOk(vr) { return cell(vr && vr.values && vr.values[0] && vr.values[0][0]) === UPLOAD_HEADER; } // vr = batchGet 결과 한 칸(사용자팀마스터!M1)
 
+// ==== 2단계: 답변할 사람 · 입력 · 입력 완료 (2026-12-07) ====
+// 실적-설정 → { modes:{ 팀: 방식 }, due: 일수 }
+function readStockSettings(settingRows) {
+  const modes = {}; let due = DUE_DEFAULT;
+  (settingRows || []).forEach(function (r) {
+    const k = cell(r && r[0]);
+    if (k.indexOf(MODE_KEY_PREFIX) === 0) { const t = normTeam(k.slice(MODE_KEY_PREFIX.length)), v = cell(r[1]).replace(/\s/g, ''); if (TEAMS.indexOf(t) >= 0 && MODES.indexOf(v) >= 0) modes[t] = v; }
+    if (k === DUE_KEY) { const n = Number(cell(r[1])); if (Number.isInteger(n) && n >= 1 && n <= 31) due = n; }
+  });
+  TEAMS.forEach(function (t) { if (!modes[t]) modes[t] = MODE_BUYER; });
+  return { modes: modes, due: due };
+}
+// 답변 방식 바꾸기 → { ok, from, to, write:{ range, values } } (아래 줄이 이김 — 주간 실적 planSetMode와 같은 방식)
+function planStockMode(settingRows, team, mode) {
+  team = normTeam(team); mode = cell(mode);
+  if (TEAMS.indexOf(team) < 0) return { ok: false, error: 'BAD_TEAM', field: team };
+  if (MODES.indexOf(mode) < 0) return { ok: false, error: 'BAD_MODE' };
+  const key = MODE_KEY_PREFIX + team, ix = indexRows(settingRows);
+  const hit = ix.filter(function (x) { return cell(x.v[0]) === key; }).pop();
+  const from = readStockSettings(settingRows).modes[team];
+  if (from === mode && hit) return { ok: false, error: 'NO_CHANGES' };
+  const row = hit ? hit.row : nextFreeRow(ix);
+  return { ok: true, from: from, to: mode, write: hit ? { range: 'B' + row, values: [mode] } : { range: 'A' + row + ':C' + row, values: [key, mode, MODE_NOTE] } };
+}
+// 답변할 사람. people = confirmedSales.peopleOf(사용자팀마스터) · lead = 그 팀 팀장 이름('' = 없음) · buyerMgr = 원본 I열 구매사담당
+// 사무소소장: 구매사담당이 그 팀 팀장·담당이면 본인, 일반이면 같은 사무소의 활성 담당(1명일 때) / 고객사담당: 구매사담당이 그 팀 활성 회원이면 본인
+// 못 찾으면(앱 미가입·사무소 모름·사무소 담당 0명·2명 이상) 팀장(설계서 10절 4)
+// fixed = 팀장이 그 구매사담당 이름을 넘긴 사람(재고선매출-답변자지정) — 그 팀 활성 담당일 때만 먼저 씀
+function answererOf(people, team, mode, lead, buyerMgr, fixed) {
+  const name = cell(buyerMgr), inTeam = function (u) { return (u.teams && u.teams.length ? u.teams : [u.team]).indexOf(team) >= 0; };
+  if (cell(fixed) && (people || []).some(function (x) { return x.active && x.role === '담당' && x.name === cell(fixed) && inTeam(x); })) return cell(fixed);
+  const u = name ? (people || []).find(function (x) { return x.active && x.name === name && inTeam(x); }) : null;
+  if (!u) return lead || '';
+  if (mode !== MODE_OFFICE || u.role === '담당' || u.role === '팀장') return u.name;
+  if (!u.office) return lead || '';
+  const heads = people.filter(function (x) { return x.active && x.role === '담당' && x.office === u.office && inTeam(x) && x.name; });
+  return heads.length === 1 ? heads[0].name : (lead || '');
+}
+// 처리 예정월 맞추기: '26년12월'·'26년 12월'·'2612'·'26.12'·'2026-12'·'12월'(자료 달 다음부터 가장 가까운 12월) → '26년12월'. 자료 달보다 뒤여야 함
+function normMonth(s, ym) {
+  const t = cell(s).replace(/\s/g, ''); if (!t) return { ok: true, value: '' };
+  let y = null, m = null, x;
+  if ((x = /^(\d{2})년(\d{1,2})월?$/.exec(t))) { y = 2000 + Number(x[1]); m = Number(x[2]); }
+  else if ((x = /^(\d{4})[.\-/년](\d{1,2})월?$/.exec(t))) { y = Number(x[1]); m = Number(x[2]); }
+  else if ((x = /^(\d{2})[.\-/](\d{1,2})$/.exec(t))) { y = 2000 + Number(x[1]); m = Number(x[2]); }
+  else if ((x = /^(\d{2})(\d{2})$/.exec(t))) { y = 2000 + Number(x[1]); m = Number(x[2]); }
+  else if ((x = /^(\d{1,2})월$/.exec(t)) && isYm(ym)) { const p = ymParts(ym); m = Number(x[1]); y = m > p.month ? p.year : p.year + 1; }
+  if (!y || !m || m < 1 || m > 12) return { ok: false };
+  const v = String(y).slice(2) + '년' + String(m).padStart(2, '0') + '월';
+  if (isYm(ym)) { const p = ymParts(ym), a = y * 12 + m, b = p.year * 12 + p.month; if (a <= b || a > b + 36) return { ok: false, value: v }; }
+  return { ok: true, value: v };
+}
+// 처리 방법: 목록 값만(기타 포함). 목록에 없는 글은 틀림(화면은 붙여넣을 때 기타 + 그 글을 미처리 원인으로 옮김)
+function normMethod(s) {
+  const t = cell(s); if (!t) return { ok: true, value: '' };
+  return METHODS.indexOf(t) >= 0 ? { ok: true, value: t } : { ok: false };
+}
+// 줄이 다 찼나(입력 완료 조건): 처리 예정월·처리 방법이 맞는 값, 기타면 미처리 원인도
+function answered(ans, ym) {
+  const m = cell(ans['처리 방법']);
+  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && normMethod(m).ok && (m !== METHOD_OTHER || !!cell(ans['미처리 원인']));
+}
+// 그 달·그 팀 사람별 입력 완료(진행 탭 마지막 기록) → { 이메일: { done, at } }
+function doneMap(progRows, ym, team) {
+  const m = {};
+  (progRows || []).forEach(function (r) { if (r && cell(r[0]) === ym && normTeam(r[1]) === team && [ST_DONE, ST_UNDONE].indexOf(cell(r[2])) >= 0) m[lcs(r[3])] = { done: cell(r[2]) === ST_DONE, at: cell(r[4]) }; });
+  return m;
+}
+// 저장 계획. p = { ym, team, answers:[{ kind, key, month, method, reason }], itemRows, answerer(team, v), me(이름), isAdmin, stamp }
+// 내 줄(답변자 = 나)만 · 관리자는 아무 줄. 쓰는 칸 = 답변자 ~ 저장 시각(AG:AM, 지난 약속 예정월·밀린 횟수는 있던 값 그대로)
+function planAnswers(p) {
+  const list = Array.isArray(p.answers) ? p.answers : [];
+  if (!list.length) return { ok: false, error: 'NO_CHANGES' };
+  if (list.length > ITEMS_MAX) return { ok: false, error: 'TOO_MANY' };
+  const pos = {};
+  (p.itemRows || []).forEach(function (r, i) { if (r && cell(r[0]) === p.ym && normTeam(r[1]) === p.team) pos[cell(r[2]) + '|' + cell(r[N_PRE + IX['아이템키']])] = { row: i + 2, r: r }; });
+  const writes = [], seen = {}, bad = [];
+  list.forEach(function (a, i) {
+    const k = cell(a && a.kind) + '|' + cell(a && a.key), hit = pos[k];
+    if (!hit) { bad.push({ i: i, error: 'NO_ROW' }); return; }
+    if (seen[k]) { bad.push({ i: i, error: 'DUP' }); return; }
+    seen[k] = true;
+    const v = ORIG_COLS.map(function (c, j) { return hit.r[N_PRE + j]; });
+    const who = cell(hit.r[A_IX['답변자']]) || (p.answerer ? p.answerer(p.team, v) : '');
+    if (!p.isAdmin && who !== cell(p.me)) { bad.push({ i: i, error: 'NOT_MINE' }); return; }
+    const mo = normMonth(a.month, p.ym), me = normMethod(a.method), rs = cell(a.reason);
+    if (!mo.ok) { bad.push({ i: i, error: 'BAD_MONTH', field: cell(a.key) }); return; }
+    if (!me.ok) { bad.push({ i: i, error: 'BAD_METHOD', field: cell(a.key) }); return; }
+    if (rs.length > REASON_MAX) { bad.push({ i: i, error: 'REASON_LONG', field: cell(a.key) }); return; }
+    const cur = ANS_COLS.map(function (c) { const x = hit.r[A_IX[c]]; return x === undefined || x === null ? '' : x; });
+    const next = [who, mo.value, me.value, rs, cur[4], cur[5], p.stamp];
+    if (cell(cur[1]) === next[1] && cell(cur[2]) === next[2] && cell(cur[3]) === next[3] && cell(cur[0]) === who) return; // 바뀐 것 없음
+    writes.push({ range: colName(A_IX['답변자']) + hit.row + ':' + colName(A_IX['저장 시각']) + hit.row, values: next });
+  });
+  if (bad.length) return { ok: false, error: bad[0].error, field: bad[0].field || null, bad: bad.length };
+  return { ok: true, writes: writes };
+}
+// 입력 완료 계획: done=true면 내 줄이 모두 차야 함. → { ok, write:{ row, values } }
+function planDone(p) {
+  const mine = (p.items || []).filter(function (it) { return it.who === cell(p.me); });
+  if (!mine.length) return { ok: false, error: 'NO_ITEMS' };
+  const st = doneMap(p.progRows, p.ym, p.team)[lcs(p.email)];
+  if (p.done && st && st.done) return { ok: false, error: 'MY_DONE' };
+  if (!p.done && !(st && st.done)) return { ok: false, error: 'NOT_DONE' };
+  if (p.done) { const left = mine.filter(function (it) { return !answered(it.ans, p.ym); }).length; if (left) return { ok: false, error: 'NOT_FILLED', field: String(left) }; }
+  const row = nextFreeRow(indexRows(p.progRows));
+  return { ok: true, write: { row: row, values: [p.ym, p.team, p.done ? ST_DONE : ST_UNDONE, lcs(p.email), p.stamp] } };
+}
+// 답변자 지정 → { 팀: { 구매사담당: 답변자 } } (아래 줄이 이김, 답변자 빈칸 = 지움)
+function assignMap(assignRows) {
+  const m = {};
+  (assignRows || []).forEach(function (r) { const t = normTeam(r && r[0]), b = cell(r && r[1]); if (TEAMS.indexOf(t) < 0 || !b) return; if (!m[t]) m[t] = {}; if (cell(r[2])) m[t][b] = cell(r[2]); else delete m[t][b]; });
+  return m;
+}
+// 그 팀 활성 담당(넘길 수 있는 사람 — 2026-12-07 재홍님: 담당(소장)만)
+function teamHeads(people, team) { return (people || []).filter(function (x) { return x.active && x.role === '담당' && x.name && (x.teams && x.teams.length ? x.teams : [x.team]).indexOf(team) >= 0; }).map(function (x) { return x.name; }); }
+// 팀장에게 온 품목 넘기기. p = { ym, team, buyer(구매사담당 이름), to(담당 이름, '' = 지정 지움), itemRows, assignRows, people, lead(팀장 이름), answerer, who, stamp }
+// → 지정 줄(같은 팀·이름 줄이 있으면 고침, 없으면 새 줄) + 이번 달 그 이름 품목 중 답변자가 팀장인 줄의 답변자 칸(AG). 지울 때는 지정 줄만(이번 달 줄은 그대로)
+function planAssign(p) {
+  const team = normTeam(p.team), buyer = cell(p.buyer), to = cell(p.to);
+  if (TEAMS.indexOf(team) < 0) return { ok: false, error: 'BAD_TEAM', field: team };
+  if (!buyer) return { ok: false, error: 'NO_BUYER' };
+  if (to && teamHeads(p.people, team).indexOf(to) < 0) return { ok: false, error: 'NOT_HEAD', field: to };
+  const ix = indexRows(p.assignRows), hit = ix.filter(function (x) { return normTeam(x.v[0]) === team && cell(x.v[1]) === buyer; }).pop();
+  const cur = (assignMap(p.assignRows)[team] || {})[buyer] || '';
+  if (cur === to) return { ok: false, error: 'NO_CHANGES' };
+  const row = hit ? hit.row : nextFreeRow(ix);
+  const itemWrites = [];
+  if (to) (p.itemRows || []).forEach(function (r, i) {
+    if (!r || cell(r[0]) !== p.ym || normTeam(r[1]) !== team || cell(r[N_PRE + IX['구매사담당']]) !== buyer) return;
+    const v = ORIG_COLS.map(function (c, j) { return r[N_PRE + j]; }), who = cell(r[A_IX['답변자']]) || (p.answerer ? p.answerer(team, v) : '');
+    if (who !== cell(p.lead)) return; // 팀장 몫만 넘김(이미 담당에게 간 줄은 그대로)
+    itemWrites.push({ range: colName(A_IX['답변자']) + (i + 2), values: [to] });
+  });
+  return { ok: true, team: team, buyer: buyer, from: cur, to: to, moved: itemWrites.length, mapWrite: { range: 'A' + row + ':E' + row, values: [team, buyer, to, lcs(p.who), p.stamp] }, itemWrites: itemWrites };
+}
+// 팀장 [내 입력] 탭: 팀장 몫 품목의 구매사담당 이름별 건수 + 지금 지정
+function leadBuyers(items, lead) {
+  const by = {}, order = [];
+  (items || []).forEach(function (it) { if (it.who !== cell(lead)) return; const b = cell(it.v[IX['구매사담당']]) || '(구매사담당 없음)'; if (!by[b]) { by[b] = 0; order.push(b); } by[b]++; });
+  return order.map(function (b) { return { buyer: b, n: by[b] }; });
+}
+// 팀장 화면 '담당 답변 현황': 답변자별 품목 수·채운 수·입력 완료
+function answerStatus(items, progRows, ym, team, people) {
+  const by = {}, order = [], dm = doneMap(progRows, ym, team);
+  (items || []).forEach(function (it) { const w = it.who || '(정해지지 않음)'; if (!by[w]) { by[w] = { name: w, n: 0, filled: 0 }; order.push(w); } by[w].n++; if (answered(it.ans, ym)) by[w].filled++; });
+  return order.map(function (w) {
+    const u = (people || []).find(function (x) { return x.name === w && x.active; }), st = u ? dm[u.email] : null;
+    return { name: w, n: by[w].n, filled: by[w].filled, done: !!(st && st.done), at: st && st.done ? st.at : null };
+  });
+}
+
 module.exports = {
+  TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
+  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, METHODS, METHOD_OTHER, REASON_MAX,
+  colName, readStockSettings, planStockMode, answererOf, normMonth, normMethod, answered, doneMap, planAnswers, planDone, answerStatus,
   TAB_ITEMS, TAB_SUM, TAB_PROG, TABS, HEADERS, LAST_COL, ORIG_COLS, NUM_COLS, ANS_COLS, TEAMS, KIND_STOCK, KIND_PRE, KINDS, ST_UPLOAD, ST_REUPLOAD,
   ITEMS_MAX, UPLOAD_COL, UPLOAD_HEADER, uploadHeaderOk,
   normTeam, isYm, ymOf, ymParts, prevYm, yymm, checkHeaders, classify, amountOf, checkUpload, blocks, planUpload, cellsOf, monthsOf, teamCards, buildView, monthCmp, canUploadOf

@@ -5670,7 +5670,7 @@ function weeklyMgrTeam_(me, teams) {
 const stockPresales = require('./lib/stockPresales');
 const STOCK_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:M'); // M = 재고선매출올리기(2026-12-05 0단계 머리글) — 이 메뉴만 넓힌 범위(COMPETENCY_USER_RANGE와 같은 방식)
 const STOCK_LOCK_NAME = 'stockPresales';
-const STOCK_ACTIONS = ['stockUpload'];
+const STOCK_ACTIONS = ['stockUpload', 'stockAnswer', 'stockDone', 'stockMode', 'stockAssign']; // 2026-12-07 2단계: 답변 저장 · 입력 완료/취소 · 답변 방식 바꾸기
 // MRO 본 시트(사용자팀마스터 A2:M + '설정') 1번 → 나 · 올리기 권한 · 이름표 · 그해 실적 파일
 async function stockMro_(client, email, year) {
   const mro = await batchGetValues(client, SPREADSHEET_ID, [STOCK_USER_RANGE, POLL_SETTINGS_RANGE, USER_UPLOAD_HEAD_RANGE], { unformatted: true });
@@ -5681,7 +5681,7 @@ async function stockMro_(client, email, year) {
   const myRow = userRows.find(function (r) { return String((r && r[0]) || '').trim().toLowerCase() === email; });
   const names = {}; users.forEach(function (u) { names[u.email] = u.name; });
   return { me: me, names: names, settingRows: settingRows, canUpload: email === ADMIN_EMAIL || !!(headOk && me && me.active && stockPresales.canUploadOf(myRow)), headOk: headOk,
-    fileId: weeklySales.findFileId(settingRows, year) };
+    fileId: weeklySales.findFileId(settingRows, year), people: confirmedSales.peopleOf(userRows) }; // people = J열 사무소까지(2단계 답변할 사람 배정)
 }
 // 실적관리 파일: 시트 정보 1번(탭이 있나·줄 수) + 있는 탭만 값 1번
 async function stockFile_(client, fileId) {
@@ -5692,13 +5692,15 @@ async function stockFile_(client, fileId) {
   const props = {};
   ((meta.data && meta.data.sheets) || []).forEach(function (s) { if (s && s.properties) props[s.properties.title] = s.properties; });
   const have = stockPresales.TABS.filter(function (t) { return !!props[t]; });
-  if (have.length) {
-    const q = competency.quoteTab;
+  const hasSet = !!props[weeklySales.TAB_SETTINGS]; // 2단계: 실적-설정(답변 방식·답변 기한일)도 같은 요청으로
+  const q = competency.quoteTab;
+  if (have.length || hasSet) {
     try {
-      vr = await batchGetValues(client, fileId, have.map(function (t) { return q(t) + '!A1:' + stockPresales.LAST_COL[t]; }).map(encodeURIComponent), { unformatted: true });
+      vr = await batchGetValues(client, fileId, have.map(function (t) { return q(t) + '!A1:' + stockPresales.LAST_COL[t]; }).concat(hasSet ? [q(weeklySales.TAB_SETTINGS) + '!A2:C'] : []).map(encodeURIComponent), { unformatted: true });
     } catch (e) { return { ok: false, error: 'SHEET_ACCESS_FAILED', httpStatus: (e && e.response && e.response.status) || (e && e.code) || null }; }
   }
-  const out = { ok: true, props: props, missing: stockPresales.TABS.filter(function (t) { return !props[t]; }), rows: {}, badTabs: [] };
+  const settingRows = hasSet ? ((vr[have.length] && vr[have.length].values) || []) : [];
+  const out = { ok: true, props: props, missing: stockPresales.TABS.filter(function (t) { return !props[t]; }), rows: {}, badTabs: [], settingRows: settingRows, settings: stockPresales.readStockSettings(settingRows) };
   stockPresales.TABS.forEach(function (t) {
     const i = have.indexOf(t), vals = i >= 0 ? ((vr[i] && vr[i].values) || []) : [];
     if (i >= 0 && !stockPresales.checkHeaders(t, vals[0]).ok) out.badTabs.push(t);
@@ -5707,6 +5709,18 @@ async function stockFile_(client, fileId) {
   if (out.badTabs.length) return { ok: false, error: 'STOCK_HEADER', tabs: out.badTabs };
   return out;
 }
+// 2단계: 답변할 사람 계산 함수(팀별 답변 방식 · 그 팀 팀장) — 올릴 때 답변자 칸에 쓰고, 빈칸인 줄은 볼 때·저장할 때 같은 함수로 계산
+// assignRows = 재고선매출-답변자지정(팀장이 구매사담당 이름별로 넘긴 담당 — 먼저 씀)
+function stockAnswerer_(people, settings, assignRows) {
+  const leads = {}, fixed = stockPresales.assignMap(assignRows), bi = stockPresales.ORIG_COLS.indexOf('구매사담당');
+  return function (team, v) {
+    if (!(team in leads)) { const l = confirmedSales.leadOf(people, team); leads[team] = l ? l.name : ''; }
+    const b = String(v[bi] === undefined || v[bi] === null ? '' : v[bi]).trim();
+    return stockPresales.answererOf(people, team, settings.modes[team], leads[team], b, (fixed[team] || {})[b]);
+  };
+}
+// 팀장·임원·관리자(올리기 권한자 포함) = 보고서 화면, 그 밖의 4팀 회원(담당·일반) = 내 품목 입력 화면
+function stockIsLead_(me, isAdmin, canUpload) { return isAdmin || canUpload || !!(me && me.active && (me.role === '임원' || me.role === '팀장')); }
 // getWeeklySalesTest view=stock
 async function stockView_(req, res, auth, t0, timings) {
   const b = req.body || {};
@@ -5719,7 +5733,8 @@ async function stockView_(req, res, auth, t0, timings) {
   let mro = await stockMro_(client, email, year);
   timings.mroSheetMs = Date.now() - m0;
   const me = mro.me;
-  const canView = isAdmin || mro.canUpload || !!(me && me.active && (me.role === '임원' || me.role === '팀장'));
+  const leadView = stockIsLead_(me, isAdmin, mro.canUpload);
+  const canView = leadView || !!(me && me.active && (me.teams && me.teams.length ? me.teams : [weeklySales.normTeam(me.team)]).some(function (t) { return stockPresales.TEAMS.indexOf(t) >= 0; })); // 2026-12-07 2단계: 4팀 활성 회원 모두(내 품목만)
   if (!canView) return fail('FORBIDDEN');
   const years = weeklySales.yearsFromSettings(mro.settingRows, thisYear);
   if (!mro.fileId) return fail('SALES_FILE_MISSING', { year: year, years: years, canUpload: mro.canUpload });
@@ -5737,10 +5752,22 @@ async function stockView_(req, res, auth, t0, timings) {
   const ym = months.indexOf(String(b.ym || '')) >= 0 ? String(b.ym) : (months[months.length - 1] || null);
   const cards = ym ? stockPresales.teamCards(f.rows[stockPresales.TAB_ITEMS], f.rows[stockPresales.TAB_PROG], ym) : [];
   const team = lead.ok ? lead.team : null;
-  const data = ym && team ? stockPresales.buildView({ ym: ym, team: team, itemRows: f.rows[stockPresales.TAB_ITEMS], sumRows: f.rows[stockPresales.TAB_SUM] }) : null;
+  const answerer = stockAnswerer_(mro.people, f.settings, f.rows[stockPresales.TAB_ASSIGN]);
+  const data = ym && team ? stockPresales.buildView({ ym: ym, team: team, itemRows: f.rows[stockPresales.TAB_ITEMS], sumRows: f.rows[stockPresales.TAB_SUM], answerer: answerer }) : null;
+  const myName = me ? me.name : '';
+  const lastUpload = ym ? stockLastUpload_(f.rows[stockPresales.TAB_PROG], ym, mro.names) : null;
+  // 2단계: 내 품목·입력 완료 · 답변 기한(올린 날 + 답변기한일) · 팀장 화면 담당 답변 현황 · 답변 방식(팀장 자기 팀·관리자만 바꿈)
+  const mineItems = data ? data.items.filter(function (it) { return myName && it.who === myName; }) : [];
+  const myDone = data ? stockPresales.doneMap(f.rows[stockPresales.TAB_PROG], ym, team)[email] || null : null;
+  const mine = data ? { n: mineItems.length, filled: mineItems.filter(function (it) { return stockPresales.answered(it.ans, ym); }).length, done: !!(myDone && myDone.done), doneAt: myDone && myDone.done ? myDone.at : null } : null;
+  if (data && !leadView) { data.items = mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
+  const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
-    isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: cards, data: data,
-    lastUpload: ym ? stockLastUpload_(f.rows[stockPresales.TAB_PROG], ym, mro.names) : null });
+    isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
+    leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, canMode: !!team && (isAdmin || isTeamLead),
+    status: data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null,
+    // 2026-12-07 팀장 [내 입력]: 팀장 몫 품목의 구매사담당 이름별 건수 · 넘길 수 있는 담당 · 지금 지정(다음 달부터 자동)
+    assign: data && (isAdmin || isTeamLead) ? { buyers: stockPresales.leadBuyers(data.items, myName), heads: stockPresales.teamHeads(mro.people, team), map: stockPresales.assignMap(f.rows[stockPresales.TAB_ASSIGN])[team] || {} } : null });
 }
 // 그 달 마지막 올림(누가·언제) — 진행 탭 D칸 이메일 → 이름
 function stockLastUpload_(progRows, ym, names) {
@@ -5752,6 +5779,7 @@ function stockLastUpload_(progRows, ym, names) {
 }
 // saveWeeklySalesTest action=stockUpload. preview = 쓰기 없이 팀별 건수·이어 붙일 답변 수. save = 잠금 안에서 다시 읽고 탭 만들기 → 쓰기
 async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
+  if (b.action !== 'stockUpload') return await stockAnswerAction_(client, b, email, isAdmin, nowMs, timings); // 2026-12-07 2단계
   const chk = stockPresales.checkUpload(b);
   if (!chk.ok) return chk;
   const year = stockPresales.ymParts(chk.ym).year;
@@ -5762,7 +5790,7 @@ async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
   if (!mro.fileId) return { ok: false, error: 'SALES_FILE_MISSING', year: year };
   const plan_ = function (f) {
     return stockPresales.planUpload({ ym: chk.ym, items: chk.items, sums: chk.sums, teams: chk.teams, itemRows: f.rows[stockPresales.TAB_ITEMS], sumRows: f.rows[stockPresales.TAB_SUM],
-      progRows: f.rows[stockPresales.TAB_PROG], who: email, nowMs: nowMs, stamp: weeklySales.seoulStamp(nowMs) });
+      progRows: f.rows[stockPresales.TAB_PROG], who: email, nowMs: nowMs, stamp: weeklySales.seoulStamp(nowMs), answerer: stockAnswerer_(mro.people, f.settings, f.rows[stockPresales.TAB_ASSIGN]) }); // 2단계: 답변자 칸
   };
   if (b.mode === 'preview') {
     const s0 = Date.now();
@@ -5783,7 +5811,7 @@ async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
     if (!f.ok) return f;
     const plan = plan_(f);
     const q = competency.quoteTab, H = stockPresales.HEADERS;
-    const need = {}; need[stockPresales.TAB_ITEMS] = plan.lastRows.items; need[stockPresales.TAB_SUM] = plan.lastRows.sum; need[stockPresales.TAB_PROG] = plan.lastRows.prog;
+    const need = {}; need[stockPresales.TAB_ITEMS] = plan.lastRows.items; need[stockPresales.TAB_SUM] = plan.lastRows.sum; need[stockPresales.TAB_PROG] = plan.lastRows.prog; need[stockPresales.TAB_ASSIGN] = 1; // 답변자지정 탭은 머리줄만
     // ① 탭 만들기·줄 늘리기(필요할 때만, 요청 1번)
     const reqs = [];
     stockPresales.TABS.forEach(function (t) {
@@ -5810,6 +5838,100 @@ async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
     timings.writeMs = Date.now() - w0;
     if (n < want) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
     return { ok: true, ym: chk.ym, year: year, teams: plan.teams, createdTabs: f.missing, updatedCells: n };
+  } finally {
+    await releaseLock(firestore, STOCK_LOCK_NAME, holderId);
+  }
+}
+// 2026-12-07 2단계: stockAnswer(내 줄 답변 저장) · stockDone(입력 완료 / done:false = 완료 취소) · stockMode(팀장·관리자 — 실적-설정 재고선매출답변방식_{팀})
+// 잠금 = 올리기와 같은 이름(올리는 중에 줄 자리가 바뀌지 않게). 쓰기 1번
+async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
+  const ym = String(b.ym || '');
+  if (b.action !== 'stockMode' && !stockPresales.isYm(ym)) return { ok: false, error: 'BAD_MONTH' };
+  const year = b.action === 'stockMode' ? (Number(b.year) || competency.seoulYear(nowMs)) : stockPresales.ymParts(ym).year;
+  const m0 = Date.now();
+  const mro = await stockMro_(client, email, year);
+  timings.mroSheetMs = Date.now() - m0;
+  const me = mro.me;
+  if (!isAdmin && !(me && me.active)) return { ok: false, error: 'FORBIDDEN' };
+  if (!mro.fileId) return { ok: false, error: 'SALES_FILE_MISSING', year: year };
+  const lead = cfTeam_(me, isAdmin, b.team, stockPresales.TEAMS);
+  if (!lead.ok) return lead;
+  const team = lead.team;
+  if ((b.action === 'stockMode' || b.action === 'stockAssign') && !isAdmin && !(me.role === '팀장' && lead.choices.indexOf(team) >= 0)) return { ok: false, error: 'FORBIDDEN' };
+  const holderId = crypto.randomUUID();
+  const gotLock = await acquireLock(firestore, STOCK_LOCK_NAME, holderId, { waitMs: WEEKLY_LOCK_WAIT_MS, staleMs: WEEKLY_LOCK_STALE_MS, pollMs: WEEKLY_LOCK_POLL_MS });
+  if (!gotLock) return { ok: false, error: 'LOCK_TIMEOUT' };
+  try {
+    const s0 = Date.now();
+    const f = await stockFile_(client, mro.fileId);
+    timings.salesSheetMs = Date.now() - s0;
+    if (!f.ok) return f;
+    const q = competency.quoteTab, w0 = Date.now(), stamp = weeklySales.seoulStamp(nowMs);
+    if (b.action === 'stockMode') {
+      if (!f.props[weeklySales.TAB_SETTINGS]) return { ok: false, error: 'SETTINGS_TAB_MISSING' };
+      const plan = stockPresales.planStockMode(f.settingRows, team, b.mode);
+      if (!plan.ok) return plan;
+      const n = await perfBatchWrite_(mro.fileId, [{ range: q(weeklySales.TAB_SETTINGS) + '!' + plan.write.range, values: [plan.write.values] }]);
+      timings.writeMs = Date.now() - w0;
+      if (n !== plan.write.values.length) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
+      // 다음 해 파일이 이미 있으면(12월에 미리 만들어 둠) 같은 값으로 맞춤 — 실패해도 이번 해 저장은 그대로
+      let nextYear = null;
+      const nextId = weeklySales.findFileId(mro.settingRows, year + 1);
+      if (nextId && nextId !== mro.fileId) {
+        try {
+          const nf = await stockFile_(client, nextId);
+          if (nf.ok && nf.props[weeklySales.TAB_SETTINGS]) {
+            const np = stockPresales.planStockMode(nf.settingRows, team, b.mode);
+            nextYear = np.ok ? ((await perfBatchWrite_(nextId, [{ range: q(weeklySales.TAB_SETTINGS) + '!' + np.write.range, values: [np.write.values] }])) === np.write.values.length) : np.error === 'NO_CHANGES';
+          }
+        } catch (e) { console.error('[stockMode] 다음 해 파일 맞추기 실패(무시): ' + e); nextYear = false; }
+      }
+      return { ok: true, team: team, from: plan.from, to: plan.to, nextYear: nextYear };
+    }
+    const answerer = stockAnswerer_(mro.people, f.settings, f.rows[stockPresales.TAB_ASSIGN]), myName = me ? me.name : '';
+    if (b.action === 'stockAssign') { // 팀장에게 온 품목을 담당(소장)에게 넘김 — 구매사담당 이름별로 기억, 이번 달 팀장 몫 줄도 바로 넘김
+      const l = confirmedSales.leadOf(mro.people, team);
+      const plan = stockPresales.planAssign({ ym: ym, team: team, buyer: b.buyer, to: b.to, itemRows: f.rows[stockPresales.TAB_ITEMS], assignRows: f.rows[stockPresales.TAB_ASSIGN], people: mro.people,
+        lead: l ? l.name : '', answerer: answerer, who: email, stamp: stamp });
+      if (!plan.ok) return plan;
+      const data = [];
+      if (!f.props[stockPresales.TAB_ASSIGN]) { // 탭이 없으면(1단계에 만든 파일) 머리줄과 함께 만듦 — 올리기와 같은 방식
+        const wclient = await (new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets'] })).getClient();
+        await wclient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + mro.fileId + ':batchUpdate', method: 'POST',
+          data: { requests: [{ addSheet: { properties: { title: stockPresales.TAB_ASSIGN, gridProperties: { rowCount: 1000, columnCount: stockPresales.HEADERS[stockPresales.TAB_ASSIGN].length, frozenRowCount: 1 } } } }] } });
+        data.push({ range: q(stockPresales.TAB_ASSIGN) + '!A1:E1', values: [stockPresales.HEADERS[stockPresales.TAB_ASSIGN]] });
+      }
+      data.push({ range: q(stockPresales.TAB_ASSIGN) + '!' + plan.mapWrite.range, values: [plan.mapWrite.values] });
+      plan.itemWrites.forEach(function (w) { data.push({ range: q(stockPresales.TAB_ITEMS) + '!' + w.range, values: [w.values] }); });
+      const want = data.reduce(function (a, d) { return a + d.values[0].filter(function (x) { return String(x) !== ''; }).length; }, 0);
+      const n = await perfBatchWrite_(mro.fileId, data);
+      timings.writeMs = Date.now() - w0;
+      if (n < want) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
+      return { ok: true, team: team, buyer: plan.buyer, from: plan.from, to: plan.to, moved: plan.moved };
+    }
+    const itemRows = f.rows[stockPresales.TAB_ITEMS], progRows = f.rows[stockPresales.TAB_PROG];
+    const myDone = stockPresales.doneMap(progRows, ym, team)[email];
+    if (b.action === 'stockAnswer') {
+      if (myDone && myDone.done && !isAdmin) return { ok: false, error: 'MY_DONE' }; // 입력 완료 뒤에는 [완료 취소] 후 고침
+      const plan = stockPresales.planAnswers({ ym: ym, team: team, answers: b.answers, itemRows: itemRows, answerer: answerer, me: myName, isAdmin: isAdmin, stamp: stamp });
+      if (!plan.ok) return plan;
+      if (!plan.writes.length) return { ok: true, updatedRows: 0 };
+      const want = stockPresales.cellsOf(plan.writes.map(function (w) { return { values: [w.values] }; }));
+      const n = await perfBatchWrite_(mro.fileId, plan.writes.map(function (w) { return { range: q(stockPresales.TAB_ITEMS) + '!' + w.range, values: [w.values] }; }));
+      timings.writeMs = Date.now() - w0;
+      if (n < want) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
+      return { ok: true, updatedRows: plan.writes.length };
+    }
+    if (b.action === 'stockDone') {
+      const view = stockPresales.buildView({ ym: ym, team: team, itemRows: itemRows, sumRows: [], answerer: answerer });
+      const plan = stockPresales.planDone({ ym: ym, team: team, items: view.items, progRows: progRows, me: myName, email: email, done: b.done !== false, stamp: stamp });
+      if (!plan.ok) return plan;
+      const n = await perfBatchWrite_(mro.fileId, [{ range: q(stockPresales.TAB_PROG) + '!A' + plan.write.row + ':E' + plan.write.row, values: [plan.write.values] }]);
+      timings.writeMs = Date.now() - w0;
+      if (n !== plan.write.values.length) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
+      return { ok: true, done: b.done !== false, at: stamp };
+    }
+    return { ok: false, error: 'BAD_ACTION' };
   } finally {
     await releaseLock(firestore, STOCK_LOCK_NAME, holderId);
   }
