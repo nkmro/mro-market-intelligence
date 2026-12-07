@@ -124,7 +124,8 @@ async function shot(p, name, sel) {
   const A = { email: ADMIN, name: '주재홍', role: '팀장', team: '동부' };
   p = await open(b, A);
   await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .iv-t');
-  await p.evaluate(function () { sp_.modeOpen = true; spRender_(); });
+  await shot(p, 's2_3c_lead_tools.png', '#stock-view'); // 2026-12-07 관리 줄: [재고/선매출 올리기] [👥 답변 받는 사람 바꾸기] + 작은 설명
+  await p.click('#stock-view button:has-text("답변 받는 사람 바꾸기")'); console.log('MODEBTN open ' + await p.evaluate(function () { return sp_.modeOpen && !!document.querySelector('#stock-view .iv-mode.open'); }));
   await band(p, '주재홍(동부 팀장) 화면 — 답변 받는 사람 [바꾸기](다음 달 자료부터) · 담당 답변 현황 · 탭 [✎ 내 입력] = 팀장이 직접 답할 품목');
   await shot(p, 's2_3_lead_status.png', '#stock-view');
   // 2026-12-07 좁은 화면(휴대폰): 올리기 버튼·기한 배지가 줄바꿈돼도 붙지 않게
@@ -143,7 +144,10 @@ async function shot(p, name, sel) {
   console.log('LIST answerer col ' + await p.evaluate(function () { return [...document.querySelectorAll('#stock-view .iv-t tr.wk-h1 th')].map(function (t) { return t.textContent; }).slice(0, 7).join('|'); }));
   // 2026-12-07 팀장 품목 목록 틀 고정(~답변자 6칸) · 보고서 펼친 세부 표 위 가로 막대
   const lf = await p.evaluate(function () { const w = document.querySelector('#stock-view table[data-frz="6"]').closest('.pf-tablewrap'); w.scrollLeft = w.scrollWidth; return document.querySelectorAll('#stock-view table[data-frz="6"] .sp-frz-end').length; });
-  console.log('LIST FREEZE end-cells ' + lf); await shot(p, 's2_7_lead_list_freeze.png', '#stock-view');
+  console.log('LIST FREEZE end-cells ' + lf);
+  // 2026-12-07 긴 미처리 원인(100자)도 칸이 220px 안팎에서 멈추고(… · 마우스 올리면 전체) 틀 고정이 유지되는지 · 넓게 보기 Esc 안내
+  const lr = await p.evaluate(function () { const it = sp_.res.data.items[0]; it.ans['미처리 원인'] = '가'.repeat(100); spWide_(); spTab_('목록'); const c = document.querySelector('#stock-view table[data-frz="6"] .sp-rsn'); const r = [Math.round(c.closest('td').getBoundingClientRect().width), document.querySelectorAll('#stock-view table[data-frz="6"] .sp-frz-end').length, (document.querySelector('#stock-view .sp-widebox small') || {}).textContent]; it.ans['미처리 원인'] = ''; return r; });
+  console.log('LONG reason ' + JSON.stringify(lr)); await shot(p, 's2_7b_wide_hint.png', '#stock-view'); await p.evaluate(function () { spWide_(); }); await shot(p, 's2_7_lead_list_freeze.png', '#stock-view');
   const dd = await p.evaluate(function () { spTab_('재고'); const b = document.querySelector('#stock-view [onclick^="spExpand_"]'); if (!b) return 'no expand'; b.click(); const ls = document.querySelector('#stock-view .iv-listscroll'); const bar = ls && ls.previousElementSibling; ls.scrollLeft = ls.scrollWidth; return [!!ls, bar && bar.className, bar && bar.style.display, ls && ls.scrollWidth > ls.clientWidth, [...ls.querySelectorAll('tr')[0].cells].slice(0, 7).map(function (c) { return c.textContent; }).join('|'), ls.querySelectorAll('.sp-frz-end').length]; });
   console.log('DRILL topbar ' + JSON.stringify(dd));
   await p.evaluate(function () { if (!document.body.classList.contains('sp-wide')) spWide_(); }); await p.keyboard.press('Escape'); await p.waitForTimeout(150);

@@ -931,6 +931,9 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .pf-btn.cf-up3d { background: linear-gradient(180deg, #6a58b0 0%, #43358a 100%); color: #fff; border: 1px solid #36296f; border-bottom-width: 3px; border-radius: 10px; font-weight: 700; padding: 9px 16px; box-shadow: 0 4px 10px rgba(67, 53, 138, .35), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .08s, box-shadow .08s; cursor: pointer; }
 .pf-btn.cf-up3d:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(67, 53, 138, .45), inset 0 1px 0 rgba(255, 255, 255, .25); background: linear-gradient(180deg, #7563bd 0%, #4a3b95 100%); }
 .pf-btn.cf-up3d:active { transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 1px 3px rgba(67, 53, 138, .35); }
+.sp-widebox { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; } .sp-widebox small { font-size: 11px; color: var(--text-muted); }
+.sp-rsn { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.iv-modetxt { font-size: 12px; color: var(--text-muted); } .iv-modetxt b { color: var(--text); font-weight: 600; }
 .cf-src { font-size: 12px; color: var(--text-muted); margin: 2px 0 6px; text-align: left; } .cf-src b { color: var(--text); font-weight: 600; }
 .cf-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 4px; } .cf-tools .pf-btn { margin: 0; } .cf-tools-k { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-right: 2px; }
 .cf-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin: 8px 0; font-size: 13px; }
@@ -9098,6 +9101,8 @@ async function loadStockPage(keepMsg) {
 }
 function spPick_(o) { Object.assign(sp_, o); if (o.year) sp_.ym = null; sp_.up = null; sp_.only = ''; sp_.loading = true; spRender_(); loadStockPage(); }
 function spWide_() { document.body.classList.toggle('sp-wide', !document.body.classList.contains('sp-wide')); spRender_(); } // 왼쪽 메뉴 접기(이 메뉴의 모든 화면)
+// 2026-12-07 재홍님: 넓게 보기 중엔 [원래 크기] 아래에 작게 'Esc 키를 누르면 원래 크기'
+function spWideBtn_(wide, style) { return `<span class="sp-widebox" style="${style}"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>`; }
 // 2026-12-07 재홍님: Esc = 원래 보기. 한 번에 하나씩 — ① 처리 예정월 달력이 열려 있으면 달력만 닫음(달력 쪽 듣기가 닫음)
 // ② 보고서에서 펼친 고객사 세부가 있으면 접음 ③ 넓게 보기면 원래 크기. 이 듣기가 달력보다 먼저 등록돼 먼저 불림
 window.addEventListener('keydown', function (e) {
@@ -9139,11 +9144,12 @@ function spRender_() {
   const monthSel = `<select class="cy-sel" aria-label="월" ${months.length ? '' : 'disabled'} onchange="spPick_({ ym: this.value })">${(months.length ? months : [shown]).map(function (m) { return `<option value="${m}" ${m === shown ? 'selected' : ''}>${spYmLabel_(m)}</option>`; }).join('')}</select>`;
   const teamSel = (r.teams || []).length > 1 ? `<select class="cy-sel" aria-label="팀" onchange="spPick_({ team: this.value })">${r.teams.map(function (t) { return `<option value="${cfAttr_(t)}" ${t === r.team ? 'selected' : ''}>${escapeHtml(t)}</option>`; }).join('')}</select>` : '';
   // 2026-12-07 재홍님: 확정 실적처럼 — 올리기 버튼은 맨 위가 아니라 담당 답변 현황 아래 '관리' 줄(입체 버튼) + 파일 받는 곳
-  const upTools = r.canUpload && !sp_.up ? `<div class="cf-tools"><span class="cf-tools-k">관리</span><label class="pf-btn pri cf-up3d sp-upbtn" title="본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 받은 그대로">📤 재고/선매출 올리기<input type="file" accept=".xlsx" style="display:none" onchange="spFile_(this)"></label></div><div class="cf-src">📄 파일 받는 곳: 매월 <b>회계 담당 팀장</b>에게 메일로 받아요 · 실적자료_회계_YYYYMM.xlsx</div>` : '';
+  const upBtn = r.canUpload ? `<label class="pf-btn pri cf-up3d sp-upbtn" title="본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 받은 그대로">📤 재고/선매출 올리기<input type="file" accept=".xlsx" style="display:none" onchange="spFile_(this)"></label>` : '', modeLine = spModeLine_(r);
+  const upTools = sp_.up || !(upBtn || modeLine) ? '' : `<div class="cf-tools"><span class="cf-tools-k">관리</span>${upBtn}${modeLine}</div>${r.canUpload ? `<div class="cf-src">📄 파일 받는 곳: 매월 <b>회계 담당 팀장</b>에게 메일로 받아요 · 실적자료_회계_YYYYMM.xlsx</div>` : ''}${spModeHtml_(r)}`; // 2026-12-07 재홍님: 답변 받는 사람도 확정 실적 [고객사 연결 고치기]처럼 관리 줄 버튼 + 작은 설명
   const myCard = d ? (r.cards || []).find(function (c) { return c.team === r.team; }) : null;
   const badge = !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? ' (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
   let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, yearSel + monthSel + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
-${spModeHtml_(r)}${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
+${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
   if (!r.leadView) { spMyRender_(root, r); return; } // 2026-12-07 2단계: 담당·일반 = 내 품목 입력 화면
   if (sp_.up) { root.innerHTML = h + spUpHtml_() + '</div>'; return; } // 올리기 확인 중에는 보고서를 숨김(헷갈리지 않게 — 확정 실적과 같음)
   h += sp_.msg ? `<div class="cy-band ${sp_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(sp_.msg.text)}</div>` : '';
@@ -9153,7 +9159,7 @@ ${spModeHtml_(r)}${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spS
     root.innerHTML = h + '</div>'; return;
   }
   h += spSummary_(r, d);
-  h += `<div class="cf-bar" style="justify-content:flex-end;margin-top:10px"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button></div>`;
+  h += `<div class="cf-bar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(wide, '')}</div>`;
   const RS = d.reports['재고'], RP = d.reports['선매출'];
   const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
   h += `<div class="notif-tabs iv-nt">${tabs.map(function (t) { return `<button type="button" class="notif-tab ${sp_.tab === t[0] ? 'active' : ''}" onclick="spTab_('${t[0]}')">${t[1]} <span class="notif-tab-count">${t[2]}</span></button>`; }).join('')}</div><div class="iv-panel">`;
@@ -9196,7 +9202,7 @@ function spGrip_(e, k) {
   document.body.style.cursor = 'col-resize'; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
 }
 function spGripReset_(k) { try { localStorage.removeItem('mro_sp_w_' + k); } catch (e) {} spWidths_(); }
-function spAnsTd_(it, c) { if (c === '지난 약속') return '<span class="pf-mut">–</span>'; const v = spCell_(it.ans[c]); return v ? escapeHtml(v) : '<span class="pf-mut">–</span>'; }
+function spAnsTd_(it, c) { if (c === '지난 약속') return '<span class="pf-mut">–</span>'; const v = spCell_(it.ans[c]); if (!v) return '<span class="pf-mut">–</span>'; return c === '미처리 원인' ? `<span class="sp-rsn" title="${cfAttr_(v)}">${escapeHtml(v)}</span>` : escapeHtml(v); } // 2026-12-07: 미처리 원인은 최대 220px(넘으면 … · 마우스 올리면 전체) — 틀 고정 칸이 화면을 다 차지하지 않게
 // 펼침 목록(2026-12-07 재홍님: 품목 목록 탭과 같은 순서) = 아이템키 → 답변 4칸 → 답변자 → 원본 칸(실적부서 뺌) · 앞 6칸 틀 고정(spFreeze_)
 function spMini_(list) {
   const ix = function (c) { return SP_COLS_.indexOf(c); }, rest = SP_COLS_.filter(function (c) { return c !== '아이템키' && c !== '실적부서'; });
@@ -9357,7 +9363,7 @@ function spMyBody_(r, items) {
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px">${ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타는 미처리 원인에 내용 필수</span>'}<button type="button" class="pf-btn" style="margin-left:auto" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button></div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px">${ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타는 미처리 원인에 내용 필수</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
 }
@@ -9414,9 +9420,16 @@ function spMyRender_(root, r) {
 function spModeHtml_(r) {
   if (!r.team || !r.mode) return '';
   const cur = SP_MODES_[r.mode] || [r.mode, ''];
-  if (!sp_.modeOpen || !r.canMode) return `<div class="iv-mode"><span class="pf-mut">답변 받는 사람</span> <b>${escapeHtml(r.team)} · ${escapeHtml(cur[0])}</b> <span class="pf-mut">(${escapeHtml(cur[1])})</span>${r.canMode ? ` <button type="button" class="wi-link" onclick="sp_.modeOpen=true;spRender_()">바꾸기</button>` : ''}</div>`;
+  if (!sp_.modeOpen || !r.canMode) return ''; // 2026-12-07 재홍님: 닫혀 있을 땐 '관리' 줄의 [👥 답변 받는 사람 바꾸기] 버튼 + 작은 설명(spModeLine_)으로
   return `<div class="iv-mode open"><div style="font-weight:700;margin-bottom:6px">${escapeHtml(r.team)} 답변 받는 사람 <small class="pf-mut">· 원본 I열 "구매사담당" 기준 · 다음 달 자료부터 적용(이미 올린 달은 그대로)</small></div>${Object.keys(SP_MODES_).map(function (k) {
     return `<label class="iv-mopt${k === r.mode ? ' on' : ''}"><input type="radio" name="spmode" ${k === r.mode ? 'checked' : ''} ${sp_.busy ? 'disabled' : ''} onchange="spModeSet_('${k}')"><b>${SP_MODES_[k][0]}</b><small>${SP_MODES_[k][1]}</small></label>`; }).join('')}<button type="button" class="wi-link" onclick="sp_.modeOpen=false;spRender_()">접기</button></div>`;
+}
+// '관리' 줄용: 바꾸기 버튼(팀장·관리자) + 뒤에 작은 설명(지금 방식). 임원 등 못 바꾸는 사람은 설명만
+function spModeLine_(r) {
+  if (!r.team || !r.mode) return '';
+  const cur = SP_MODES_[r.mode] || [r.mode, ''];
+  return (r.canMode && !sp_.modeOpen ? `<button type="button" class="pf-btn" onclick="sp_.modeOpen=true;spRender_()" title="다음 달 자료부터 적용">👥 답변 받는 사람 바꾸기</button>` : '')
+    + `<span class="iv-modetxt">답변 받는 사람 <b>${escapeHtml(r.team)} · ${escapeHtml(cur[0])}</b> (${escapeHtml(cur[1])})</span>`;
 }
 async function spModeSet_(mode) {
   const r = sp_.res; if (mode === r.mode) return;
