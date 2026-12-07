@@ -871,6 +871,9 @@ font-size: 13px; padding: 2px 4px; display: none;
 .iv-nt { margin-top: 12px; border: 1px solid var(--border); border-bottom: none; } .iv-nt .notif-tab { flex: 0 0 auto; min-width: 150px; padding: 10px 18px 9px; }
 .iv-panel { background: var(--card); border: 1px solid var(--border); border-top: none; border-radius: 0 0 12px 12px; padding: 12px; margin-bottom: 10px; } .iv-panel .wk-scroll { margin: 0; }
 .wk-t th.iv-ah { background: #e6def5; } .wk-t td.iv-ans { background: #fcfbfe; }
+.iv-topscroll { overflow-x: auto; overflow-y: hidden; height: 12px; margin-bottom: 2px; } .iv-topscroll > div { height: 1px; } .iv-topscroll::-webkit-scrollbar { height: 10px; } .iv-topscroll::-webkit-scrollbar-thumb { background: #c9c3dc; border-radius: 5px; } .iv-topscroll::-webkit-scrollbar-track { background: #f1eff6; border-radius: 5px; } /* 2026-12-07 재고/선매출 표 위 가로 막대 */
+.iv-clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .iv-clip.n { width: var(--iv-w-n, 300px); } .iv-clip.s { width: var(--iv-w-s, 300px); } /* 2026-12-07 주문품명·규격 폭 고정 + … */
+.iv-mini th.iv-rs { position: relative; } .iv-grip { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 4; } .iv-grip:hover { background: rgba(91, 63, 166, .28); } /* 머리글 오른쪽 끝을 끌어 폭 조절 */
 .iv-upbtn { white-space: nowrap; margin-left: auto; cursor: pointer; } .iv-listscroll { overflow-x: auto; padding-bottom: 4px; } .iv-listscroll::-webkit-scrollbar { height: 10px; } .iv-listscroll::-webkit-scrollbar-thumb { background: #c9c3dc; border-radius: 5px; } .iv-listscroll::-webkit-scrollbar-track { background: #f1eff6; border-radius: 5px; }
 .iv-in { font: inherit; font-size: 12.5px; padding: 4px 6px; border: 1px solid #c9c5d8; border-radius: 6px; background: #fff; }
 .iv-mgr td, .iv-mgr th { text-align: right; padding: 8px 12px; } .iv-mgr td.l, .iv-mgr th.l { text-align: left; }
@@ -9046,7 +9049,7 @@ function spKind_(v) {
 }
 function spFmt_(c, v) { // 원본 칸 보이기: 숫자 칸은 쉼표, 이익율이 0~1 숫자면 %
   if (SP_NUM_.indexOf(c) >= 0) return spN_(v);
-  if (c === '이익율' && /^-?\d*\.?\d+$/.test(spCell_(v)) && Math.abs(Number(v)) <= 1) return (Number(v) * 100).toFixed(1) + '%';
+  if (c === '이익율' && spCell_(v) !== '' && isFinite(Number(spCell_(v))) && Math.abs(Number(spCell_(v))) <= 1) return (Number(spCell_(v)) * 100).toFixed(1) + '%'; // 2026-12-07 회계 파일의 9.2077E-2 같은 지수 표기도 %로
   return spCell_(v) === '' ? '<span class="pf-mut">–</span>' : escapeHtml(spCell_(v));
 }
 async function loadStockPage(keepMsg) {
@@ -9111,6 +9114,7 @@ ${spSteps_(r)}${sp_.up ? '' : spCards_(r)}</div>`;
   h += `<div class="notif-tabs iv-nt">${tabs.map(function (t) { return `<button type="button" class="notif-tab ${sp_.tab === t[0] ? 'active' : ''}" onclick="spTab_('${t[0]}')">${t[1]} <span class="notif-tab-count">${t[2]}</span></button>`; }).join('')}</div><div class="iv-panel">`;
   h += sp_.tab === '목록' ? spList_(d) : spReport_(r, d, sp_.tab);
   root.innerHTML = h + '</div></div>';
+  spWidths_(); spTopScroll_(root); // 2026-12-07 재홍님: 주문품명·규격 폭(기억한 값) · 표 위에도 가로 스크롤 막대
 }
 // 보고서(재고/선매출): 구매사-통합 줄 × 전월·정산·신규·당월 + 처리 예정월 칸. 금액을 누르면 그 구매사·그 칸 품목이 아래로 펼쳐짐(재고 보고서엔 재고만)
 function spReport_(r, d, kind) {
@@ -9134,22 +9138,48 @@ function spReport_(r, d, kind) {
   if (!R.rows.length) h += `<tr><td class="l" colspan="${span}"><span class="pf-mut">이 달 ${escapeHtml(r.team)} ${word}가 없어요.</span></td></tr>`;
   return h + '</table></div>';
 }
+// 2026-12-07 재홍님: 주문품명·규격 칸이 너무 넓음 → 기본 폭 300px(지금의 약 3분의 1), 넘치면 …(마우스를 올리면 전체 글자), 머리글 오른쪽 끝을 끌어 폭 조절(이 기기에 기억, 두 번 누르면 기본 폭)
+const SP_CLIP_ = { '주문품명': 'n', '규격': 's' }, SP_CLIP_W_ = 300;
+function spClipTd_(c, v) { const t = spCell_(v), k = SP_CLIP_[c]; if (!t) return '<td class="l"><span class="pf-mut">–</span></td>'; const x = `<span class="iv-clip ${k}" title="${escapeHtml(t)}">${escapeHtml(t)}</span>`; return `<td class="l">${c === '주문품명' ? '<b>' + x + '</b>' : x}</td>`; }
+function spClipTh_(c, cls) { return SP_CLIP_[c] ? `<th class="iv-rs${cls ? ' ' + cls : ''}">${c}<span class="iv-grip" title="끌어서 폭 조절 · 두 번 누르면 기본 폭" onmousedown="spGrip_(event,'${SP_CLIP_[c]}')" ondblclick="spGripReset_('${SP_CLIP_[c]}')"></span></th>` : `<th${cls ? ' class="' + cls + '"' : ''}>${c}</th>`; }
+function spWidths_() { const root = document.getElementById('stock-view'); if (!root) return; ['n', 's'].forEach(function (k) { let w = null; try { w = Number(localStorage.getItem('mro_sp_w_' + k)); } catch (e) {} root.style.setProperty('--iv-w-' + k, (w >= 80 && w <= 900 ? w : SP_CLIP_W_) + 'px'); }); }
+function spGrip_(e, k) {
+  e.preventDefault(); e.stopPropagation();
+  const root = document.getElementById('stock-view'), x0 = e.clientX, w0 = parseInt(getComputedStyle(root).getPropertyValue('--iv-w-' + k), 10) || SP_CLIP_W_; let w = w0;
+  const mv = function (ev) { w = Math.max(80, Math.min(900, w0 + ev.clientX - x0)); root.style.setProperty('--iv-w-' + k, w + 'px'); };
+  const up = function () { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); document.body.style.cursor = ''; try { localStorage.setItem('mro_sp_w_' + k, String(w)); } catch (er) {} };
+  document.body.style.cursor = 'col-resize'; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+}
+function spGripReset_(k) { try { localStorage.removeItem('mro_sp_w_' + k); } catch (e) {} spWidths_(); }
 function spAnsTd_(it, c) { if (c === '지난 약속') return '<span class="pf-mut">–</span>'; const v = spCell_(it.ans[c]); return v ? escapeHtml(v) : '<span class="pf-mut">–</span>'; }
 // 펼침 목록: 고정 칸 없이 가로 스크롤 · 원본 정보 먼저 → 답변 4칸 → 나머지 원본 칸(실적부서는 화면에서 뺌)
 function spMini_(list) {
   const ix = function (c) { return SP_COLS_.indexOf(c); }, rest = SP_COLS_.filter(function (c) { return SP_FIRST_.indexOf(c) < 0 && c !== '실적부서'; });
-  const td = function (it, c) { const v = it.v[ix(c)]; if (c === '아이템키') return `<td class="l" style="font-weight:700;color:var(--accent)">${escapeHtml(spCell_(v))}</td>`; if (c === '주문품명') return `<td class="l"><b>${escapeHtml(spCell_(v))}</b></td>`; return `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; };
-  return `<div class="iv-listscroll"><table class="iv-mini"><tr>${SP_FIRST_.map(function (c) { return `<th>${c}</th>`; }).join('')}${SP_ANS_.map(function (c) { return `<th class="iv-ah">${c}</th>`; }).join('')}${rest.map(function (c) { return `<th>${c}</th>`; }).join('')}</tr>${list.map(function (it) {
+  const td = function (it, c) { const v = it.v[ix(c)]; if (c === '아이템키') return `<td class="l" style="font-weight:700;color:var(--accent)">${escapeHtml(spCell_(v))}</td>`; if (SP_CLIP_[c]) return spClipTd_(c, v); return `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; };
+  return `<div class="iv-listscroll"><table class="iv-mini"><tr>${SP_FIRST_.map(function (c) { return spClipTh_(c); }).join('')}${SP_ANS_.map(function (c) { return `<th class="iv-ah">${c}</th>`; }).join('')}${rest.map(function (c) { return spClipTh_(c); }).join('')}</tr>${list.map(function (it) {
     return `<tr>${SP_FIRST_.map(function (c) { return td(it, c); }).join('')}${SP_ANS_.map(function (c) { return `<td class="l">${spAnsTd_(it, c)}</td>`; }).join('')}${rest.map(function (c) { return td(it, c); }).join('')}</tr>`; }).join('')}</table></div>`;
+}
+// 2026-12-07 재홍님: 재고/선매출 표(보고서·품목 목록) 위에도 가로 스크롤 막대. 표 상자(.wk-scroll) 바로 위에 막대를 끼우고 가로 위치를 서로 맞춤
+// 표가 상자보다 좁으면(가로로 넘길 게 없으면) 위 막대는 숨김. 펼치기·넓게 보기로 표 너비가 바뀌면 ResizeObserver가 다시 맞춤
+function spTopScroll_(root) {
+  root.querySelectorAll('.wk-scroll').forEach(function (box) {
+    const bar = document.createElement('div'); bar.className = 'iv-topscroll'; bar.setAttribute('aria-hidden', 'true'); bar.appendChild(document.createElement('div'));
+    box.parentNode.insertBefore(bar, box);
+    // 위 막대 안쪽 너비 = 표 너비 + (막대 폭 − 표 상자 안쪽 폭): 표 상자에 세로 막대가 있어도 끝까지 넘긴 위치가 서로 같게
+    const fit = function () { bar.firstChild.style.width = (box.scrollWidth + bar.clientWidth - box.clientWidth) + 'px'; bar.style.display = box.scrollWidth > box.clientWidth + 1 ? '' : 'none'; bar.scrollLeft = box.scrollLeft; };
+    bar.addEventListener('scroll', function () { if (box.scrollLeft !== bar.scrollLeft) box.scrollLeft = bar.scrollLeft; }); // 값이 같으면 건드리지 않아 서로 계속 부르지 않음
+    box.addEventListener('scroll', function () { if (bar.scrollLeft !== box.scrollLeft) bar.scrollLeft = box.scrollLeft; });
+    fit(); if (window.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(box); const t = box.querySelector('table'); if (t) ro.observe(t); }
+  });
 }
 // 품목 목록: 아이템키(고정) → 답변 4칸 → 원본 칸 순서대로(원본 칸 이름 그대로, 실적부서는 화면에서 뺌)
 function spList_(d) {
   const k = sp_.only, list = d.items.filter(function (it) { return !k || (k === 'blank' ? !spCell_(it.ans['처리 예정월']) : it.kind === k); });
   const cols = SP_COLS_.filter(function (c) { return c !== '아이템키' && c !== '실적부서'; });
   let h = k ? `<div class="cf-onlybar"><span>${k === 'blank' ? '처리 예정월 빈칸' : k}만 보는 중 · ${list.length}건</span><button type="button" class="pf-btn" onclick="spOnly_('${k}')">전체 보기</button></div>` : '';
-  h += `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t iv-t"><tr class="wk-h1"><th class="sticky">아이템키</th>${SP_ANS_.map(function (c) { return `<th class="iv-ah">${c === '지난 약속' ? '지난 약속 <small>🔒 수정 불가</small>' : c}</th>`; }).join('')}${cols.map(function (c) { return `<th>${c}</th>`; }).join('')}</tr>`;
+  h += `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t iv-t"><tr class="wk-h1"><th class="sticky">아이템키</th>${SP_ANS_.map(function (c) { return `<th class="iv-ah">${c === '지난 약속' ? '지난 약속 <small>🔒 수정 불가</small>' : c}</th>`; }).join('')}${cols.map(function (c) { return spClipTh_(c); }).join('')}</tr>`;
   list.forEach(function (it) {
-    h += `<tr><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td>${SP_ANS_.map(function (c) { return `<td class="l iv-ans">${spAnsTd_(it, c)}</td>`; }).join('')}${cols.map(function (c) { const v = it.v[SP_COLS_.indexOf(c)]; return c === '주문품명' ? `<td class="l"><b>${escapeHtml(spCell_(v))}</b></td>` : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; }).join('')}</tr>`;
+    h += `<tr><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td>${SP_ANS_.map(function (c) { return `<td class="l iv-ans">${spAnsTd_(it, c)}</td>`; }).join('')}${cols.map(function (c) { const v = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, v) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; }).join('')}</tr>`;
   });
   if (!list.length) h += `<tr><td class="l" colspan="${cols.length + 5}"><span class="pf-mut">품목이 없어요.</span></td></tr>`;
   return h + '</table></div>';
