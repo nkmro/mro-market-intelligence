@@ -9274,7 +9274,8 @@ function spList_(d) {
 function spDueText_(r) {
   const at = r.lastUpload && r.lastUpload.at; if (!at) return '';
   const d = new Date(String(at).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return '';
-  d.setDate(d.getDate() + (Number(r.due) || 5));
+  const hol = r.holidays || [], ymd = function (x) { return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  let left = Number(r.due) || 5; while (left > 0) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6 && hol.indexOf(ymd(d)) < 0) left--; } // 2026-12-07 재홍님: 토·일 + 실적-설정 '재고선매출쉬는날' 공휴일 빼고 셈 — 서버 stockMail.dueDate와 같은 계산
   return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '(' + '일월화수목금토'[d.getDay()] + ')';
 }
 // 처리 예정월 맞추기(서버 normMonth와 같은 규칙): 26년12월·2612·26.12·2026-12·12월 → '26년12월', 자료 달보다 뒤(36개월 안)
