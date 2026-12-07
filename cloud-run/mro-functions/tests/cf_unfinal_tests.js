@@ -22,7 +22,7 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
 t('I1 cfUnfinal: 확정 실적 동작 목록·권한(그 팀 팀장·관리자 = cfFinal과 같음)·계획 연결', SRC.indexOf("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'") > 0 && SRC.indexOf("'cfFinal', 'cfUnfinal', 'cfLink', 'cfAssign'].indexOf(b.action) >= 0 && !isAdmin && me.role !== '팀장'") > 0 && SRC.indexOf("b.action === 'cfUnfinal' ? confirmedSales.planUnfinal(common)") > 0);
 t('I2 쓰기 뒤 팀장 할 일 갱신(cfTodo) 경로를 그대로 탐', SRC.indexOf("if (r.ok) r.todo = await cfTodo([Number(b.month)], [], [plan.write]);") > 0);
 const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
-t('F1 버튼은 최종 확정 권한(canFinal) + 최종 확정된 달에만, 한 번 더 묻기', H.indexOf('if (r.canFinal && d.final) {') > 0 && H.indexOf('onclick="cfUnfinalAsk_(true)">최종 확정 취소</button>') > 0 && H.indexOf('onclick="cfUnfinal_()">') > 0);
+t('F1 버튼은 최종 확정 권한(canFinal) + 최종 확정된 달에만, 한 번 더 묻기', H.indexOf("const act = !r.canFinal ? '' : cf_.unfinalAsk") > 0 && H.indexOf('onclick="cfUnfinalAsk_(true)">최종 확정 취소</button>') > 0 && H.indexOf('onclick="cfUnfinal_()">') > 0);
 t('F2 cfUnfinal 요청 · 오류 문구 NOT_FINAL · 다시 불러오면 묻기 닫힘', H.indexOf("cfPost_({ action: 'cfUnfinal' })") > 0 && H.indexOf("NOT_FINAL: '") > 0 && H.indexOf('cf_.unfinalAsk = false; // 2026-11-30') > 0);
 console.log('cf_unfinal_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

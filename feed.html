@@ -8698,7 +8698,7 @@ function cfRender_() {
 <div class="wk-title">${cf_.loading ? '<span class="mro-spinner"></span> 불러오는 중…' : escapeHtml(d ? r.year + '년 ' + r.month + '월 확정 실적' : r.year + '년 확정 실적')}<small>매출마감월 기준 · ${escapeHtml(r.team)}${me2 ? ' · 👤 ' + escapeHtml(me) + ' 담당' : ''} · 단위 천원</small></div>
 <button class="wk-nav" ${next ? `onclick="cfPick_(${next})"` : 'disabled'} aria-label="다음 달">›</button>
 <div class="wk-meta"><span class="wk-sel">${yearSel}${monthSel}${teamSel}</span>${cfBadge_(d)}</div></div>
-${cfSteps_(d)}${cfMgrCards_(d, r)}</div>`;
+${cfSteps_(d)}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`; // 2026-12-08 재홍님: [최종 확정]·[최종 확정 취소]를 아래 버튼 줄에서 담당 현황 밑으로(재고·선매출처럼) — 내용은 cfBar_가 채움
   if (r.isAdmin && (!d || cf_.up)) h += cfUpHtml_(d); // 2026-12-01 올린 뒤에는 [엑셀 다시 올리기]가 아래 관리 도구 줄로
   if (!d) {
     h += cf_.up ? '' : `<div class="feed-empty">${r.hidden2step ? '우리 팀은 2단계(팀장이 직접 입력) 팀이라 확정 실적은 팀장이 관리해요.' : r.isAdmin ? '아직 올린 확정 실적이 없어요. 위에서 MP 매출마감 엑셀을 올려 주세요.' : (r.months && !r.months.length && session && session.role === '임원' ? '아직 최종 확정된 달이 없어요.' : '아직 올린 확정 실적이 없어요.')}</div>`;
@@ -8838,21 +8838,31 @@ function cfBar_() {
     h += d.myDone ? `<button type="button" class="pf-btn" ${busy} onclick="cfCancel_('')">확정 취소</button><span class="pf-mut">✓ 내 고객사 확정함 · 팀장 최종 확정 전까지 [확정 취소]로 다시 고칠 수 있어요</span>`
       : `<button type="button" class="btn-primary" ${short.length || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfConfirm_()">확정</button><span class="pf-mut">${short.length ? '비고 ' + d.minNote + '자 미만 묶음 ' + short.length + '곳 — 모두 쓰면 [확정]할 수 있어요' : '묶음 비고 ' + myGroups.length + '곳 모두 ' + d.minNote + '자 이상 ✓ · 확정 뒤에도 팀장 최종 확정 전까지 [확정 취소]로 다시 고칠 수 있어요'}${ch.length ? ' · [확정]하면 고친 값도 같이 저장돼요' : ''}</span>`;
   }
-  if (r.canFinal && !d.final && d.twoStep) { // 2026-12-01 2단계 팀: 담당 확정 없이 연결 + 묶음 비고만 보고 바로
-    const loose = (d.unlinked || []).length, sh = d.groups.filter(function (g) { return !g.unlinked && cfLen_(cfNoteVal_(g)) < d.minNote; }).length;
-    h += `<button type="button" class="btn-primary" ${loose || sh || ch.length || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfFinal_()">최종 확정</button><span class="pf-mut">${loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' : sh ? '비고 ' + d.minNote + '자 미만 묶음 ' + sh + '곳 — 모두 쓰면 누를 수 있어요' : ch.length ? '먼저 [저장]해 주세요' : '묶음 비고 모두 ' + d.minNote + '자 이상 ✓ · 누르면 임원 화면에 보여요'}</span>`;
-  }
-  if (r.canFinal && !d.final && !d.twoStep) {
-    const left = d.managers.filter(function (m) { return !m.done; }).map(function (m) { return m.name; }), loose = (d.unlinked || []).length;
-    h += `<button type="button" class="btn-primary" ${left.length || loose || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfFinal_()">최종 확정</button><span class="pf-mut">${loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' + (left.length ? ' · ' : '') : ''}${left.length ? escapeHtml(left.join('·')) + ' 담당 확정 뒤 누를 수 있어요' : (loose ? '' : '담당 모두 확정 ✓')}</span>`;
-  }
-  // 2026-11-30 재홍님: [최종 확정 취소] — 최종 확정한 사람과 같은 권한(그 팀 팀장·관리자). 한 번 더 묻고 실행, 담당 확정은 그대로
-  if (r.canFinal && d.final) {
-    h += cf_.unfinalAsk ? `<span class="cf-unfinal-ask">최종 확정을 취소할까요? 임원 화면·출력에서 이 달이 빠져요(담당 확정은 그대로).</span><button type="button" class="pf-btn cf-unfinal-yes" ${busy} onclick="cfUnfinal_()">${cf_.busy ? '취소하는 중...' : '네, 최종 확정 취소'}</button><button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(false)">아니요</button>`
-      : `<button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(true)">최종 확정 취소</button><span class="pf-mut">고칠 게 생기면 취소 → 담당 [확정 취소]·수정·[확정] → 다시 [최종 확정]</span>`;
-  }
   if (ch.length) h += `<span class="pf-mut"><span class="csp-chg">바뀐 곳 ${ch.length}곳</span></span>`;
   el.innerHTML = h;
+  const fe = document.getElementById('cf-final'); if (fe) fe.innerHTML = cfFinalBox_(r, d, ch.length); // 고칠 때마다 같이 고침(2단계: 저장 안 한 값이 있으면 못 누름)
+}
+// 2026-12-08 재홍님: 최종 확정 칸 — 재고·선매출 spFinalHtml_과 같은 모양(.sp-final). 조건·문구는 전에 아래 버튼 줄에 있던 그대로
+function cfFinalBox_(r, d, nCh) {
+  const busy = cf_.busy ? 'disabled' : '', loose = (d.unlinked || []).length;
+  if (d.final) {
+    const act = !r.canFinal ? '' : cf_.unfinalAsk
+      ? `<span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="cf-unfinal-ask">최종 확정을 취소할까요? 임원 화면·출력에서 이 달이 빠져요(담당 확정은 그대로).</span><button type="button" class="pf-btn cf-unfinal-yes" ${busy} onclick="cfUnfinal_()">${cf_.busy ? '취소하는 중...' : '네, 최종 확정 취소'}</button><button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(false)">아니요</button></span>`
+      : `<button type="button" class="pf-btn" style="margin-left:auto" ${busy} onclick="cfUnfinalAsk_(true)">최종 확정 취소</button>`;
+    return `<div class="sp-final ok">✓ 최종 확정 <small>${cfMd_(d.final.at)} — 임원 화면·출력에 보여요${r.canFinal ? ' · 고칠 게 생기면 취소 → 담당 [확정 취소]·수정·[확정] → 다시 [최종 확정]' : ''}</small>${act}</div>`;
+  }
+  if (!r.canFinal) return '';
+  let why = '';
+  if (d.twoStep) { // 2026-12-01 2단계 팀: 담당 확정 없이 연결 + 묶음 비고만 보고 바로
+    const sh = d.groups.filter(function (g) { return !g.unlinked && cfLen_(cfNoteVal_(g)) < d.minNote; }).length;
+    why = loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' : sh ? '비고 ' + d.minNote + '자 미만 묶음 ' + sh + '곳 — 모두 쓰면 누를 수 있어요' : nCh ? '먼저 아래 [저장]을 눌러 주세요' : '';
+    if (!why) return `<div class="sp-final ready"><span>✓ 묶음 비고 모두 ${d.minNote}자 이상이에요. 숫자를 확인하고 [최종 확정]을 눌러 주세요 <small>· 누르면 임원 화면에 보여요</small></span><button type="button" class="btn-primary" style="margin-left:auto" ${busy} onclick="cfFinal_()">최종 확정</button></div>`;
+  } else {
+    const M = d.managers || [], left = M.filter(function (m) { return !m.done; }).map(function (m) { return m.name; });
+    why = (loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' + (left.length ? ' · ' : '') : '') + (left.length ? escapeHtml(left.join('·')) + ' 담당 확정 뒤 누를 수 있어요 (' + (M.length - left.length) + ' / ' + M.length + '명)' : '');
+    if (!why) return `<div class="sp-final ready"><span>✓ 담당 모두 [확정]했어요. 숫자를 확인하고 [최종 확정]을 눌러 주세요 <small>· 누르면 임원 화면에 보여요</small></span><button type="button" class="btn-primary" style="margin-left:auto" ${busy} onclick="cfFinal_()">최종 확정</button></div>`;
+  }
+  return `<div class="sp-final"><button type="button" class="btn-primary" disabled style="opacity:.45">최종 확정</button><span class="pf-mut">${why}</span></div>`;
 }
 async function cfPost_(body) { cf_.busy = true; cfBar_(); const res = await wkPost_(Object.assign({ year: cf_.year, month: cf_.month, team: cf_.team }, body)); cf_.busy = false; return res; }
 async function cfSaveEdits_() {
@@ -8878,7 +8888,7 @@ async function cfCancel_(name) {
   cf_.msg = res && res.ok ? { ok: true, text: (name ? name + ' 담당 ' : '') + '확정을 취소했어요. 다시 고칠 수 있어요.' } : { text: cfErr_(res) };
   loadConfirmedPage(true);
 }
-function cfUnfinalAsk_(on) { cf_.unfinalAsk = !!on; cfBar_(); }
+function cfUnfinalAsk_(on) { cf_.unfinalAsk = !!on; cfBar_(); } // cfBar_가 위 최종 확정 칸(#cf-final)도 다시 그림
 async function cfUnfinal_() {
   const res = await cfPost_({ action: 'cfUnfinal' });
   cf_.unfinalAsk = false;
