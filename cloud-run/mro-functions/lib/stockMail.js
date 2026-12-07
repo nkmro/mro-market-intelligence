@@ -31,22 +31,28 @@ function remindRecord(ym, team, year, nowMs) { return { kind: KIND_REMIND, ym: y
 function doneRecord(ym, team, year, nowMs) { return { kind: KIND_DONE, ym: ym, team: team, year: year, atMs: nowMs, status: 'pending', sentTo: [] }; }
 
 // 기한 날짜 'YYYY-MM-DD' = 올린 날 + 기한일 (화면 spDueText_와 같은 계산)
-function dueDate(upStamp, days) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(cell(upStamp)); if (!m) return '';
-  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + (Number(days) || sp.DUE_DEFAULT)));
-  return d.toISOString().slice(0, 10);
-}
+// 2026-12-07 재홍님: 기한은 쉬는 날(토·일 + 실적-설정 '재고선매출쉬는날'에 적은 공휴일)을 빼고 셈 — 올린 날은 안 세고, 그다음 근무일부터 1일째
+// hol = ['YYYY-MM-DD', …] (설정에 없으면 빈 목록 → 공휴일은 평일처럼 셈)
 function addDays(ymd, n) { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function isOff(ymd, hol) { const w = new Date(ymd + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6 || (hol || []).indexOf(ymd) >= 0; }
+function addBizDays(ymd, n, hol) { let d = ymd, left = n; while (left > 0) { d = addDays(d, 1); if (!isOff(d, hol)) left--; } return d; }
+function prevBizDay(ymd, hol) { let d = addDays(ymd, -1); while (isOff(d, hol)) d = addDays(d, -1); return d; }
+function dueDate(upStamp, days, hol) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(cell(upStamp)); if (!m) return '';
+  return addBizDays(m[1] + '-' + m[2] + '-' + m[3], Number(days) || sp.DUE_DEFAULT, hol);
+}
 function dueLabel(ymd) { if (!ymd) return ''; const d = new Date(ymd + 'T00:00:00Z'); return ymd.slice(5, 7) + '/' + ymd.slice(8, 10) + '(' + '일월화수목금토'[d.getUTCDay()] + ')'; }
-// 독촉: 오늘이 기한 전날·당일이고 9시 지났고 오늘 아직 안 보냈으면 { day, when:'내일'|'오늘' }. 기한이 지났으면 { close:true }
-function remindToday(doc, nowMs, due) {
+// 독촉: 오늘이 기한 직전 근무일·당일이고 9시 지났고 오늘 아직 안 보냈으면 { day, when:'내일'|'다음 주'|''|'오늘' }. 기한이 지났으면 { close:true }
+// (기한이 월요일이면 직전 근무일 = 금요일 → '다음 주' · 중간에 공휴일이 끼면 '' → "기한이 12/24(목)이에요" · 쉬는 날엔 안 보냄)
+function remindToday(doc, nowMs, due, hol) {
   if (!due) return null;
   const today = ws.seoulStamp(nowMs).slice(0, 10);
   if (today > due) return { close: true };
-  const when = today === due ? '오늘' : (today === addDays(due, -1) ? '내일' : null);
-  if (!when || ws.seoulHour(nowMs) < REMIND_HOUR || (doc.sentDays || []).indexOf(today) >= 0) return null;
+  const pre = prevBizDay(due, hol), when = today === due ? '오늘' : (today === pre ? (addDays(today, 1) === due ? '내일' : (dayNo_(due) <= dayNo_(today) ? '다음 주' : '')) : null);
+  if (when === null || ws.seoulHour(nowMs) < REMIND_HOUR || (doc.sentDays || []).indexOf(today) >= 0) return null;
   return { day: today, when: when };
 }
+function dayNo_(ymd) { const w = new Date(ymd + 'T00:00:00Z').getUTCDay(); return w === 0 ? 7 : w; } // 월=1 … 일=7 (같은 주인지 보려고)
 function due(doc, nowMs, settings) { return ws.resultDue(Number(doc.atMs), nowMs, settings); }
 
 function mailable_(u) { return !!u && u.active && /@nkmro\.com$/.test(String(u.email || '')); }
@@ -101,8 +107,8 @@ function mailParts(info, r, appUrl) {
     period: { title: null, lines: info.done.map(function (c) { return '· ✓ ' + c.name + (c.at ? ' · ' + c.at.slice(5, 16).replace('-', '/') + ' 완료' : ''); })
       .concat(['', '품목 목록에서 처리 예정월·처리 방법을 확인하고 [최종 확정]을 눌러 주세요. 최종 확정하면 답변이 잠기고 임원 화면에 알려요.']) } });
   if (info.kind === KIND_REMIND) return Object.assign(base, {
-    subject: '[MRO 워크허브] ' + title + ' 답변 기한 ' + info.when + ' ' + info.due + ' — 아직 [입력 완료] 전이에요 (' + label + ')',
-    lines: [title + '(' + label + ') 답변 기한이 ' + info.when + ' ' + info.due + '이에요. 아직 [입력 완료]를 누르지 않았어요.'],
+    subject: '[MRO 워크허브] ' + title + ' 답변 기한 ' + [info.when, info.due].filter(Boolean).join(' ') + ' — 아직 [입력 완료] 전이에요 (' + label + ')',
+    lines: [title + '(' + label + ') 답변 기한이 ' + [info.when, info.due].filter(Boolean).join(' ') + '이에요. 아직 [입력 완료]를 누르지 않았어요.'],
     period: { title: null, lines: [mineLine, '· 아직 빈 줄: ' + mine.left + '건', '', '빈 줄을 채우고 [입력 완료]를 눌러 주세요. 다 채웠다면 [입력 완료]만 누르면 돼요.'] } });
   const again = !info.first;
   if (r.kind === 'mgr') return Object.assign(base, {
@@ -118,4 +124,4 @@ function mailParts(info, r, appUrl) {
     period: { title: null, lines: lines } });
 }
 
-module.exports = { COLL, KIND_UPLOAD, KIND_DONE, KIND_REMIND, REMIND_HOUR, docId, uploadRecord, remindRecord, doneRecord, dueDate, addDays, dueLabel, remindToday, due, buildJob, mailParts };
+module.exports = { COLL, KIND_UPLOAD, KIND_DONE, KIND_REMIND, REMIND_HOUR, docId, uploadRecord, remindRecord, doneRecord, dueDate, addDays, isOff, addBizDays, prevBizDay, dueLabel, remindToday, due, buildJob, mailParts };

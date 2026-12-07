@@ -5811,7 +5811,7 @@ async function stockView_(req, res, auth, t0, timings) {
   const fin = ym && team ? stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team) : null; // 3단계 최종 확정
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
     isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
-    leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, canMode: !!team && (isAdmin || isTeamLead),
+    leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, holidays: f.settings.holidays, canMode: !!team && (isAdmin || isTeamLead),
     status: status, allDone: stockPresales.allDone(status), final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
     // 2026-12-07 팀장 [내 입력]: 팀장 몫 품목의 구매사담당 이름별 건수 · 넘길 수 있는 담당 · 지금 지정(다음 달부터 자동)
     assign: data && (isAdmin || isTeamLead) ? { buyers: stockPresales.leadBuyers(data.items, myName), heads: stockPresales.teamHeads(mro.people, team), map: stockPresales.assignMap(f.rows[stockPresales.TAB_ASSIGN])[team] || {} } : null });
@@ -6489,18 +6489,19 @@ async function runStockMail_(nowMs) {
   for (const ds of snap.docs) {
     const d = ds.data(), ref = ds.ref, year = Number(d.year);
     const setSt = async function (v) { await ref.set(Object.assign(v, { updatedAt: FieldValue.serverTimestamp() }), { merge: true }); };
-    if (d.kind === stockMail.KIND_REMIND && d.dueYmd && today < stockMail.addDays(d.dueYmd, -1)) { summary.waiting++; continue; }
+    if (d.kind === stockMail.KIND_REMIND && d.dueYmd && today < (d.remindFrom || stockMail.prevBizDay(d.dueYmd))) { summary.waiting++; continue; } // 직전 근무일 전이면 기다림(쉬는 날 뺌 · remindFrom = 공휴일까지 따진 날)
     if (!files[year]) { const mro = await stockMro_(client, '', year); files[year] = { mro: mro, f: mro.fileId ? await stockFile_(client, mro.fileId) : null }; }
     const mro = files[year].mro, f = files[year].f;
     if (!f || !f.ok) { summary.skipped.push(ds.id + ':NO_FILE'); continue; }
     const ms = weeklySales.readSettings(f.settingRows);
     if (ms.메일사용 === false) { await setSt({ status: 'off' }); summary.skipped.push(ds.id + ':DISABLED'); continue; }
     const progRows = f.rows[stockPresales.TAB_PROG], up = stockLastUpload_(progRows, d.ym, mro.names);
-    const dueYmd = up ? stockMail.dueDate(up.at, f.settings.due) : '';
+    const hol = f.settings.holidays, dueYmd = up ? stockMail.dueDate(up.at, f.settings.due, hol) : '';
     let remind = null;
     if (d.kind === stockMail.KIND_REMIND) {
-      if (dueYmd && d.dueYmd !== dueYmd) await setSt({ dueYmd: dueYmd });
-      remind = stockMail.remindToday(d, nowMs, dueYmd);
+      const remindFrom = dueYmd ? stockMail.prevBizDay(dueYmd, hol) : '';
+      if (dueYmd && (d.dueYmd !== dueYmd || d.remindFrom !== remindFrom)) await setSt({ dueYmd: dueYmd, remindFrom: remindFrom });
+      remind = stockMail.remindToday(d, nowMs, dueYmd, hol);
       if (remind && remind.close) { await setSt({ status: 'closed', reason: 'PAST_DUE' }); continue; }
       if (!remind) { summary.waiting++; continue; }
     } else if (!stockMail.due(d, nowMs, ms)) { summary.waiting++; continue; }

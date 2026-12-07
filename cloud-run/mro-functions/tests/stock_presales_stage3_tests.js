@@ -51,12 +51,29 @@ t('C3 모두 완료 메일: 모두 완료일 때 팀장에게만 · 팀장 없�
   && sm.buildJob({ doc: { kind: sm.KIND_DONE, ym: '2026-10', year: 2026, team: '영업지원' }, items: items, status: S2, people: P, adminEmail: 'adm@nkmro.com' }).recipients[0].kind === 'admin');
 t('C4 독촉 메일: 아직 완료 전인 답변자만(팀장 몫이면 팀장도) · 모두 완료면 안 보냄',
   job(sm.KIND_REMIND, { remind: { day: '2026-12-11', when: '내일' } }).recipients.map(function (r) { return r.name; }).join() === '곽민수,주재홍' && job(sm.KIND_REMIND, { status: S2 }).skip === 'ALL_DONE');
-t('C5 기한·독촉 날짜: 올린 날 + 5일 · 전날(내일)·당일(오늘)만 · 9시 전·이미 보낸 날은 안 · 기한 지나면 닫음',
-  sm.dueDate('2026-12-07 13:39', 5) === '2026-12-12' && sm.dueLabel('2026-12-12') === '12/12(토)'
-  && JSON.stringify(sm.remindToday({}, Date.parse('2026-12-11T01:00:00Z'), '2026-12-12')) === '{"day":"2026-12-11","when":"내일"}'
-  && sm.remindToday({}, Date.parse('2026-12-10T05:00:00Z'), '2026-12-12') === null && sm.remindToday({}, Date.parse('2026-12-12T01:00:00Z'), '2026-12-12').when === '오늘'
-  && sm.remindToday({}, Date.parse('2026-12-11T23:00:00Z'), '2026-12-12') === null
-  && sm.remindToday({ sentDays: ['2026-12-11'] }, Date.parse('2026-12-11T01:00:00Z'), '2026-12-12') === null && sm.remindToday({}, Date.parse('2026-12-13T01:00:00Z'), '2026-12-12').close === true);
+t('C5 기한·독촉 날짜(주말 뺌): 올린 날 다음 평일부터 셈 · 직전 평일(내일)·당일(오늘)만 · 9시 전·이미 보낸 날은 안 · 기한 지나면 닫음',
+  sm.dueDate('2026-12-07 23:05', 2) === '2026-12-09' && sm.dueLabel('2026-12-09') === '12/09(수)'
+  && JSON.stringify(sm.remindToday({}, Date.parse('2026-12-08T01:00:00Z'), '2026-12-09')) === '{"day":"2026-12-08","when":"내일"}'
+  && sm.remindToday({}, Date.parse('2026-12-07T05:00:00Z'), '2026-12-09') === null && sm.remindToday({}, Date.parse('2026-12-09T01:00:00Z'), '2026-12-09').when === '오늘'
+  && sm.remindToday({}, Date.parse('2026-12-08T23:00:00Z'), '2026-12-09') === null
+  && sm.remindToday({ sentDays: ['2026-12-08'] }, Date.parse('2026-12-08T01:00:00Z'), '2026-12-09') === null && sm.remindToday({}, Date.parse('2026-12-10T01:00:00Z'), '2026-12-09').close === true);
+t('C5b 주말 빼기: 월 올림+5일=다음 월 · 금 올림+2일=화 · 토 올림+1일=월 · 기한 월요일이면 금요일에 \'다음 주\' 독촉 · 토·일엔 안 보냄',
+  sm.dueDate('2026-12-07 13:39', 5) === '2026-12-14' && sm.dueDate('2026-12-11 10:00', 2) === '2026-12-15' && sm.dueDate('2026-12-12 10:00', 1) === '2026-12-14'
+  && sm.dueDate('2026-12-31 09:00', 2) === '2027-01-04' && sm.prevBizDay('2026-12-14') === '2026-12-11' && sm.prevBizDay('2026-12-09') === '2026-12-08'
+  && sm.remindToday({}, Date.parse('2026-12-11T01:00:00Z'), '2026-12-14').when === '다음 주'
+  && sm.remindToday({}, Date.parse('2026-12-12T01:00:00Z'), '2026-12-14') === null && sm.remindToday({}, Date.parse('2026-12-13T01:00:00Z'), '2026-12-14') === null
+  && sm.remindToday({}, Date.parse('2026-12-14T01:00:00Z'), '2026-12-14').when === '오늘');
+t('C5c 공휴일(실적-설정 재고선매출쉬는날): 여러 형식·여러 줄 읽기 · 틀린 날짜 버림 · 없으면 빈 목록',
+  JSON.stringify(sp.readStockSettings([['재고선매출쉬는날', '2026-12-25, 2027.01.01\n2027. 2. 16 2027-02-30'], ['재고선매출쉬는날', '2027/02/17']]).holidays) === '["2026-12-25","2027-01-01","2027-02-16","2027-02-17"]'
+  && JSON.stringify(sp.readStockSettings([]).holidays) === '[]');
+const HOL = ['2026-12-23', '2026-12-25', '2027-01-01'];
+t('C5d 공휴일 빼고 셈: 성탄·신정 건너뜀 · 공휴일 앞 근무일에 재촉 · 중간에 공휴일 끼면 날짜만 · 설정 없으면 평일처럼',
+  sm.dueDate('2026-12-24 10:00', 2, HOL) === '2026-12-29' && sm.dueDate('2026-12-31 10:00', 2, HOL) === '2027-01-05' && sm.dueDate('2026-12-31 10:00', 2, []) === '2027-01-04'
+  && sm.prevBizDay('2026-12-28', HOL) === '2026-12-24' && sm.remindToday({}, Date.parse('2026-12-24T01:00:00Z'), '2026-12-28', HOL).when === '다음 주'
+  && sm.remindToday({}, Date.parse('2026-12-25T01:00:00Z'), '2026-12-28', HOL) === null
+  && sm.remindToday({}, Date.parse('2026-12-22T01:00:00Z'), '2026-12-24', HOL).when === '' && sm.remindToday({}, Date.parse('2026-12-23T01:00:00Z'), '2026-12-24', []).when === '내일');
+const rpH = sm.mailParts(job(sm.KIND_REMIND, { dueYmd: '2026-12-24', remind: { day: '2026-12-22', when: '' } }).info, { email: 'm2@nkmro.com', name: '곽민수', kind: 'mgr', mine: { stock: 1, pre: 1, left: 2 } }, 'https://app');
+t('C5e 공휴일이 끼어 when이 비면 메일 글자에 빈칸 두 개가 안 생김', rpH.lines[0].indexOf('답변 기한이 12/24(목)이에요') >= 0 && rpH.subject.indexOf('답변 기한 12/24(목) —') >= 0, rpH);
 t('C6 올림 기록: 안 보낸 메일이 있으면 처음 올림을 이어 받음', sm.uploadRecord({ status: 'pending', first: true }, '2026-10', '동부', 2026, false, 5).first === true && sm.uploadRecord({ status: 'done', first: true }, '2026-10', '동부', 2026, false, 5).first === false);
 const parts = sm.mailParts(J.info, J.recipients[1], 'https://app');
 const lp = sm.mailParts(J.info, J.recipients[2], 'https://app');

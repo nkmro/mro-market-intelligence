@@ -41,6 +41,7 @@ const ST_FINAL = '최종 확정', ST_UNFINAL = '최종 확정 취소'; // 3단�
 const MODE_KEY_PREFIX = '재고선매출답변방식_', MODE_OFFICE = '사무소소장', MODE_BUYER = '고객사담당', MODES = [MODE_OFFICE, MODE_BUYER];
 const MODE_NOTE = '재고·선매출 답변 받는 사람: 사무소소장(구매사담당이 일반이면 그 사무소 담당) / 고객사담당(구매사담당 본인)';
 const DUE_KEY = '재고선매출답변기한일', DUE_DEFAULT = 5;
+const HOLIDAY_KEY = '재고선매출쉬는날'; // 2026-12-07 재홍님: 기한 셀 때 뺄 공휴일 — B칸에 날짜 여러 개(쉼표·줄바꿈), 줄 여러 개도 됨 · 없으면 공휴일은 평일처럼 셈
 // 처리 방법 목록(설계서 10절 3) — 2026-12-07 재홍님: 기타는 '기타' 그대로 남기고 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
 // 2026-12-07 재홍님: 재고(들고 있는데 매출 못 잡음) = 잡손실 · 선매출(매출 잡았는데 매입 안 잡음) = 잡이익
 const METHODS_BY_KIND = { 재고: ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['납품 대기', '입고 예정', '반품', '잡이익', '상계', '기타'] };
@@ -258,16 +259,23 @@ function canUploadOf(row) { return !!row && cell(row[UPLOAD_COL]).toUpperCase() 
 function uploadHeaderOk(vr) { return cell(vr && vr.values && vr.values[0] && vr.values[0][0]) === UPLOAD_HEADER; } // vr = batchGet 결과 한 칸(사용자팀마스터!M1)
 
 // ==== 2단계: 답변할 사람 · 입력 · 입력 완료 (2026-12-07) ====
-// 실적-설정 → { modes:{ 팀: 방식 }, due: 일수 }
+// 실적-설정 → { modes:{ 팀: 방식 }, due: 일수, holidays: ['YYYY-MM-DD', …] }
+// 쉬는날 날짜 읽기: 2026-12-25 · 2026.12.25 · 2026/12/25 · 2026. 12. 25(시트 날짜 칸 표시) 모두 됨, 이상한 날짜는 버림
+function parseHolidays(v) {
+  const out = [], re = /(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})/g; let m;
+  while ((m = re.exec(cell(v)))) { const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), dt = new Date(Date.UTC(y, mo - 1, d)); if (dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d) out.push(dt.toISOString().slice(0, 10)); }
+  return out;
+}
 function readStockSettings(settingRows) {
-  const modes = {}; let due = DUE_DEFAULT;
+  const modes = {}, hol = {}; let due = DUE_DEFAULT;
   (settingRows || []).forEach(function (r) {
     const k = cell(r && r[0]);
     if (k.indexOf(MODE_KEY_PREFIX) === 0) { const t = normTeam(k.slice(MODE_KEY_PREFIX.length)), v = cell(r[1]).replace(/\s/g, ''); if (TEAMS.indexOf(t) >= 0 && MODES.indexOf(v) >= 0) modes[t] = v; }
     if (k === DUE_KEY) { const n = Number(cell(r[1])); if (Number.isInteger(n) && n >= 1 && n <= 31) due = n; }
+    if (k === HOLIDAY_KEY) parseHolidays(r[1]).forEach(function (x) { hol[x] = true; });
   });
   TEAMS.forEach(function (t) { if (!modes[t]) modes[t] = MODE_BUYER; });
-  return { modes: modes, due: due };
+  return { modes: modes, due: due, holidays: Object.keys(hol).sort() };
 }
 // 답변 방식 바꾸기 → { ok, from, to, write:{ range, values } } (아래 줄이 이김 — 주간 실적 planSetMode와 같은 방식)
 function planStockMode(settingRows, team, mode) {
@@ -459,7 +467,7 @@ function leadEmails(people, team, adminEmail) {
 module.exports = {
   ST_FINAL, ST_UNFINAL, finalState, allDone, planFinal, withProg, personOf, pendingEmails, leadEmails,
   TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
-  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, REASON_MAX,
+  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, HOLIDAY_KEY, parseHolidays, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, REASON_MAX,
   colName, readStockSettings, planStockMode, answererOf, normMonth, normMethod, answered, doneMap, planAnswers, planDone, answerStatus,
   TAB_ITEMS, TAB_SUM, TAB_PROG, TABS, HEADERS, LAST_COL, ORIG_COLS, NUM_COLS, ANS_COLS, TEAMS, KIND_STOCK, KIND_PRE, KINDS, ST_UPLOAD, ST_REUPLOAD,
   ITEMS_MAX, UPLOAD_COL, UPLOAD_HEADER, uploadHeaderOk,
