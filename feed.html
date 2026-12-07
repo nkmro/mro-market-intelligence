@@ -927,6 +927,9 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .cf-fact:not(:disabled):hover { background: var(--accent-soft); } .cf-fact.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; } .cf-fact:disabled { cursor: default; }
 .cf-onlybar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 700; border-radius: 8px; padding: 6px 10px; margin: 0 0 8px; } .cf-onlybar .pf-btn { margin-left: auto; }
 .cf-facts div:not(.pf-mut) { font-size: 12.5px; color: var(--text-muted); line-height: 1.75; } .cf-facts b { color: var(--text); } .cf-facts b.bad { color: #b3413a; }
+.pf-btn.cf-up3d { background: linear-gradient(180deg, #6a58b0 0%, #43358a 100%); color: #fff; border: 1px solid #36296f; border-bottom-width: 3px; border-radius: 10px; font-weight: 700; padding: 9px 16px; box-shadow: 0 4px 10px rgba(67, 53, 138, .35), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .08s, box-shadow .08s; cursor: pointer; }
+.pf-btn.cf-up3d:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(67, 53, 138, .45), inset 0 1px 0 rgba(255, 255, 255, .25); background: linear-gradient(180deg, #7563bd 0%, #4a3b95 100%); }
+.pf-btn.cf-up3d:active { transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 1px 3px rgba(67, 53, 138, .35); }
 .cf-src { font-size: 12px; color: var(--text-muted); margin: 2px 0 6px; text-align: left; } .cf-src b { color: var(--text); font-weight: 600; }
 .cf-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 4px; } .cf-tools .pf-btn { margin: 0; } .cf-tools-k { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-right: 2px; }
 .cf-panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin: 8px 0; font-size: 13px; }
@@ -8653,7 +8656,7 @@ function cfSubPick_(s) { const k = cf_.only; return !k || (k === 'edited' && (s.
 function cfTools_(d, r) {
   const b = [];
   // 2026-12-07 재홍님: 강조 — 이 달이 최종 확정되면 다음 할 일은 다음 달 파일 올리기라 보라색, 확정 전에는 '다시 올리기'라 보통 버튼
-  if (r.isAdmin) b.push(`<label class="pf-btn${d.final ? ' pri' : ''}" title="MP에서 내려받은 매출마감 엑셀(.xlsx) · 파일 안 팀을 한 번에 · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label>`);
+  if (r.isAdmin) b.push(`<label class="pf-btn${d.final ? ' pri cf-up3d' : ''}" title="MP에서 내려받은 매출마감 엑셀(.xlsx) · 파일 안 팀을 한 번에 · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label>`);
   if (r.canLink && !cf_.relink) b.push(`<button type="button" class="pf-btn" onclick="cfRelink_(true)" title="시스템 고객사가 어느 주간 고객사 묶음에 들어가는지 바꿔요">🔗 고객사 연결 고치기</button>`);
   if (r.canLink && !d.final && !d.twoStep && d.teamManagers && !cf_.remgr) b.push(`<button type="button" class="pf-btn" onclick="cfRemgr_(true)" title="고객사를 맡는 담당을 바꿔요(다음 달부터 기억)">👤 담당 고치기</button>`);
   return b.length ? `<div class="cf-tools"><span class="cf-tools-k">관리</span>${b.join('')}</div>${r.isAdmin ? cfSrcHtml_() : ''}` : '';
@@ -8874,7 +8877,7 @@ async function cfFinal_() {
 // 2026-11-25 재홍님: 파일 안 팀을 한 번에 올림(관리자만). 연결 안 된 고객사가 있어도 올라가고('연결 안 된 고객사' 묶음), 연결은 그 팀 팀장이 나중에 해도 됨
 function cfUpHtml_(d) {
   const u = cf_.up;
-  if (!u) return `<div class="cf-drop cf-drop-s"><label class="pf-btn pri" style="display:inline-block;">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label> <span class="pf-mut">MP에서 내려받은 매출마감 엑셀(.xlsx) · 관리자만 · 파일 안 팀을 한 번에 올려요${d ? ' · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요' : ''}</span>${cfSrcHtml_()}</div>`;
+  if (!u) return `<div class="cf-drop cf-drop-s"><label class="pf-btn pri cf-up3d" style="display:inline-block;">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label> <span class="pf-mut">MP에서 내려받은 매출마감 엑셀(.xlsx) · 관리자만 · 파일 안 팀을 한 번에 올려요${d ? ' · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요' : ''}</span>${cfSrcHtml_()}</div>`;
   if (u.loading) return `<div class="cf-drop"><span class="mro-spinner"></span> ${escapeHtml(u.loading)}</div>`;
   if (u.error) return `<div class="cf-drop"><div class="cy-band cy-red">${escapeHtml(u.error)}</div><button type="button" class="pf-btn" onclick="cfUpClose_()">닫기</button></div>`;
   const teams = Object.keys(u.parsed.teams), P = u.previews;
