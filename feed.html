@@ -9091,6 +9091,8 @@ async function loadStockPage(keepMsg) {
 }
 function spPick_(o) { Object.assign(sp_, o); if (o.year) sp_.ym = null; sp_.up = null; sp_.only = ''; sp_.loading = true; spRender_(); loadStockPage(); }
 function spWide_() { document.body.classList.toggle('sp-wide', !document.body.classList.contains('sp-wide')); spRender_(); } // 왼쪽 메뉴 접기(이 메뉴의 모든 화면)
+// 2026-12-07 재홍님: 넓게 보기 중 Esc = 원래 크기. 처리 예정월 달력이 열려 있으면 Esc는 달력만 닫음(이 듣기가 달력보다 먼저 등록돼 먼저 불림)
+window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('sp-wide') && !spMp_) spWide_(); }, true);
 function spTab_(k) { sp_.tab = k; sp_.open = null; spRender_(); }
 function spOnly_(k) { sp_.only = sp_.only === k ? '' : k; sp_.tab = '목록'; spRender_(); }
 function spExpand_(kind, bi, bucket) { const o = sp_.open; sp_.open = o && o.kind === kind && o.bi === bi && o.bucket === bucket ? null : { kind: kind, bi: bi, bucket: bucket }; spRender_(); }
