@@ -68,8 +68,8 @@ async function shot(p, name, sel) {
   const b = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
   const W = { email: 'sj.kim@example.com', name: '김서준', role: '팀장', team: '서부' };
   let p = await open(b, W);
-  await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .iv-upbtn');
-  await p.setInputFiles('#stock-view .iv-upbtn input[type=file]', { name: '실적자료_회계_202611.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(XLSX) });
+  await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .sp-upbtn');
+  await p.setInputFiles('#stock-view .sp-upbtn input[type=file]', { name: '실적자료_회계_202611.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(XLSX) });
   await p.waitForSelector('#stock-view table.iv-mgr', { timeout: 20000 });
   await p.click('#stock-view button.pri:has-text("목록 만들기")');
   await p.waitForSelector('#stock-view .cy-band.pf-green', { timeout: 20000 });
@@ -105,6 +105,12 @@ async function shot(p, name, sel) {
     console.log('FREEZE ' + vw + ' ' + JSON.stringify(fz)); await shot(p, 's2_1b_freeze_' + vw + '.png', '#stock-view');
   }
   await p.setViewportSize({ width: 1280, height: 900 }); await p.evaluate(function () { spRender_(); });
+  // 2026-12-07 넓게 보기 중 Esc = 원래 크기 · 달력이 열려 있으면 Esc는 달력만 닫음
+  await p.evaluate(function () { spWide_(); }); const w1 = await p.evaluate(function () { return document.body.classList.contains('sp-wide'); });
+  await p.click('#stock-view input[data-f="month"]'); await p.waitForTimeout(150); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  const w2 = await p.evaluate(function () { return [document.body.classList.contains('sp-wide'), !!document.querySelector('.sp-mp, [class*="mpick"]')]; });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150); const w3 = await p.evaluate(function () { return document.body.classList.contains('sp-wide'); });
+  console.log('ESC wide ' + JSON.stringify([w1, w2, w3]));
   await p.click('#sp-bar button:has-text("저장")'); await p.waitForSelector('#stock-view .cy-band', { timeout: 20000 });
   console.log('SAVE ' + await p.textContent('#stock-view .cy-band'));
   // 나머지 다 채우고 입력 완료
@@ -138,8 +144,12 @@ async function shot(p, name, sel) {
   // 2026-12-07 팀장 품목 목록 틀 고정(~답변자 6칸) · 보고서 펼친 세부 표 위 가로 막대
   const lf = await p.evaluate(function () { const w = document.querySelector('#stock-view table[data-frz="6"]').closest('.pf-tablewrap'); w.scrollLeft = w.scrollWidth; return document.querySelectorAll('#stock-view table[data-frz="6"] .sp-frz-end').length; });
   console.log('LIST FREEZE end-cells ' + lf); await shot(p, 's2_7_lead_list_freeze.png', '#stock-view');
-  const dd = await p.evaluate(function () { spTab_('재고'); const b = document.querySelector('#stock-view [onclick^="spExpand_"]'); if (!b) return 'no expand'; b.click(); const ls = document.querySelector('#stock-view .iv-listscroll'); const bar = ls && ls.previousElementSibling; return [!!ls, bar && bar.className, bar && bar.style.display, ls && ls.scrollWidth > ls.clientWidth]; });
-  console.log('DRILL topbar ' + JSON.stringify(dd)); await shot(p, 's2_8_report_drill.png', '#stock-view');
+  const dd = await p.evaluate(function () { spTab_('재고'); const b = document.querySelector('#stock-view [onclick^="spExpand_"]'); if (!b) return 'no expand'; b.click(); const ls = document.querySelector('#stock-view .iv-listscroll'); const bar = ls && ls.previousElementSibling; ls.scrollLeft = ls.scrollWidth; return [!!ls, bar && bar.className, bar && bar.style.display, ls && ls.scrollWidth > ls.clientWidth, [...ls.querySelectorAll('tr')[0].cells].slice(0, 7).map(function (c) { return c.textContent; }).join('|'), ls.querySelectorAll('.sp-frz-end').length]; });
+  console.log('DRILL topbar ' + JSON.stringify(dd));
+  await p.evaluate(function () { if (!document.body.classList.contains('sp-wide')) spWide_(); }); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  const e1 = await p.evaluate(function () { return [!!sp_.open, document.body.classList.contains('sp-wide')]; });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150); const e2 = await p.evaluate(function () { return document.body.classList.contains('sp-wide'); });
+  console.log('ESC drill ' + JSON.stringify([e1, e2])); const dd2 = await p.evaluate(function () { const b = document.querySelector('#stock-view [onclick^="spExpand_"]'); b.click(); return !!sp_.open; }); await shot(p, 's2_8_report_drill.png', '#stock-view');
   // 방식 바꾸기
   await p.evaluate(function () { sp_.modeOpen = true; spRender_(); });
   await p.click('#stock-view .iv-mopt:has-text("고객사 담당 방식") input'); await p.waitForTimeout(1500);

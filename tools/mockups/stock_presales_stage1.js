@@ -67,8 +67,8 @@ async function shot(p, name, sel) {
   // ⓪ 서부 팀장(올리기 권한) — 파일 고른 뒤 확인 단계
   const W = { email: 'sj.kim@example.com', name: '김서준', role: '팀장', team: '서부' };
   let p = await open(b, W);
-  await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .iv-upbtn');
-  await p.setInputFiles('#stock-view .iv-upbtn input[type=file]', { name: '실적자료_회계_202611.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(XLSX) }); // 화면에는 실제 받는 파일 이름으로
+  await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .sp-upbtn');
+  await p.setInputFiles('#stock-view .sp-upbtn input[type=file]', { name: '실적자료_회계_202611.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: require('fs').readFileSync(XLSX) }); // 화면에는 실제 받는 파일 이름으로
   try { await p.waitForSelector('#stock-view table.iv-mgr', { timeout: 20000 }); } catch (e) { console.log('VIEW ' + (await p.textContent('#stock-view')).slice(0, 800)); throw e; }
   await band(p, '김서준(서부 팀장 · 재고/선매출 올리기 권한) 화면 — [📤 재고/선매출 올리기]로 회계 파일을 고른 뒤 확인 단계');
   await shot(p, '0_upload_uploader.png', '#stock-view');
