@@ -755,7 +755,7 @@ font-size: 13px; padding: 2px 4px; display: none;
 .pf-bar.on i { background: var(--accent); }
 .pf-bar b { width: 34px; text-align: right; }
 .pf-h4 { margin: 16px 0 6px; font-size: 14px; }
-.pf-h4 small { font-weight: 400; }
+.pf-h4 small { font-weight: 400; } .cf-widebar { margin-bottom: 8px; } .cf-widebar + .pf-h4 { margin-top: 0; }
 .pf-teamop { display: flex; gap: 30px; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 13px; }
 .pf-tablewrap { overflow-x: auto; }
 .pf-t { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--border); font-size: 12.5px; white-space: nowrap; }
@@ -931,6 +931,10 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .pf-btn.cf-up3d { background: linear-gradient(180deg, #6a58b0 0%, #43358a 100%); color: #fff; border: 1px solid #36296f; border-bottom-width: 3px; border-radius: 10px; font-weight: 700; padding: 9px 16px; box-shadow: 0 4px 10px rgba(67, 53, 138, .35), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .08s, box-shadow .08s; cursor: pointer; }
 .pf-btn.cf-up3d:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(67, 53, 138, .45), inset 0 1px 0 rgba(255, 255, 255, .25); background: linear-gradient(180deg, #7563bd 0%, #4a3b95 100%); }
 .pf-btn.cf-up3d:active { transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 1px 3px rgba(67, 53, 138, .35); }
+body.sp-wide #confirmed-view .pf-wrap { max-width: none; }
+.wk-fold { margin-left: 8px; border: 1px solid var(--border); background: var(--card); color: var(--accent); border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+.sp-final { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #f4f2f8; border: 1px solid #e2dcef; font-size: 13.5px; }
+.sp-final.ready { background: #eef7f1; border-color: #cfe7d7; } .sp-final.ok { background: #eef7f1; border-color: #cfe7d7; color: #1f6b3f; font-weight: 700; } .sp-final small { font-weight: 400; color: var(--text-muted); } .sp-final .btn-primary { margin: 0; }
 .sp-widebox { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; } .sp-widebox small { font-size: 11px; color: var(--text-muted); }
 .sp-rsn { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .iv-modetxt { font-size: 12px; color: var(--text-muted); } .iv-modetxt b { color: var(--text); font-weight: 600; }
@@ -1266,7 +1270,7 @@ document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, 
         <div class="nav-group-body">
           <div class="nav-item" id="nav-weekly" data-view="weekly" onclick="switchView('weekly')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="16" y1="2" x2="16" y2="6"></line><polyline points="7 16 10 13 13 15 17 11"></polyline></svg></span> 주간 실적<span class="nav-group-new" id="nav-weekly-new" style="display:none;">NEW</span></div>
           <div class="nav-item" id="nav-confirmed" data-view="confirmed" onclick="switchView('confirmed')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg></span> 확정 실적<span class="nav-group-new" id="nav-confirmed-new" style="display:none;">NEW</span></div>
-          <div class="nav-item" id="nav-stock" data-view="stock" onclick="switchView('stock')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg></span> 재고·선매출</div><!-- 2026-12-05 재고·선매출 1단계: 관리자·임원·팀장(서버는 올리기 권한자도) -->
+          <div class="nav-item" id="nav-stock" data-view="stock" onclick="switchView('stock')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg></span> 재고·선매출<span class="nav-group-new" id="nav-stock-new" style="display:none;">NEW</span></div><!-- 2026-12-05 재고·선매출 1단계: 관리자·임원·팀장(서버는 올리기 권한자도) -->
           <div class="nav-item" id="nav-sales-settings" data-view="sales-settings" onclick="switchView('sales-settings')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span> 실적 설정</div>
         </div>
       </div>
@@ -1779,7 +1783,7 @@ document.getElementById('weekly-view').style.display = view === 'weekly' ? 'bloc
 document.getElementById('sales-settings-view').style.display = view === 'sales-settings' ? 'block' : 'none';
 document.getElementById('confirmed-view').style.display = view === 'confirmed' ? 'block' : 'none';
 document.getElementById('stock-view').style.display = view === 'stock' ? 'block' : 'none';
-if (view !== 'stock') document.body.classList.remove('sp-wide'); // 2026-12-05 재고·선매출 [넓게 보기]는 이 메뉴에서만
+if (view !== 'stock' && view !== 'confirmed') document.body.classList.remove('sp-wide'); // 2026-12-05 재고·선매출 [넓게 보기] · 2026-12-07 확정 실적도
 document.querySelector('.main').classList.toggle('main-wide', view === 'confirmed' || view === 'weekly' || view === 'items'); // 2026-11-25 재홍님: 주간 실적·확정 실적 같은 폭(1240px) · 2026-11-30: 품목 관리도
 if (view === 'stock' || view === 'users') document.querySelector('.main').classList.add('main-wide'); // 2026-12-05 재고·선매출도 같은 폭 · 사용자 현황도([재고/선매출 올리기] 칸이 생겨 [저장]이 다음 줄로 밀리지 않게 — 재홍님 A안)
 openNavGroupOf_(view);
@@ -1984,7 +1988,7 @@ function stashDeepLink_() {
   try {
     const q = new URLSearchParams(location.search);
     if (q.get('post') && q.get('comment')) sessionStorage.setItem('mro_pending_deeplink', location.search);
-    if (q.get('view') === 'perf' || q.get('view') === 'weekly' || q.get('view') === 'confirmed') sessionStorage.setItem('mro_pending_view', location.search); // 2026-11-13 성과평가 마감 메일 링크 · 2026-11-17 주간 실적 메일 링크 · 2026-11-25 확정 실적 알림 메일
+    if (q.get('view') === 'perf' || q.get('view') === 'weekly' || q.get('view') === 'confirmed' || q.get('view') === 'stock') sessionStorage.setItem('mro_pending_view', location.search); // 2026-11-13 성과평가 마감 메일 링크 · 2026-11-17 주간 실적 메일 링크 · 2026-11-25 확정 실적 알림 메일
   } catch (e) {}
 }
 
@@ -2116,13 +2120,15 @@ loadCompBadge_();
 }
 // 실적 관리 › 주간 실적 1-나: 관리자·임원·팀장만(서버도 같은 사람만 허용). 앱 시작 때 서버를 부르지 않음.
 // 3단계(2026-11-17): 담당도 메뉴가 보임 — [우리 팀 입력]의 자기 고객사만(팀이 2단계면 안내 문구만). NEW 표시는 없음(전사 보기 없음)
-if (session.email === ADMIN_EMAIL || ['임원', '팀장', '담당'].indexOf(session.role) >= 0) {
+// 2026-12-07 재고·선매출 3단계 점검: 일반 회원은 이 묶음 조건에 빠져 있어 재고·선매출 메뉴가 안 보였음 → 4팀(동부·서부·중부·영업지원) 일반 회원은 재고·선매출만 보이게
+const __spTeam = ['동부', '서부', '중부', '영업지원'].indexOf(String(session.team || '').replace(/(지역팀|팀)$/, '').replace(/지역$/, '')) >= 0;
+if (session.email === ADMIN_EMAIL || ['임원', '팀장', '담당'].indexOf(session.role) >= 0 || (session.role === '일반' && __spTeam)) {
 document.getElementById('nav-group-sales').style.display = '';
-document.getElementById('nav-weekly').style.display = 'flex';
-document.getElementById('nav-confirmed').style.display = 'flex'; // 2026-11-24 확정 실적: 관리자·임원·팀장·담당(서버도 같은 사람만)
+if (session.role !== '일반' || session.email === ADMIN_EMAIL) document.getElementById('nav-weekly').style.display = 'flex';
+if (session.role !== '일반' || session.email === ADMIN_EMAIL) document.getElementById('nav-confirmed').style.display = 'flex'; // 2026-11-24 확정 실적: 관리자·임원·팀장·담당(서버도 같은 사람만)
 if (session.email === ADMIN_EMAIL || ['일반', '담당', '팀장', '임원'].indexOf(session.role) >= 0) document.getElementById('nav-stock').style.display = 'flex'; // 2026-12-05 재고·선매출 · 2026-12-07 2단계: 4팀 회원 모두(담당·일반 = 내 품목 입력 화면, 서버가 4팀 밖은 막음)
 if (session.email === ADMIN_EMAIL) document.getElementById('nav-sales-settings').style.display = 'flex'; // 2026-11-23 실적 설정: 관리자만(서버도 관리자만)
-if (!wkMgrOnly_()) loadWeeklyBadge_(); // 2단계: 4팀 완료 주차 NEW — 기다리지 않음(Firestore 1개, 시트 안 읽음)
+loadWeeklyBadge_(); // 2단계: 4팀 완료 주차 NEW — 기다리지 않음(Firestore 1개, 시트 안 읽음) · 2026-12-07 담당·일반도(재고·선매출 입력할 것 NEW) — 주간 NEW는 그리기에서 빼고
 }
 restoreNavGroups_();
 setupTeamLabelControl();
@@ -2154,7 +2160,7 @@ try {
 // 2026-11-13 성과평가 마감 메일의 "성과평가 바로가기"(feed.html?view=perf, 임원은 &team=동부) → 성과평가 화면.
 // 로그인 전이었다면 stashDeepLink_()가 맡겨 둔 값을 쓴다. 처리 후 주소창 값은 지워 새로고침해도 다시 이동하지 않게. 실패해도 기존 화면 영향 없음.
 try {
-  const __pvSearch = ['perf', 'weekly', 'confirmed'].indexOf(new URLSearchParams(location.search).get('view')) >= 0 ? location.search : (sessionStorage.getItem('mro_pending_view') || '');
+  const __pvSearch = ['perf', 'weekly', 'confirmed', 'stock'].indexOf(new URLSearchParams(location.search).get('view')) >= 0 ? location.search : (sessionStorage.getItem('mro_pending_view') || '');
   sessionStorage.removeItem('mro_pending_view');
   const __pv = new URLSearchParams(__pvSearch);
   if (__pv.get('view') === 'perf') {
@@ -2174,6 +2180,13 @@ try {
     if (/^\d{4}$/.test(__pv.get('year') || '')) cf_.year = Number(__pv.get('year'));
     if (/^\d{1,2}$/.test(__pv.get('month') || '')) cf_.month = Number(__pv.get('month'));
     switchView('confirmed');
+  }
+  // 2026-12-07 재고·선매출 알림 메일의 [재고·선매출 열기](feed.html?view=stock&team=동부&ym=2026-10) — 메뉴가 보이는 사람만, 그 팀·그 달로
+  if (__pv.get('view') === 'stock' && document.getElementById('nav-stock').style.display !== 'none') {
+    if (new URLSearchParams(location.search).get('view') === 'stock') history.replaceState(null, '', location.pathname);
+    if (__pv.get('team')) sp_.team = __pv.get('team');
+    if (/^\d{4}-\d{2}$/.test(__pv.get('ym') || '')) { sp_.ym = __pv.get('ym'); sp_.year = Number(sp_.ym.slice(0, 4)); }
+    switchView('stock');
   }
 } catch (e) {}
 // 2026-10-07 신규(재홍님 요청) — 이슈 댓글 메일의 "앱에서 이 댓글 보기" 링크
@@ -2340,7 +2353,7 @@ function refreshOnResume() {
     if (currentView === 'items') tasks.push(loadItems());
     if (currentView === 'notif') { tasks.push(loadNotifNewPosts().then(function () { renderNotif(); updateNotifBadge(); })); }
     if (currentView === 'users') tasks.push(loadUsers());
-    if (document.getElementById('nav-group-sales').style.display !== 'none' && !wkMgrOnly_()) loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때 다시(Firestore만, 시트 안 읽음)
+    if (document.getElementById('nav-group-sales').style.display !== 'none') loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때 다시(Firestore만, 시트 안 읽음)
     refreshSessionViaWhoami_(); // 2026-11-16 최종 접속(K열) 기록용 — fire-and-forget, 위 작업과 무관
     Promise.all(tasks).finally(endAppActivating_);
   }, 600);
@@ -8247,8 +8260,8 @@ return `<div class="wk-card">
 <div class="wk-meta"><span class="wk-sel">${yearSel}${monthSel}</span>${wkDue_(res)}</div></div>
 <div class="wk-steps">${steps}</div>
 <hr class="wk-hr">
-<div class="wk-ph"><span>팀 입력 현황</span><span style="color:var(--accent)">${done} / ${n}팀 완료</span><span class="bar"><i style="width:${n ? done / n * 100 : 0}%;background:#2e8b57"></i><i style="width:${n ? ing / n * 100 : 0}%;background:#d9a21b"></i></span></div>
-<div class="wk-teams">${cards}</div></div>`;
+<div class="wk-ph"><span>팀 입력 현황</span><span style="color:var(--accent)">${done} / ${n}팀 완료</span><span class="bar"><i style="width:${n ? done / n * 100 : 0}%;background:#2e8b57"></i><i style="width:${n ? ing / n * 100 : 0}%;background:#d9a21b"></i></span>${foldBtn_('wk', n > 0 && done === n)}</div>
+<div class="wk-teams"${foldHide_('wk', n > 0 && done === n)}>${cards}</div></div>`;
 }
 function wkSummary_(res) {
 const t = res.total;
@@ -8330,7 +8343,7 @@ const timeoutId = setTimeout(function () { controller.abort(); }, 30000);
 const idem = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
 const res = await fetch(CLOUD_RUN_SAVE_WEEKLY_SALES_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ sessionToken: session ? session.sessionToken : null, idempotencyKey: idem }, body)), signal: controller.signal }).then(function (r) { return r.json(); });
 clearTimeout(timeoutId);
-if (res && res.ok && res.todo && !wkMgrOnly_()) loadWeeklyBadge_(); // 2026-11-30 팀 확정·최종 확정 등으로 할 일이 바뀌면 메뉴 NEW 바로 다시 그림(기다리지 않음)
+if (res && res.ok && res.todo) loadWeeklyBadge_(); // 2026-11-30 팀 확정·최종 확정 등으로 할 일이 바뀌면 메뉴 NEW 바로 다시 그림(기다리지 않음)
 return compRateLimit_(res);
 } catch (e) { return null; }
 }
@@ -8637,8 +8650,8 @@ function cfBadge_(d) {
 function cfMgrCards_(d, r) {
   if (!d || !(r.isAdmin || session.role === '팀장' || session.role === '임원') || !(d.managers || []).length) return '';
   const M = d.managers, nDone = M.filter(function (m) { return m.done; }).length;
-  return `<hr class="wk-hr"><div class="wk-ph"><span>담당 확정 현황</span><span style="color:var(--accent)">${nDone} / ${M.length}명 완료</span><span class="bar"><i style="width:${nDone / M.length * 100}%;background:#2e8b57"></i></span></div>
-<div class="wk-teams cf-mgrs">${M.map(function (m) {
+  return `<hr class="wk-hr"><div class="wk-ph"><span>담당 확정 현황</span><span style="color:var(--accent)">${nDone} / ${M.length}명 완료</span><span class="bar"><i style="width:${nDone / M.length * 100}%;background:#2e8b57"></i></span>${foldBtn_('cf', nDone === M.length)}</div>
+<div class="wk-teams cf-mgrs"${foldHide_('cf', nDone === M.length)}>${M.map(function (m) {
     return `<div class="wk-team ${m.done ? 'done' : 'ing'}"><span class="ico">${m.done ? '✓' : '✎'}</span><div style="min-width:0"><b>${escapeHtml(m.name)}</b><em>${m.done ? '확정 완료' : '확정 전'}</em><small>${m.done && m.at ? cfMd_(m.at) : (m.done ? '' : '수정 중')}${m.done && r.isAdmin && !d.final ? ` · <button type="button" class="cf-x" onclick="cfCancel_('${cfAttr_(m.name)}')">취소</button>` : ''}</small></div></div>`; }).join('')}</div>`;
 }
 function cfSummary_(d, totLabel) {
@@ -8701,6 +8714,7 @@ ${cfSteps_(d)}${cfMgrCards_(d, r)}</div>`;
   h += cfTools_(d, r) + cfLinkHtml_(d, r) + cfMgrHtml_(d, r);
   if (d.groups.length) h += cfSummary_(d, totLabel);
   h += cfOutHtml_(r, d); // 2026-11-25 4단계 출력(최종 확정된 달만)
+  h += `<div class="cf-bar cf-widebar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(document.body.classList.contains('sp-wide'), '')}</div>`; // 2026-12-07 재홍님: 재고·선매출과 같은 [넓게 보기]·Esc · 아래 표 제목과 간격도 재고·선매출처럼 좁게
   h += `<h4 class="pf-h4" id="cf-tablehead">구매사별 확정 실적 <small class="pf-mut">· 묶음(주간 고객사) 아래 시스템 고객사 · 단위 천원</small></h4>`;
   if (cf_.only) h += `<div class="cf-onlybar"><span>${{ edited: '✎ 이익 고친 곳', unclosed: '⚠ 매입 미마감 줄이 있는 곳', loose: '⚠ 연결 안 된 곳' }[cf_.only] || ''}만 보는 중 · 묶음 줄 숫자는 묶음 전체 값</span><button type="button" class="pf-btn" onclick="cfOnly_('')">전체 보기</button></div>`;
   if (anyEdit) h += `<div class="cf-rules"><span>🔒 매출은 못 고쳐요 <small>(계산서 기준 · 틀리면 관리자가 엑셀 다시 올림)</small></span><span>✎ 이익만 고칠 수 있어요 <small>(고친 칸 보라색 · 시스템 값은 아래 작게)</small></span><span>📝 비고는 묶음마다 ${d.minNote}자 이상 <small>(계획 대비 차이·특이사항)</small></span></div>`;
@@ -9054,7 +9068,8 @@ const SP_ERR_ = { STOCK_HEADER: '실적관리 파일의 재고·선매출 탭 �
   NOT_MINE: '내가 답변할 품목이 아닌 줄이 있어요. 새로고침해 주세요.', NO_ROW: '목록에 없는 품목이 있어요(다시 올려서 빠졌을 수 있어요). 새로고침해 주세요.', BAD_METHOD: '처리 방법은 목록에서 골라 주세요.',
   NOT_HEAD: '넘길 사람은 그 팀 활성 담당이어야 해요.', NO_BUYER: '구매사담당 이름이 없어요.',
   REASON_LONG: '미처리 원인은 100자까지예요.', MY_DONE: '이미 [입력 완료]했어요. [완료 취소] 후 고쳐 주세요.', NOT_DONE: '입력 완료 전이에요. 새로고침해 주세요.', NO_ITEMS: '이번 달 내가 답변할 품목이 없어요.',
-  NOT_FILLED: '처리 예정월·처리 방법(기타면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.' };
+  NOT_FILLED: '처리 예정월·처리 방법(기타면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.',
+  FINAL: '팀장이 최종 확정한 달이라 고칠 수 없어요.', NOT_ALL_DONE: '담당이 모두 [입력 완료]해야 [최종 확정]할 수 있어요.', ALREADY_FINAL: '이미 최종 확정했어요. 새로고침해 주세요.', NOT_FINAL: '최종 확정 전이에요. 새로고침해 주세요.' };
 function spErr_(res) {
   if (!res) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.';
   if (SP_ERR_[res.error]) return SP_ERR_[res.error] + (res.field ? ' (' + res.field + '번째)' : '') + (res.tabs ? ' (' + res.tabs.join(', ') + ')' : '');
@@ -9097,16 +9112,23 @@ async function loadStockPage(keepMsg) {
   if (reqNo !== spReq_) return;
   if (!res || !res.ok) { sp_.res = null; sp_.loading = false; root.innerHTML = `<div class="feed-empty">${escapeHtml(res && res.error === 'FORBIDDEN' ? '재고·선매출은 동부·서부·중부·영업지원 팀 회원과 임원, 재고/선매출 올리기 권한이 있는 사람이 볼 수 있어요.' : spErr_(res))}</div>`; return; }
   sp_.res = res; sp_.year = res.year; sp_.ym = res.ym; sp_.team = res.team; sp_.open = null; sp_.loading = false; sp_.edits = {}; sp_.busy = false;
+  spMarkFinalsSeen_(); // 2026-12-07 임원 NEW: 재고·선매출을 열면 본 것으로
   spRender_();
 }
 function spPick_(o) { Object.assign(sp_, o); if (o.year) sp_.ym = null; sp_.up = null; sp_.only = ''; sp_.loading = true; spRender_(); loadStockPage(); }
-function spWide_() { document.body.classList.toggle('sp-wide', !document.body.classList.contains('sp-wide')); spRender_(); } // 왼쪽 메뉴 접기(이 메뉴의 모든 화면)
+function spWide_() { document.body.classList.toggle('sp-wide', !document.body.classList.contains('sp-wide')); if (document.getElementById('confirmed-view').style.display !== 'none') cfRender_(); else spRender_(); } // 왼쪽 메뉴 접기 — 재고·선매출·확정 실적(2026-12-07)
+// 2026-12-07 재홍님: 현황 카드 줄(주간 실적 팀 · 확정 실적 담당 · 재고·선매출 담당)이 모두 완료면 기본으로 접음 — [펼치기]로 열고, 연 상태는 앱을 새로 열 때까지 기억
+const foldOpen_ = {};
+function foldBtn_(key, all) { return all ? `<button type="button" class="wk-fold" onclick="foldClick_(this,'${key}')">${foldOpen_[key] ? '접기 ▴' : '펼치기 ▾'}</button>` : ''; }
+function foldHide_(key, all) { return all && !foldOpen_[key] ? ' style="display:none"' : ''; }
+function foldClick_(btn, key) { foldOpen_[key] = !foldOpen_[key]; const box = btn.closest('.wk-ph').nextElementSibling; if (box) box.style.display = foldOpen_[key] ? '' : 'none'; btn.textContent = foldOpen_[key] ? '접기 ▴' : '펼치기 ▾'; }
 // 2026-12-07 재홍님: 넓게 보기 중엔 [원래 크기] 아래에 작게 'Esc 키를 누르면 원래 크기'
 function spWideBtn_(wide, style) { return `<span class="sp-widebox" style="${style}"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>`; }
 // 2026-12-07 재홍님: Esc = 원래 보기. 한 번에 하나씩 — ① 처리 예정월 달력이 열려 있으면 달력만 닫음(달력 쪽 듣기가 닫음)
 // ② 보고서에서 펼친 고객사 세부가 있으면 접음 ③ 넓게 보기면 원래 크기. 이 듣기가 달력보다 먼저 등록돼 먼저 불림
 window.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape' || spMp_) return;
+  if (document.getElementById('confirmed-view').style.display !== 'none') { if (document.body.classList.contains('sp-wide')) spWide_(); return; } // 2026-12-07 확정 실적도 Esc = 원래 크기
   const v = document.getElementById('stock-view'); if (!v || v.style.display === 'none') return;
   if (sp_.open) { sp_.open = null; spRender_(); return; }
   if (document.body.classList.contains('sp-wide')) spWide_();
@@ -9118,9 +9140,10 @@ function spSteps_(r) {
   const up = r.lastUpload, n = (r.cards || []).filter(function (c) { return c.uploaded; }).length;
   const st = r.status || [], nDone = st.filter(function (x) { return x.done; }).length;
   const s2 = !up ? '예정' : (r.leadView ? (st.length ? '답변할 사람 ' + st.length + '명 중 ' + nDone + '명 입력 완료' : '답변 받는 중') : (r.mine ? (r.mine.done ? '✓ 입력 완료' : '내 답변 ' + r.mine.filled + ' / ' + r.mine.n + '건') : '답변 받는 중'));
-  const sub = [up ? cfMd_(up.at) + ' 재고/선매출 파일 올림' + (r.leadView ? ' · ' + n + '팀 자동 생성' : '') : '회계 파일 기다리는 중', s2, '예정'];
+  const s3 = r.final ? cfMd_(r.final.at) + ' 확정' : (r.allDone ? '최종 확정 대기' : '예정'); // 2026-12-07 3단계
+  const sub = [up ? cfMd_(up.at) + ' 재고/선매출 파일 올림' + (r.leadView ? ' · ' + n + '팀 자동 생성' : '') : '회계 파일 기다리는 중', s2, s3];
   return `<div class="wk-steps">${['① 재고/선매출 올리기', '② 담당 답변 입력', '③ 팀장 최종 확정'].map(function (t, i) {
-    const cls = up ? (i === 0 ? 'past' : i === 1 ? 'cur' : 'fut') : (i === 0 ? 'cur' : 'fut');
+    const cls = r.final ? (i === 2 ? 'cur' : 'past') : (up ? (i === 0 ? 'past' : i === 1 && !r.allDone ? 'cur' : i === 2 && r.allDone ? 'cur' : i === 1 ? 'past' : 'fut') : (i === 0 ? 'cur' : 'fut'));
     return `<button class="wk-step ${cls}" disabled><i></i><b>${t}</b><span>${escapeHtml(sub[i])}</span></button>`; }).join('')}</div>`;
 }
 function spCards_(r) {
@@ -9147,9 +9170,9 @@ function spRender_() {
   const upBtn = r.canUpload ? `<label class="pf-btn pri cf-up3d sp-upbtn" title="본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 받은 그대로">📤 재고/선매출 올리기<input type="file" accept=".xlsx" style="display:none" onchange="spFile_(this)"></label>` : '', modeLine = spModeLine_(r);
   const upTools = sp_.up || !(upBtn || modeLine) ? '' : `<div class="cf-tools"><span class="cf-tools-k">관리</span>${upBtn}${modeLine}</div>${r.canUpload ? `<div class="cf-src">📄 파일 받는 곳: 매월 <b>회계 담당 팀장</b>에게 메일로 받아요 · 실적자료_회계_YYYYMM.xlsx</div>` : ''}${spModeHtml_(r)}`; // 2026-12-07 재홍님: 답변 받는 사람도 확정 실적 [고객사 연결 고치기]처럼 관리 줄 버튼 + 작은 설명
   const myCard = d ? (r.cards || []).find(function (c) { return c.team === r.team; }) : null;
-  const badge = !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? ' (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
+  const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? ' (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
   let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, yearSel + monthSel + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
-${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
+${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFinalHtml_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
   if (!r.leadView) { spMyRender_(root, r); return; } // 2026-12-07 2단계: 담당·일반 = 내 품목 입력 화면
   if (sp_.up) { root.innerHTML = h + spUpHtml_() + '</div>'; return; } // 올리기 확인 중에는 보고서를 숨김(헷갈리지 않게 — 확정 실적과 같음)
   h += sp_.msg ? `<div class="cy-band ${sp_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(sp_.msg.text)}</div>` : '';
@@ -9163,7 +9186,7 @@ ${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r)}</div>$
   const RS = d.reports['재고'], RP = d.reports['선매출'];
   const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
   h += `<div class="notif-tabs iv-nt">${tabs.map(function (t) { return `<button type="button" class="notif-tab ${sp_.tab === t[0] ? 'active' : ''}" onclick="spTab_('${t[0]}')">${t[1]} <span class="notif-tab-count">${t[2]}</span></button>`; }).join('')}</div><div class="iv-panel">`;
-  h += sp_.tab === '목록' ? spList_(d) : sp_.tab === '내입력' ? spAssignHtml_(r) + spMyBody_(r, d.items.filter(function (it) { return it.who === r.myName; })) : spReport_(r, d, sp_.tab);
+  h += sp_.tab === '목록' ? spList_(d) : sp_.tab === '내입력' ? (r.final ? '' : spAssignHtml_(r)) + spMyBody_(r, d.items.filter(function (it) { return it.who === r.myName; })) : spReport_(r, d, sp_.tab);
   root.innerHTML = h + '</div></div>';
   spWidths_(); spTopScroll_(root); spFreeze_(root); if (sp_.tab === '내입력') spMyBar_(); // 2026-12-07 재홍님: 주문품명·규격 폭(기억한 값) · 표 위에도 가로 스크롤 막대 · 2단계 내 입력 아래 줄
 }
@@ -9359,11 +9382,11 @@ function spMyTable_(list, ro) {
 function spNextMonthEx_(ym) { if (!ym) return '26년12월'; let y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + 1; if (m > 12) { m = 1; y++; } return String(y).slice(2) + '년' + String(m).padStart(2, '0') + '월'; }
 // 내 입력 본문(담당 화면·팀장 [내 입력] 탭): 재고/선매출 탭 · 붙여넣기 안내 · 표 · 아래 [저장]·[입력 완료]
 function spMyBody_(r, items) {
-  const ro = !!(r.mine && r.mine.done), ym = r.ym, wide = document.body.classList.contains('sp-wide');
+  const ro = !!(r.mine && r.mine.done) || !!r.final, ym = r.ym, wide = document.body.classList.contains('sp-wide'); // 3단계: 최종 확정 뒤엔 읽기만
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px">${ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타는 미처리 원인에 내용 필수</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타는 미처리 원인에 내용 필수</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
 }
@@ -9372,6 +9395,7 @@ function spMyBar_() {
   const el = document.getElementById('sp-bar'), r = sp_.res; if (!el || !r || !r.data) return;
   const items = r.data.items.filter(function (it) { return it.who === r.myName; }), ym = r.ym;
   const dirty = spDirty_(items).length, bad = items.filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length;
+  if (r.final) { el.innerHTML = `<span class="pf-mut">🔒 최종 확정 (${cfMd_(r.final.at)}) — 답변이 잠겼어요</span>`; return; } // 3단계
   if (r.mine && r.mine.done) { el.innerHTML = `<button type="button" class="pf-btn" ${sp_.busy ? 'disabled' : ''} onclick="spDone_(false)">완료 취소</button><span class="pf-mut">✓ 입력 완료${r.mine.doneAt ? ' (' + cfMd_(r.mine.doneAt) + ')' : ''} · 팀장 최종 확정 전까지 [완료 취소]로 다시 고칠 수 있어요</span>`; return; }
   el.innerHTML = `<button type="button" class="pf-btn" ${dirty && !sp_.busy ? '' : 'disabled'} onclick="spSave_()">${sp_.busy ? '저장 중...' : '저장'}${dirty ? ' (' + dirty + '줄)' : ''}</button>`
     + `<button type="button" class="btn-primary" ${bad || sp_.busy ? 'disabled style="opacity:.5"' : ''} onclick="spDone_(true)">입력 완료</button>`
@@ -9395,6 +9419,7 @@ async function spDone_(done) {
   sp_.busy = true; spMyBar_();
   const res = await wkPost_({ action: 'stockDone', ym: r.ym, team: r.team, done: done });
   sp_.busy = false;
+  if (res && res.ok) loadWeeklyBadge_(); // 3단계: 메뉴 NEW 바로 다시
   sp_.msg = res && res.ok ? { ok: true, text: done ? '✓ 입력 완료했어요. 팀장이 최종 확정하기 전까지 [완료 취소]로 다시 고칠 수 있어요.' : '완료를 취소했어요. 고친 뒤 다시 [입력 완료]를 눌러 주세요.' } : { ok: false, text: spErr_(res) + (res && res.error === 'NOT_FILLED' && res.field ? ' ' + res.field + '줄' : '') };
   await loadStockPage(true);
 }
@@ -9403,7 +9428,7 @@ function spMyRender_(root, r) {
   spMonthClose_();
   const d = r.data, months = (r.months || []).slice().reverse(), shown = r.ym || spGuessYm_();
   const monthSel = `<select class="cy-sel" aria-label="월" ${months.length ? '' : 'disabled'} onchange="spPick_({ ym: this.value })">${(months.length ? months : [shown]).map(function (m) { return `<option value="${m}" ${m === shown ? 'selected' : ''}>${spYmLabel_(m)}</option>`; }).join('')}</select>`;
-  const badge = !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (r.mine && r.mine.done ? `<span class="wk-due wk-due-ok">✓ 입력 완료${r.mine.doneAt ? ' (' + cfMd_(r.mine.doneAt) + ')' : ''}</span>` : (r.mine && r.mine.n ? `<span class="wk-due wk-due-late">${spDueText_(r)}까지 답변</span>` : ''));
+  const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 팀장 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (r.mine && r.mine.done ? `<span class="wk-due wk-due-ok">✓ 입력 완료${r.mine.doneAt ? ' (' + cfMd_(r.mine.doneAt) + ')' : ''}</span>` : (r.mine && r.mine.n ? `<span class="wk-due wk-due-late">${spDueText_(r)}까지 답변</span>` : ''));
   let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, monthSel, badge, '내 품목' + (r.team ? ' · ' + escapeHtml(r.team) : '') + ' · 단위 원')}${spSteps_(r)}</div>`;
   h += sp_.msg ? `<div class="cy-band ${sp_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(sp_.msg.text)}</div>` : '';
   if (!d) { root.innerHTML = h + `<div class="feed-empty">${!r.ym ? '아직 올린 재고·선매출 자료가 없어요.' : '자료가 없어요.'}</div></div>`; return; }
@@ -9465,11 +9490,27 @@ async function spAssign_(buyer, to) {
   await loadStockPage(true);
 }
 // 팀장·관리자: 담당 답변 현황(확정 실적 '담당 확정 현황'과 같은 모양)
+// 2026-12-07 3단계: 팀장 [최종 확정](담당 모두 입력 완료 뒤) · 확정 뒤 관리자만 [최종 확정 취소]
+function spFinalHtml_(r) {
+  if (!r.ym || !r.data || !r.team) return '';
+  if (r.final) return `<div class="sp-final ok">✓ 최종 확정 <small>${cfMd_(r.final.at)} · ${escapeHtml(r.final.name || '')} — 답변이 잠겼어요</small>${r.isAdmin ? `<button type="button" class="pf-btn" style="margin-left:auto" ${sp_.busy ? 'disabled' : ''} onclick="spFinal_(false)">최종 확정 취소</button>` : ''}</div>`;
+  if (!r.canFinal) return '';
+  const M = r.status || [], nDone = M.filter(function (m) { return m.done; }).length;
+  if (r.allDone) return `<div class="sp-final ready"><span>✓ 담당 모두 [입력 완료]했어요. 품목 목록을 확인하고 [최종 확정]을 눌러 주세요 <small>· 확정하면 답변이 잠기고 임원 화면에 알려요</small></span><button type="button" class="btn-primary" style="margin-left:auto" ${sp_.busy ? 'disabled' : ''} onclick="spFinal_(true)">최종 확정</button></div>`;
+  return `<div class="sp-final"><button type="button" class="btn-primary" disabled style="opacity:.45">최종 확정</button><span class="pf-mut">담당이 모두 [입력 완료]하면 누를 수 있어요 (${nDone} / ${M.length}명)</span></div>`;
+}
+async function spFinal_(on) {
+  const r = sp_.res; sp_.busy = true; spRender_();
+  const res = await wkPost_({ action: 'stockFinal', ym: r.ym, team: r.team, done: on });
+  sp_.busy = false;
+  sp_.msg = res && res.ok ? { ok: true, text: on ? '✓ ' + r.team + ' ' + spMon_(r.ym) + '월 재고·선매출을 최종 확정했어요. 답변이 잠겼어요.' : '최종 확정을 취소했어요. 담당이 다시 고칠 수 있어요.' } : { ok: false, text: spErr_(res) };
+  loadWeeklyBadge_(); await loadStockPage(true);
+}
 function spStatus_(r) {
   const M = r.status || []; if (!M.length || !r.ym) return '';
   const nDone = M.filter(function (m) { return m.done; }).length;
-  return `<hr class="wk-hr"><div class="wk-ph"><span>담당 답변 현황</span><span style="color:var(--accent)">${nDone} / ${M.length}명 입력 완료</span><span class="bar"><i style="width:${nDone / M.length * 100}%;background:#2e8b57"></i></span></div>
-<div class="wk-teams cf-mgrs">${M.map(function (m) { return `<div class="wk-team ${m.done ? 'done' : 'ing'}"><span class="ico">${m.done ? '✓' : '✎'}</span><div style="min-width:0"><b>${escapeHtml(m.name)}</b><em>${m.done ? '입력 완료' : '입력 중'}</em><small>${m.done && m.at ? cfMd_(m.at) + ' · ' : ''}${m.filled} / ${m.n}건</small></div></div>`; }).join('')}</div>`;
+  return `<hr class="wk-hr"><div class="wk-ph"><span>담당 답변 현황</span><span style="color:var(--accent)">${nDone} / ${M.length}명 입력 완료</span><span class="bar"><i style="width:${nDone / M.length * 100}%;background:#2e8b57"></i></span>${foldBtn_('sp', nDone === M.length)}</div>
+<div class="wk-teams cf-mgrs"${foldHide_('sp', nDone === M.length)}>${M.map(function (m) { return `<div class="wk-team ${m.done ? 'done' : 'ing'}"><span class="ico">${m.done ? '✓' : '✎'}</span><div style="min-width:0"><b>${escapeHtml(m.name)}</b><em>${m.done ? '입력 완료' : '입력 중'}</em><small>${m.done && m.at ? cfMd_(m.at) + ' · ' : ''}${m.filled} / ${m.n}건</small></div></div>`; }).join('')}</div>`;
 }
 // ---- 재고/선매출 올리기(시안 ⓪) ----
 function spUpHtml_() {
@@ -10097,22 +10138,31 @@ await wkAfter_('✓ ' + c.name + ' 을(를) 추가했어요. 이 표에서 바�
 // 메뉴 NEW: 서버가 알려 준 '가장 최근 4팀 완료 주차' 키를 이 기기에서 아직 안 열었으면 표시(기기별 — PC·휴대폰 따로)
 // 2026-11-30 재홍님: + 팀장 할 일(todos) — 주간 = 3단계 팀 담당 모두 입력 완료·팀 확정 전, 확정 = 담당 모두 확정·최종 확정 전.
 // 할 일 NEW는 확정할 때까지 모든 기기에 계속 보임(서버 salesTodo). '실적 관리' 묶음 + 해당 메뉴(주간 실적·확정 실적) 옆에 같이
-let wkTodos_ = [];
+let wkTodos_ = [], wkStockFinals_ = [];
+const SP_SEEN_KEY_ = 'mro_stock_final_seen'; // 2026-12-07 임원 NEW: 이 기기에서 본 '팀 최종 확정' 키 목록
 async function loadWeeklyBadge_() {
 const res = await wkFetch_({ view: 'badge' });
 if (!res || !res.ok) return;
 wkBadgeKey_ = res.key || null;
 wkTodos_ = Array.isArray(res.todos) ? res.todos : [];
+wkStockFinals_ = Array.isArray(res.stockFinals) ? res.stockFinals : [];
 salesNewPaint_();
 }
+function spSeenFinals_() { try { return JSON.parse(localStorage.getItem(SP_SEEN_KEY_) || '[]'); } catch (e) { return []; } }
+function spExecNew_() { if (!session || session.role !== '임원') return []; const seen = spSeenFinals_(); return wkStockFinals_.filter(function (x) { return seen.indexOf(x.key) < 0; }); }
+function spMarkFinalsSeen_() { if (!session || session.role !== '임원' || !wkStockFinals_.length) return; try { localStorage.setItem(SP_SEEN_KEY_, JSON.stringify(wkStockFinals_.map(function (x) { return x.key; }))); } catch (e) {} salesNewPaint_(); }
 function salesNewPaint_() {
 let seen = null; try { seen = localStorage.getItem(WK_SEEN_KEY_); } catch (e) {}
-const latestNew = !!wkBadgeKey_ && seen !== wkBadgeKey_;
+const latestNew = !!wkBadgeKey_ && seen !== wkBadgeKey_ && !wkMgrOnly_() && session.role !== '일반'; // 4팀 완료 주차 NEW는 주간 실적 전사 보기를 볼 수 있는 사람만
 const tw = wkTodos_.filter(function (x) { return x.kind === 'weekly'; }), tc = wkTodos_.filter(function (x) { return x.kind === 'confirmed'; });
+// 2026-12-07 재고·선매출 3단계: 담당 = 입력할 것(아직 입력 완료 전) · 팀장 = 팀원 모두 입력 완료(최종 확정 대기) · 임원 = 새로 최종 확정된 팀
+const tsi = wkTodos_.filter(function (x) { return x.kind === 'stockInput'; }), tsf = wkTodos_.filter(function (x) { return x.kind === 'stockFinal'; }), sx = spExecNew_();
+const spOn = tsi.length > 0 || tsf.length > 0 || sx.length > 0;
 const show = function (id, on, title) { const el = document.getElementById(id); if (!el) return; el.style.display = on ? 'inline-block' : 'none'; el.title = on ? (title || '') : ''; };
+show('nav-stock-new', spOn, tsi.map(function (x) { return spMon_(x.ym) + '월 재고·선매출 — 내 품목 답변 후 [입력 완료]'; }).concat(tsf.map(function (x) { return x.team + '팀 ' + spMon_(x.ym) + '월 — 담당 모두 입력 완료, 최종 확정 대기'; }), sx.map(function (x) { return x.team + '팀 ' + spMon_(x.ym) + '월 재고·선매출 최종 확정'; })).join('\n'));
 show('nav-weekly-new', latestNew || tw.length > 0, tw.map(function (x) { return x.team + '팀 ' + x.month + '월 ' + x.label + ' — 담당 모두 입력 완료, 팀 확정 대기'; }).join('\n'));
 show('nav-confirmed-new', tc.length > 0, tc.map(function (x) { return x.team + '팀 ' + x.month + '월 — 담당 모두 확정, 최종 확정 대기'; }).join('\n'));
-show('nav-group-sales-new', latestNew || tw.length > 0 || tc.length > 0, '');
+show('nav-group-sales-new', latestNew || tw.length > 0 || tc.length > 0 || spOn, '');
 }
 function wkMarkSeen_(res) {
 if (!wkBadgeKey_ || !res || wkKeyOfRes_(res) !== wkBadgeKey_) return;
