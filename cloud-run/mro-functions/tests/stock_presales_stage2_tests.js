@@ -48,6 +48,11 @@ t('A6 처리 예정월 맞추기(11월 자료): 26년12월·2612·26.12·2026-12
 t('A7 처리 방법: 목록 값만(기타 포함 6개) · 목록에 없는 글 → 틀림 · 기타면 미처리 원인까지 있어야 다 찬 줄(2026-12-07 재홍님)',
   sp.normMethod('납품 대기').value === '납품 대기' && sp.normMethod('잡손실').ok && sp.normMethod('기타').value === '기타' && !sp.normMethod('부분납품').ok
   && sp.METHODS.join() === '납품 대기,입고 예정,반품,잡손실,상계,기타' && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '' }, '2026-11') && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '부분 입고 대기' }, '2026-11'));
+t('A7b 처리 방법은 종류별: 재고 = 잡손실 · 선매출 = 잡이익(서로 바꿔 쓰면 틀림, 2026-12-07 재홍님)',
+  sp.normMethod('잡손실', '재고').ok && !sp.normMethod('잡이익', '재고').ok && sp.normMethod('잡이익', '선매출').ok && !sp.normMethod('잡손실', '선매출').ok
+  && sp.methodsOf('선매출').join() === '납품 대기,입고 예정,반품,잡이익,상계,기타' && sp.methodsOf('재고').join() === sp.METHODS.join()
+  && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡이익' }, '2026-11', '선매출') && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡손실' }, '2026-11', '선매출')
+  && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡이익' }, '2026-11', '재고'));
 // 시트 줄 (연월·팀·분류 + 원본 29 + 답변 7)
 const R = function (ym, team, kind, key, mgr, ans) { return [ym, team, kind].concat(row({ key: key, mgr: mgr }), ans || ['', '', '', '', '', '', '']); };
 const items = [R('2026-11', '동부', '재고', 'K1', '김하늘', ['박도윤', '', '', '', '', '', '']), R('2026-11', '동부', '재고', 'K2', '박도윤'), R('2026-11', '동부', '선매출', 'K3', '이지훈'),
@@ -59,6 +64,8 @@ t('A8 저장: 내 줄 2개(K1 = 답변자 박도윤 · K2 = 빈칸 → 계산하
   pa.ok && pa.writes.length === 2 && pa.writes[0].range === 'AG2:AM2' && pa.writes[0].values.join('|') === '박도윤|26년12월|납품 대기||||S' && pa.writes[1].range === 'AG3:AM3' && pa.writes[1].values[2] === '기타' && pa.writes[1].values[3] === '부분 납품', pa);
 t('A9 남의 줄(K3 = 이지훈 → 사무소 0명 → 팀장) → NOT_MINE · 관리자는 아무 줄 · 틀린 달 BAD_MONTH · 틀린 방법 BAD_METHOD · 없는 줄 NO_ROW',
   sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '반품' }], itemRows: items, answerer: ansr, me: '박도윤' }).error === 'NOT_MINE'
+  && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '잡손실' }], itemRows: items, answerer: ansr, me: '아무개', isAdmin: true, stamp: 'S' }).error === 'BAD_METHOD'
+  && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '잡이익' }], itemRows: items, answerer: ansr, me: '아무개', isAdmin: true, stamp: 'S' }).writes[0].values[2] === '잡이익'
   && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '반품' }], itemRows: items, answerer: ansr, me: '아무개', isAdmin: true, stamp: 'S' }).writes[0].values[0] === '주재홍'
   && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '재고', key: 'K2', month: '2611', method: '반품' }], itemRows: items, answerer: ansr, me: '박도윤' }).error === 'BAD_MONTH'
   && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '재고', key: 'K2', month: '2612', method: '부분납품' }], itemRows: items, answerer: ansr, me: '박도윤' }).error === 'BAD_METHOD'
@@ -221,7 +228,8 @@ const FILE = [ST('5601123', '김하늘'), ST('5590871', '박도윤'), PRE('56022
   const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
   t('F1 메뉴: 4팀 회원 모두(일반·담당 포함)', H.indexOf("['일반', '담당', '팀장', '임원'].indexOf(session.role) >= 0) document.getElementById('nav-stock').style.display = 'flex';") > 0);
   t('F2 요청 이름: stockAnswer · stockDone · stockMode', H.indexOf("action: 'stockAnswer'") > 0 && H.indexOf("action: 'stockDone'") > 0 && H.indexOf("action: 'stockMode'") > 0);
-  t('F3 처리 방법 목록이 서버와 같음', H.indexOf("const SP_METHODS_ = " + JSON.stringify(sp.METHODS).replace(/","/g, "', '").replace(/^\["/, "['").replace(/"\]$/, "']") + ';') > 0);
+  const q_ = function (a) { return JSON.stringify(a).replace(/","/g, "', '").replace(/^\["/, "['").replace(/"\]$/, "']"); };
+  t('F3 처리 방법 목록이 서버와 같음(종류별 · 재고 잡손실 · 선매출 잡이익)', H.indexOf("const SP_METHODS_ = { 재고: " + q_(sp.METHODS_BY_KIND['재고']) + ", 선매출: " + q_(sp.METHODS_BY_KIND['선매출']) + " };") > 0);
   t('F5 넘기기: stockAssign · 넘기기 표', H.indexOf("action: 'stockAssign'") > 0 && H.indexOf('function spAssignHtml_(') > 0 && H.indexOf('팀장에게 온 품목 넘기기') > 0);
   t('F4 붙여넣기 · 입력 완료 · 완료 취소 · 답변 방식 바꾸기 화면', H.indexOf('function spPaste_(') > 0 && H.indexOf('function spDone_(') > 0 && H.indexOf('완료 취소') > 0 && H.indexOf('function spModeSet_(') > 0);
   Date.now = realNow;

@@ -97,6 +97,14 @@ async function shot(p, name, sel) {
   const ins2 = await p.$$('#stock-view .iv-mon'); if (ins2[3]) { await ins2[3].fill('2610'); await ins2[3].evaluate(function (e) { e.blur(); }); }
   await band(p, '박도윤(동부 대구 사무소 담당) 화면 — 내 품목만 · 처리 예정월·처리 방법·미처리 원인 입력 · 엑셀 붙여넣기 · 빨간 칸 = 아직 안 채움/틀림');
   await shot(p, 's2_1_member_input.png', '#stock-view');
+  // 2026-12-07 틀 고정: 표를 오른쪽 끝까지 밀어도 아이템키~미처리 원인 5칸은 그대로 · 좁은 화면(1100px)에서도
+  await p.keyboard.press('Escape');
+  for (const vw of [1280, 1100]) {
+    await p.setViewportSize({ width: vw, height: 900 }); await p.evaluate(function () { spRender_(); }); await p.waitForTimeout(300);
+    const fz = await p.evaluate(function () { const w = document.querySelector('#stock-view table.iv-input').closest('.pf-tablewrap'); w.scrollLeft = w.scrollWidth; const c = document.querySelectorAll('#stock-view table.iv-input tr')[1].cells; return [document.querySelectorAll('#stock-view .sp-frz').length, Math.round(c[4].getBoundingClientRect().left - w.getBoundingClientRect().left), w.clientWidth]; });
+    console.log('FREEZE ' + vw + ' ' + JSON.stringify(fz)); await shot(p, 's2_1b_freeze_' + vw + '.png', '#stock-view');
+  }
+  await p.setViewportSize({ width: 1280, height: 900 }); await p.evaluate(function () { spRender_(); });
   await p.click('#sp-bar button:has-text("저장")'); await p.waitForSelector('#stock-view .cy-band', { timeout: 20000 });
   console.log('SAVE ' + await p.textContent('#stock-view .cy-band'));
   // 나머지 다 채우고 입력 완료
@@ -113,6 +121,10 @@ async function shot(p, name, sel) {
   await p.evaluate(function () { sp_.modeOpen = true; spRender_(); });
   await band(p, '주재홍(동부 팀장) 화면 — 답변 받는 사람 [바꾸기](다음 달 자료부터) · 담당 답변 현황 · 탭 [✎ 내 입력] = 팀장이 직접 답할 품목');
   await shot(p, 's2_3_lead_status.png', '#stock-view');
+  // 2026-12-07 좁은 화면(휴대폰): 올리기 버튼·기한 배지가 줄바꿈돼도 붙지 않게
+  await p.setViewportSize({ width: 440, height: 900 }); await p.evaluate(function () { spRender_(); }); await p.waitForTimeout(300);
+  await p.screenshot({ path: path.join(OUT, 's2_3b_lead_mobile.png'), clip: { x: 0, y: 0, width: 440, height: 520 } });
+  await p.setViewportSize({ width: 1280, height: 900 }); await p.evaluate(function () { spRender_(); });
   await p.evaluate(function () { sp_.modeOpen = false; spTab_('내입력'); });
   console.log('ASSIGN ' + JSON.stringify(await p.evaluate(function () { return sp_.res.assign; })));
   await band(p, '주재홍(동부 팀장) 화면 — [✎ 내 입력]: 팀장에게 온 품목을 구매사담당 이름별로 담당(소장)에게 [넘기기](다음 달부터 자동) · 남은 것은 팀장이 직접 입력');
@@ -123,6 +135,11 @@ async function shot(p, name, sel) {
   await shot(p, 's2_6_lead_assigned.png', '#stock-view');
   await p.evaluate(function () { spTab_('목록'); });
   console.log('LIST answerer col ' + await p.evaluate(function () { return [...document.querySelectorAll('#stock-view .iv-t tr.wk-h1 th')].map(function (t) { return t.textContent; }).slice(0, 7).join('|'); }));
+  // 2026-12-07 팀장 품목 목록 틀 고정(~답변자 6칸) · 보고서 펼친 세부 표 위 가로 막대
+  const lf = await p.evaluate(function () { const w = document.querySelector('#stock-view table[data-frz="6"]').closest('.pf-tablewrap'); w.scrollLeft = w.scrollWidth; return document.querySelectorAll('#stock-view table[data-frz="6"] .sp-frz-end').length; });
+  console.log('LIST FREEZE end-cells ' + lf); await shot(p, 's2_7_lead_list_freeze.png', '#stock-view');
+  const dd = await p.evaluate(function () { spTab_('재고'); const b = document.querySelector('#stock-view [onclick^="spExpand_"]'); if (!b) return 'no expand'; b.click(); const ls = document.querySelector('#stock-view .iv-listscroll'); const bar = ls && ls.previousElementSibling; return [!!ls, bar && bar.className, bar && bar.style.display, ls && ls.scrollWidth > ls.clientWidth]; });
+  console.log('DRILL topbar ' + JSON.stringify(dd)); await shot(p, 's2_8_report_drill.png', '#stock-view');
   // 방식 바꾸기
   await p.evaluate(function () { sp_.modeOpen = true; spRender_(); });
   await p.click('#stock-view .iv-mopt:has-text("고객사 담당 방식") input'); await p.waitForTimeout(1500);

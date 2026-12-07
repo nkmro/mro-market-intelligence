@@ -41,7 +41,9 @@ const MODE_KEY_PREFIX = '재고선매출답변방식_', MODE_OFFICE = '사무소
 const MODE_NOTE = '재고·선매출 답변 받는 사람: 사무소소장(구매사담당이 일반이면 그 사무소 담당) / 고객사담당(구매사담당 본인)';
 const DUE_KEY = '재고선매출답변기한일', DUE_DEFAULT = 5;
 // 처리 방법 목록(설계서 10절 3) — 2026-12-07 재홍님: 기타는 '기타' 그대로 남기고 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
-const METHODS = ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], METHOD_OTHER = '기타', REASON_MAX = 100;
+// 2026-12-07 재홍님: 재고(들고 있는데 매출 못 잡음) = 잡손실 · 선매출(매출 잡았는데 매입 안 잡음) = 잡이익
+const METHODS_BY_KIND = { 재고: ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['납품 대기', '입고 예정', '반품', '잡이익', '상계', '기타'] };
+const METHODS = METHODS_BY_KIND['재고'], METHOD_OTHER = '기타', REASON_MAX = 100;
 const ITEMS_MAX = 5000, SUMS_MAX = 3000, CELL_MAX = 300;
 
 // 시트 칸 번호(0부터) → 글자(A, …, AM)
@@ -306,15 +308,16 @@ function normMonth(s, ym) {
   if (isYm(ym)) { const p = ymParts(ym), a = y * 12 + m, b = p.year * 12 + p.month; if (a <= b || a > b + 36) return { ok: false, value: v }; }
   return { ok: true, value: v };
 }
-// 처리 방법: 목록 값만(기타 포함). 목록에 없는 글은 틀림(화면은 붙여넣을 때 기타 + 그 글을 미처리 원인으로 옮김)
-function normMethod(s) {
+// 처리 방법: 그 줄 종류(재고·선매출) 목록 값만(기타 포함). 목록에 없는 글은 틀림(화면은 붙여넣을 때 기타 + 그 글을 미처리 원인으로 옮김)
+function methodsOf(kind) { return METHODS_BY_KIND[cell(kind)] || METHODS; }
+function normMethod(s, kind) {
   const t = cell(s); if (!t) return { ok: true, value: '' };
-  return METHODS.indexOf(t) >= 0 ? { ok: true, value: t } : { ok: false };
+  return methodsOf(kind).indexOf(t) >= 0 ? { ok: true, value: t } : { ok: false };
 }
 // 줄이 다 찼나(입력 완료 조건): 처리 예정월·처리 방법이 맞는 값, 기타면 미처리 원인도
-function answered(ans, ym) {
+function answered(ans, ym, kind) {
   const m = cell(ans['처리 방법']);
-  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && normMethod(m).ok && (m !== METHOD_OTHER || !!cell(ans['미처리 원인']));
+  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && normMethod(m, kind).ok && (m !== METHOD_OTHER || !!cell(ans['미처리 원인']));
 }
 // 그 달·그 팀 사람별 입력 완료(진행 탭 마지막 기록) → { 이메일: { done, at } }
 function doneMap(progRows, ym, team) {
@@ -339,7 +342,7 @@ function planAnswers(p) {
     const v = ORIG_COLS.map(function (c, j) { return hit.r[N_PRE + j]; });
     const who = cell(hit.r[A_IX['답변자']]) || (p.answerer ? p.answerer(p.team, v) : '');
     if (!p.isAdmin && who !== cell(p.me)) { bad.push({ i: i, error: 'NOT_MINE' }); return; }
-    const mo = normMonth(a.month, p.ym), me = normMethod(a.method), rs = cell(a.reason);
+    const mo = normMonth(a.month, p.ym), me = normMethod(a.method, hit.r[2]), rs = cell(a.reason);
     if (!mo.ok) { bad.push({ i: i, error: 'BAD_MONTH', field: cell(a.key) }); return; }
     if (!me.ok) { bad.push({ i: i, error: 'BAD_METHOD', field: cell(a.key) }); return; }
     if (rs.length > REASON_MAX) { bad.push({ i: i, error: 'REASON_LONG', field: cell(a.key) }); return; }
@@ -358,7 +361,7 @@ function planDone(p) {
   const st = doneMap(p.progRows, p.ym, p.team)[lcs(p.email)];
   if (p.done && st && st.done) return { ok: false, error: 'MY_DONE' };
   if (!p.done && !(st && st.done)) return { ok: false, error: 'NOT_DONE' };
-  if (p.done) { const left = mine.filter(function (it) { return !answered(it.ans, p.ym); }).length; if (left) return { ok: false, error: 'NOT_FILLED', field: String(left) }; }
+  if (p.done) { const left = mine.filter(function (it) { return !answered(it.ans, p.ym, it.kind); }).length; if (left) return { ok: false, error: 'NOT_FILLED', field: String(left) }; }
   const row = nextFreeRow(indexRows(p.progRows));
   return { ok: true, write: { row: row, values: [p.ym, p.team, p.done ? ST_DONE : ST_UNDONE, lcs(p.email), p.stamp] } };
 }
@@ -399,7 +402,7 @@ function leadBuyers(items, lead) {
 // 팀장 화면 '담당 답변 현황': 답변자별 품목 수·채운 수·입력 완료
 function answerStatus(items, progRows, ym, team, people) {
   const by = {}, order = [], dm = doneMap(progRows, ym, team);
-  (items || []).forEach(function (it) { const w = it.who || '(정해지지 않음)'; if (!by[w]) { by[w] = { name: w, n: 0, filled: 0 }; order.push(w); } by[w].n++; if (answered(it.ans, ym)) by[w].filled++; });
+  (items || []).forEach(function (it) { const w = it.who || '(정해지지 않음)'; if (!by[w]) { by[w] = { name: w, n: 0, filled: 0 }; order.push(w); } by[w].n++; if (answered(it.ans, ym, it.kind)) by[w].filled++; });
   return order.map(function (w) {
     const u = (people || []).find(function (x) { return x.name === w && x.active; }), st = u ? dm[u.email] : null;
     return { name: w, n: by[w].n, filled: by[w].filled, done: !!(st && st.done), at: st && st.done ? st.at : null };
@@ -408,7 +411,7 @@ function answerStatus(items, progRows, ym, team, people) {
 
 module.exports = {
   TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
-  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, METHODS, METHOD_OTHER, REASON_MAX,
+  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, REASON_MAX,
   colName, readStockSettings, planStockMode, answererOf, normMonth, normMethod, answered, doneMap, planAnswers, planDone, answerStatus,
   TAB_ITEMS, TAB_SUM, TAB_PROG, TABS, HEADERS, LAST_COL, ORIG_COLS, NUM_COLS, ANS_COLS, TEAMS, KIND_STOCK, KIND_PRE, KINDS, ST_UPLOAD, ST_REUPLOAD,
   ITEMS_MAX, UPLOAD_COL, UPLOAD_HEADER, uploadHeaderOk,

@@ -5759,7 +5759,7 @@ async function stockView_(req, res, auth, t0, timings) {
   // 2단계: 내 품목·입력 완료 · 답변 기한(올린 날 + 답변기한일) · 팀장 화면 담당 답변 현황 · 답변 방식(팀장 자기 팀·관리자만 바꿈)
   const mineItems = data ? data.items.filter(function (it) { return myName && it.who === myName; }) : [];
   const myDone = data ? stockPresales.doneMap(f.rows[stockPresales.TAB_PROG], ym, team)[email] || null : null;
-  const mine = data ? { n: mineItems.length, filled: mineItems.filter(function (it) { return stockPresales.answered(it.ans, ym); }).length, done: !!(myDone && myDone.done), doneAt: myDone && myDone.done ? myDone.at : null } : null;
+  const mine = data ? { n: mineItems.length, filled: mineItems.filter(function (it) { return stockPresales.answered(it.ans, ym, it.kind); }).length, done: !!(myDone && myDone.done), doneAt: myDone && myDone.done ? myDone.at : null } : null;
   if (data && !leadView) { data.items = mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
   const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
