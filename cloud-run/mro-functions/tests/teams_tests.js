@@ -40,7 +40,7 @@ const plan2 = im.planIssueMail({ nowMs: now, pins: [pin('dl@nkmro.com')], allUse
 t('M2 일반 팀장 고정 메일은 예전 그대로(동부 담당 + 본인 + 임원)', plan2.recipients.map(r => r.email).sort().join() === 'db@nkmro.com,dl@nkmro.com,ex@nkmro.com', plan2.recipients.map(r => r.email));
 // 5) index.js(정적): 읽기 범위 L열, 담당 목록·품목·사용자·품목 등록·관리자 편집
 const IX = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-t('I1 사용자 읽기 범위 3곳 A2:L', ["USER_DATA_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L')", "POLL_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L')", "USERS_LIST_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L')"].every(x => IX.includes(x)));
+t('I1 사용자 읽기 범위 3곳 A2:L 이상(사용자 현황 목록은 2026-12-05부터 A2:M — M열 재고선매출올리기)', ["USER_DATA_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L')", "POLL_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L')", "USERS_LIST_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:M')"].every(x => IX.includes(x)));
 t('I2 시황 댓글 열람 5곳 모두 viewTeams', (IX.match(/viewer\.role, teamsLib\.viewTeams\(viewer\), leadScope, teamByEmail\)/g) || []).length === 5 && !/visibleCommentsForPost\([^)]*viewer\.team,/.test(IX));
 t('I3 담당 목록·품목·사용자 현황·품목 등록이 맡은 팀 전부', IX.includes("myTeams.indexOf(String(team || '').trim()) >= 0") && IX.includes('teamsLib.teamsMatch(viewer.teams || [viewer.team], [it.team])') &&
   IX.includes('(viewer.teams || [viewer.team]).indexOf(String(row[3]).trim()) < 0') && IX.includes('(viewer.teams || [String(viewer.team).trim()]).indexOf(String(managerUser.team).trim()) < 0'));
@@ -53,6 +53,6 @@ const mt = new Function('session', FH.slice(FH.indexOf('function myTeams_()'), F
 const r1 = mt({ name: '한겸임', role: '팀장', team: '중부', teams: ['중부', '영업지원'] }), r2 = mt({ name: '박동부', role: '팀장', team: '동부' });
 t('W2 myTeams_·meLabel_: 겸임 "· 중부·영업지원", 예전 세션(teams 없음)은 예전 그대로', JSON.stringify(r1[0]) === '["중부","영업지원"]' && r1[1] === '👤 한겸임 팀장 · 중부·영업지원' && JSON.stringify(r2[0]) === '["동부"]' && r2[1] === '👤 박동부 팀장');
 t('W3 품목: 담당 목록·첫 필터·필터 이름이 맡은 팀 전체', FH.includes("return myTeams_().indexOf(String(u.team || '').trim()) >= 0") && FH.includes("itemsState.filterTeam = myTeams_().length > 1 ? '' : (session.team || '');") && FH.includes("' (내 팀 전체)'"));
-t('W4 관리자 사용자 관리: 겸임팀 칸 → extraTeams 저장', FH.includes('id="extra-${rk}"') && FH.includes('await updateUserRemote_({ row, name, role, team, status, extraTeams })'));
+t('W4 관리자 사용자 관리: 겸임팀 칸 → extraTeams 저장', FH.includes('id="extra-${rk}"') && FH.includes('await updateUserRemote_({ row, name, role, team, status, extraTeams, stockUpload })'));
 console.log(`teams_tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

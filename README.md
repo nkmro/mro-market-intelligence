@@ -197,6 +197,17 @@ GitHub Pages가 이 저장소를 "main 브랜치 / 루트(`/`) 폴더" 설정으
 - **해 넘김**: 12월 `yearRolloverDaily`가 새해 파일에서 `실적-확정`·`실적-확정진행`·`실적-확정비고`를 비우고 `실적-고객사연결`·`실적-담당지정`은 그대로 둠(위 "실적 관리(주간 실적) 구조" 절 해 넘김). 12월 확정 실적(1월에 올림)은 올해 파일로 들어감.
 - **시험**: `tests/confirmed_sales_tests.js`(90개), `tests/confirmed_mail_tests.js`(27개). 실제 실적 숫자·고객사명은 저장소에 넣지 않습니다(가짜 이름·숫자만).
 
+## 실적 관리(재고·선매출) 구조 (2026-12-05~, 1단계)
+
+본사 회계 파일 `실적자료_회계_YYYYMM.xlsx`를 올리면 4팀 재고·선매출 목록을 만들고(답변 받기·최종 확정은 2~3단계), 구매사-통합별 보고서로 보여 주는 메뉴입니다. 설계서 [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md) v1.1, 시안 `docs/mockups/stock_presales/`(7장). 서버 `lib/stockPresales.js`(순수 함수) + `index.js` `getWeeklySalesTest` view `stock` · `saveWeeklySalesTest` action `stockUpload`(새 Cloud Run 함수 없음), 화면 `feed.html` `sp*` 함수(`loadStockPage`·`spRender_`·`spReport_`·`spList_`·`spParse_`).
+
+- **올리기**: 브라우저가 파일을 읽어(확정 실적과 같은 `cfUnzip_`) 실적 시트(머리글 줄 = 아이템키·구분이 있는 줄)에서 재고(실적부서 = 4팀 · 시트구분 `재고` · 구분 `매출없는매입`)·선매출(구분 `매입없는매출`) 줄 원본 29칸과, 재고·선매출 시트의 팀별 요약(`YYMM월 재고/정산/신규`)만 보냄. 연월 = 파일 이름 YYYYMM(없으면 재고 시트 마지막 달). 원본 파일은 저장하지 않음. 서버가 고르는 규칙을 다시 확인(`classify`).
+- **권한**: 올리기 = 관리자 + 사용자팀마스터 **M열 `재고선매출올리기`**가 TRUE인 활성 사용자(관리 › 사용자 현황 체크칸, `updateUserTest` `stockUpload`). 보기 = 관리자·활성 임원·팀장(맡은 팀) + 올리기 권한자. 메뉴는 관리자·임원·팀장에게 보임(담당 입력 화면은 2단계).
+- **시트**: 그해 실적관리 파일(연월의 해)에 탭 3개 — `재고선매출`(연월·팀·분류 + 원본 29칸 + 답변 7칸, A:AM) · `재고선매출-요약`(A:H) · `재고선매출-진행`(A:E). 처음 올릴 때 없으면 서버가 `spreadsheets.batchUpdate` addSheet로 머리글과 함께 만들고, 줄이 모자라면 appendDimension. 머리줄이 다르면 쓰지 않음(`STOCK_HEADER`). 잠금 `writeLocks/stockPresales`.
+- **다시 올리기**: 같은 연월·파일에 든 팀 줄만 바뀜(답변은 분류+아이템키로 이어 붙임, 새 파일에 없는 품목은 지움). 진행 탭에 `올림`/`다시 올림`.
+- **연도 전환**: 3단계 이후 Apps Script `YR_SALES_CLEAR_TABS_`에 탭 3개를 넣어야 함(2027-12 전환 전까지 — 설계서 2-1절).
+- **시험**: `tests/stock_presales_tests.js`(51개, 가짜 숫자만). 화면 확인: `tools/mockups/make_fake_accounting_xlsx.py` → `tools/mockups/stock_presales_stage1.js`(실제 feed.html + 가짜 시트로 끝까지).
+
 ## 팀장 겸임 (2026-11-18~19)
 
 한 사람이 두 팀 팀장을 맡는 경우(2026-11-19: 정병민 팀장 = 중부 + 영업지원). 계정은 하나, 회원가입도 한 번.
@@ -477,4 +488,5 @@ Web Push/알림 관련 버그 4건(중복 표시 3건 + 구조 재설계 1건)�
 - [`PERFORMANCE_EVAL_DESIGN_v1.md`](./PERFORMANCE_EVAL_DESIGN_v1.md) — 인사평가(성과평가) 설계서 v0.7: 계산 규칙(엑셀 수식)·권한·월 마감·실적 공개 기간·비고(4-3b)·설정 구역(4-6)·데이터 구조
 - [`MATERIAL_SUGGEST_CLOUDRUN_DESIGN_v2.md`](./MATERIAL_SUGGEST_CLOUDRUN_DESIGN_v2.md) — AI 원자재 추천 Cloud Run 이전 설계 v2(감지는 Apps Script, 처리는 Cloud Run, 2026-10-12 승인)
 - [`OPENAI_PROVIDER_DESIGN_v1.md`](./OPENAI_PROVIDER_DESIGN_v1.md) — AI 공급자 OpenAI 추가 설계·모델 비교 시험·전환 결과(2026-11-04~)
+- [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md) — 재고·선매출 처리 설계서 v1.1(결정 기록·시안 설명, 2026-12-05) · [`HANDOFF_2026-12-05.md`](./HANDOFF_2026-12-05.md) — 대화 인계서
 - [`COST_CPU_REDUCTION_DESIGN_v1.md`](./COST_CPU_REDUCTION_DESIGN_v1.md) — 서버 CPU 줄이기 통합 설계서(A+B′+C, 3배·5배 예상, 보류 — 2026-12-01)
