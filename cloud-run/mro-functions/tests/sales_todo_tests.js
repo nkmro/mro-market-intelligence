@@ -51,11 +51,11 @@ async function sync(db, id, on, data, broken) {
 const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
 const a = H.indexOf('function salesNewPaint_('), e = H.indexOf('\n}\n', a) + 3;
 function paint(key, seen, todos) {
-  const els = {}; ['nav-weekly-new', 'nav-confirmed-new', 'nav-group-sales-new'].forEach((id) => { els[id] = { style: {}, title: '' }; });
-  new Function('document', 'localStorage', 'WK_SEEN_KEY_', 'wkBadgeKey_', 'wkTodos_', H.slice(a, e) + '\nsalesNewPaint_();')(
-    { getElementById: (id) => els[id] }, { getItem: () => seen }, 'k', key, todos);
+  const els = {}; ['nav-weekly-new', 'nav-confirmed-new', 'nav-group-sales-new', 'nav-stock-new'].forEach((id) => { els[id] = { style: {}, title: '' }; });
+  new Function('document', 'localStorage', 'WK_SEEN_KEY_', 'wkBadgeKey_', 'wkTodos_', 'session', 'wkMgrOnly_', 'spExecNew_', 'spMon_', H.slice(a, e) + '\nsalesNewPaint_();')(
+    { getElementById: (id) => els[id] }, { getItem: () => seen }, 'k', key, todos, { role: '팀장' }, () => false, () => (paint.exec || []), (ym) => Number(String(ym).slice(5, 7)));
   const on = (id) => els[id].style.display === 'inline-block';
-  return { w: on('nav-weekly-new'), c: on('nav-confirmed-new'), g: on('nav-group-sales-new'), wt: els['nav-weekly-new'].title };
+  return { w: on('nav-weekly-new'), c: on('nav-confirmed-new'), g: on('nav-group-sales-new'), s: on('nav-stock-new'), wt: els['nav-weekly-new'].title, st: els['nav-stock-new'].title };
 }
 let r = paint(null, null, [{ kind: 'weekly', team: '가산', year: 2026, month: 11, label: '4주차' }]);
 t('F1 주간 할 일 → 묶음 + 주간 실적 NEW(마우스 올리면 설명), 확정 실적은 없음', r.g && r.w && !r.c && r.wt === '가산팀 11월 4주차 — 담당 모두 입력 완료, 팀 확정 대기', r);
@@ -65,8 +65,14 @@ r = paint('2026-11-4', '2026-11-4', []);
 t('F3 할 일 없고 4팀 완료 주차도 이미 봄 → 전부 끔', !r.g && !r.w && !r.c, r);
 r = paint('2026-11-4', null, []);
 t('F4 4팀 완료 주차 안 봄(예전 NEW) → 묶음 + 주간 실적', r.g && r.w && !r.c, r);
-t('F5 메뉴에 NEW 자리 2개 · 저장 뒤 할 일이 바뀌면 바로 다시 그림 · 앱 복귀 때 다시 읽음', H.indexOf('id="nav-weekly-new"') > 0 && H.indexOf('id="nav-confirmed-new"') > 0
-  && H.indexOf("if (res && res.ok && res.todo && !wkMgrOnly_()) loadWeeklyBadge_();") > 0 && H.indexOf("!wkMgrOnly_()) loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때") > 0);
+t('F5 메뉴에 NEW 자리 3개(2026-12-07 재고·선매출 추가) · 저장 뒤 할 일이 바뀌면 바로 다시 그림 · 앱 복귀 때 다시 읽음', H.indexOf('id="nav-weekly-new"') > 0 && H.indexOf('id="nav-confirmed-new"') > 0 && H.indexOf('id="nav-stock-new"') > 0
+  && H.indexOf("if (res && res.ok && res.todo) loadWeeklyBadge_();") > 0 && H.indexOf("if (document.getElementById('nav-group-sales').style.display !== 'none') loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때") > 0);
+r = paint('2026-11-4', '2026-11-4', [{ kind: 'stockInput', team: '동부', ym: '2026-10' }]);
+t('F6 재고·선매출 입력할 것 → 묶음 + 재고·선매출 NEW(주간·확정은 없음)', r.g && r.s && !r.w && !r.c && r.st === '10월 재고·선매출 — 내 품목 답변 후 [입력 완료]', r);
+r = paint('2026-11-4', '2026-11-4', [{ kind: 'stockFinal', team: '동부', ym: '2026-10' }]);
+t('F7 팀장: 담당 모두 입력 완료 → 재고·선매출 NEW', r.g && r.s && r.st === '동부팀 10월 — 담당 모두 입력 완료, 최종 확정 대기', r);
+paint.exec = [{ team: '서부', ym: '2026-10', key: 'k1' }]; r = paint('2026-11-4', '2026-11-4', []); paint.exec = null;
+t('F8 임원: 새로 최종 확정된 팀 → 재고·선매출 NEW', r.g && r.s && r.st === '서부팀 10월 재고·선매출 최종 확정', r);
 (async function () {
   const db = {};
   let x = await sync(db, 'weekly_가산', true, { kind: 'weekly', team: '가산' });

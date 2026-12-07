@@ -36,6 +36,7 @@ const TEAMS = ['동부', '서부', '중부', '영업지원'];
 const KIND_STOCK = '재고', KIND_PRE = '선매출', KINDS = [KIND_STOCK, KIND_PRE];
 const ST_UPLOAD = '올림', ST_REUPLOAD = '다시 올림';
 const ST_DONE = '입력 완료', ST_UNDONE = '완료 취소'; // 2단계: 진행 탭 D칸 = 그 사람 이메일
+const ST_FINAL = '최종 확정', ST_UNFINAL = '최종 확정 취소'; // 3단계(2026-12-07 재홍님): 팀장(관리자) 최종 확정 · 관리자만 취소
 // 2단계 설정(그해 실적관리 파일 실적-설정 — 0단계에서 재홍님이 넣음). 값이 없거나 틀리면 고객사 담당 방식 · 5일
 const MODE_KEY_PREFIX = '재고선매출답변방식_', MODE_OFFICE = '사무소소장', MODE_BUYER = '고객사담당', MODES = [MODE_OFFICE, MODE_BUYER];
 const MODE_NOTE = '재고·선매출 답변 받는 사람: 사무소소장(구매사담당이 일반이면 그 사무소 담당) / 고객사담당(구매사담당 본인)';
@@ -409,7 +410,54 @@ function answerStatus(items, progRows, ym, team, people) {
   });
 }
 
+// ==== 3단계 (2026-12-07 재홍님): 팀장 최종 확정 · 메뉴 NEW 받는 사람 ====
+// 최종 확정 상태: 그 달 그 팀의 마지막 올림(올림·다시 올림) 뒤에 남은 최종 확정(취소되지 않은 것). 다시 올리면 확정이 풀림 → { at, by } 또는 null
+function finalState(progRows, ym, team) {
+  let st = null;
+  (progRows || []).forEach(function (r) {
+    if (!r || cell(r[0]) !== ym || normTeam(r[1]) !== team) return;
+    const s = cell(r[2]);
+    if (s === ST_UPLOAD || s === ST_REUPLOAD || s === ST_UNFINAL) st = null;
+    else if (s === ST_FINAL) st = { at: cell(r[4]), by: lcs(r[3]) };
+  });
+  return st;
+}
+// 담당 모두 입력 완료: 답변할 사람이 1명 이상이고 모두 [입력 완료] (answerStatus 결과)
+function allDone(status) { return !!(status && status.length) && status.every(function (m) { return m.done; }); }
+// 최종 확정(done=true: 팀장·관리자 · 담당 모두 입력 완료 뒤만) / 취소(done=false: 관리자만). → { ok, write:{ row, values } }
+function planFinal(p) {
+  const st = finalState(p.progRows, p.ym, p.team);
+  if (p.done) {
+    if (st) return { ok: false, error: 'ALREADY_FINAL' };
+    if (!allDone(p.status)) return { ok: false, error: 'NOT_ALL_DONE' };
+  } else {
+    if (!p.isAdmin) return { ok: false, error: 'FORBIDDEN' };
+    if (!st) return { ok: false, error: 'NOT_FINAL' };
+  }
+  const row = nextFreeRow(indexRows(p.progRows));
+  return { ok: true, write: { row: row, values: [p.ym, p.team, p.done ? ST_FINAL : ST_UNFINAL, lcs(p.email), p.stamp] } };
+}
+// 진행 탭에 쓸 줄을 미리 붙인 사본(쓰기 뒤 상태를 다시 읽지 않고 계산)
+function withProg(progRows, values) { const out = (progRows || []).slice(); out.push(values); return out; }
+// 이름 → 사람(그 팀 활성 먼저)
+function personOf(people, name, team) {
+  const hits = (people || []).filter(function (u) { return u.active && u.name === name; });
+  return hits.find(function (u) { return (u.teams && u.teams.length ? u.teams : [u.team]).indexOf(team) >= 0; }) || hits[0] || null;
+}
+// 메뉴 NEW(담당): 품목이 있고 아직 [입력 완료] 전인 답변자 이메일(활성 회원만, 소문자)
+function pendingEmails(status, people, team) {
+  const out = [];
+  (status || []).forEach(function (m) { if (m.done || !m.n) return; const u = personOf(people, m.name, team); if (u && u.email && out.indexOf(lcs(u.email)) < 0) out.push(lcs(u.email)); });
+  return out;
+}
+// 그 팀 팀장 이메일(활성, 맡은 팀) — 없으면 관리자
+function leadEmails(people, team, adminEmail) {
+  const out = (people || []).filter(function (u) { return u.active && u.role === '팀장' && u.email && (u.teams && u.teams.length ? u.teams : [u.team]).indexOf(team) >= 0; }).map(function (u) { return lcs(u.email); });
+  return out.length ? out : [lcs(adminEmail)].filter(Boolean);
+}
+
 module.exports = {
+  ST_FINAL, ST_UNFINAL, finalState, allDone, planFinal, withProg, personOf, pendingEmails, leadEmails,
   TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
   ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, REASON_MAX,
   colName, readStockSettings, planStockMode, answererOf, normMonth, normMethod, answered, doneMap, planAnswers, planDone, answerStatus,

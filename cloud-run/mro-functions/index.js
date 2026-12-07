@@ -3414,6 +3414,12 @@ exports.issueMailBatchTest = async (req, res) => {
   } catch (cmErr) {
     console.error('[confirmedMail] 오류: ' + String((cmErr && cmErr.message) || cmErr));
   }
+  // [2026-12-07] 재고·선매출 알림 메일(올림·독촉·모두 완료) — 자체 try/catch(실패해도 아래 이슈 메일은 그대로). 결과는 로그 한 줄만
+  try {
+    console.log('[stockMail] ' + JSON.stringify(await runStockMail_(nowMs)));
+  } catch (smErr) {
+    console.error('[stockMail] 오류: ' + String((smErr && smErr.message) || smErr));
+  }
   try {
     const client = await getSheetsClient();
     const valueRanges = await batchGetValues(client, SPREADSHEET_ID, FEED_BATCH_RANGES, { unformatted: true });
@@ -5360,6 +5366,7 @@ exports.savePerformanceTest = async (req, res) => {
 const weeklySales = require('./lib/weeklySales');
 const confirmedSales = require('./lib/confirmedSales'); // 2026-11-23 확정 실적
 const confirmedMail = require('./lib/confirmedMail'); // 2026-11-25 확정 실적 알림 메일(올림·담당 모두 확정)
+const stockMail = require('./lib/stockMail'); // 2026-12-07 재고·선매출 3단계 알림 메일(올림·독촉·모두 완료)
 const salesTodo = require('./lib/salesTodo'); // 2026-11-30 실적 관리 팀장 할 일 NEW(주간 팀 확정 대기·확정 최종 확정 대기)
 // 할 일 문서 켜기/끄기. 실패해도 저장은 성공(배지만 늦게 맞음) — 로그만 남김. 끌 때는 문서가 있을 때만 지움
 async function salesTodoSync_(id, on, data) {
@@ -5424,7 +5431,11 @@ exports.getWeeklySalesTest = async (req, res) => {
         const ts = await firestore.collection(salesTodo.COLL).where('recipients', 'array-contains', String(auth.email || '').trim().toLowerCase()).get();
         todos = salesTodo.forBadge(ts.docs.map(function (x) { return { id: x.id, data: x.data() }; }), Date.now());
       } catch (te) { console.error('[salesTodo] 배지 읽기 실패(무시): ' + te); }
-      res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, key: d ? d.key : null, year: d ? d.year : null, month: d ? d.month : null, label: d ? d.label : null, todos: todos });
+      // 2026-12-07 재고·선매출 3단계: 임원 NEW용 팀별 마지막 최종 확정(문서 1개 — 화면이 기기별로 본 것과 비교)
+      let stockFinals = [];
+      try { const fs = await firestore.collection(STOCK_STATE).doc('finals').get(); const fd = fs.exists ? fs.data() : {}; stockFinals = Object.keys(fd).filter(function (t) { return fd[t] && fd[t].key; }).map(function (t) { return { team: t, ym: fd[t].ym, at: fd[t].at, key: fd[t].key }; }); }
+      catch (fe) { console.error('[stockFinal] 배지 읽기 실패(무시): ' + fe); }
+      res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, key: d ? d.key : null, year: d ? d.year : null, month: d ? d.month : null, label: d ? d.label : null, todos: todos, stockFinals: stockFinals });
       return;
     }
     if (view !== 'ping' && view !== 'settings') { // settings: 2026-11-23 실적 관리 › 실적 설정(관리자) — ping과 같은 읽기 + 시트 줄 그대로
@@ -5670,7 +5681,8 @@ function weeklyMgrTeam_(me, teams) {
 const stockPresales = require('./lib/stockPresales');
 const STOCK_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:M'); // M = 재고선매출올리기(2026-12-05 0단계 머리글) — 이 메뉴만 넓힌 범위(COMPETENCY_USER_RANGE와 같은 방식)
 const STOCK_LOCK_NAME = 'stockPresales';
-const STOCK_ACTIONS = ['stockUpload', 'stockAnswer', 'stockDone', 'stockMode', 'stockAssign']; // 2026-12-07 2단계: 답변 저장 · 입력 완료/취소 · 답변 방식 바꾸기
+const STOCK_ACTIONS = ['stockUpload', 'stockAnswer', 'stockDone', 'stockMode', 'stockAssign', 'stockFinal']; // stockFinal 2026-12-07 3단계 팀장 최종 확정(done:false = 관리자 취소)
+// // 2026-12-07 2단계: 답변 저장 · 입력 완료/취소 · 답변 방식 바꾸기
 // MRO 본 시트(사용자팀마스터 A2:M + '설정') 1번 → 나 · 올리기 권한 · 이름표 · 그해 실적 파일
 async function stockMro_(client, email, year) {
   const mro = await batchGetValues(client, SPREADSHEET_ID, [STOCK_USER_RANGE, POLL_SETTINGS_RANGE, USER_UPLOAD_HEAD_RANGE], { unformatted: true });
@@ -5719,6 +5731,39 @@ function stockAnswerer_(people, settings, assignRows) {
     return stockPresales.answererOf(people, team, settings.modes[team], leads[team], b, (fixed[team] || {})[b]);
   };
 }
+// ==== 3단계(2026-12-07 재홍님): 메뉴 NEW · 메일 예약 · 임원 NEW ====
+// 메뉴 NEW(담당 = 아직 입력 완료 전인 답변자 · 팀장 = 담당 모두 입력 완료하고 최종 확정 전)를 지금 상태로 맞춤. 실패해도 저장은 성공(배지만 늦게 맞음)
+async function stockTodoSync_(team, ym, year, status, people, final, nowMs) {
+  const input = final ? [] : stockPresales.pendingEmails(status, people, team);
+  const a = await salesTodoSync_(salesTodo.stockInputId(team, ym), input.length > 0, { kind: 'stockInput', team: team, ym: ym, year: year, recipients: input, markedAt: nowMs });
+  const c = await salesTodoSync_(salesTodo.stockFinalId(team, ym), !final && stockPresales.allDone(status), { kind: 'stockFinal', team: team, ym: ym, year: year, recipients: stockPresales.leadEmails(people, team, ADMIN_EMAIL), markedAt: nowMs });
+  return a + '/' + c;
+}
+// 새 달을 올리면 그 팀 지난달 재고·선매출 NEW는 지움(메뉴 NEW는 최근 달만 — 지난달 화면은 그대로 볼·고칠 수 있음)
+async function stockTodoClearOld_(team, ym) {
+  try {
+    const snap = await firestore.collection(salesTodo.COLL).where('team', '==', team).get();
+    for (const x of snap.docs) { const d = x.data(); if ((d.kind === 'stockInput' || d.kind === 'stockFinal') && d.ym && d.ym < ym) await x.ref.delete(); }
+  } catch (e) { console.error('[salesTodo] 지난달 재고·선매출 NEW 지우기 실패(무시): ' + e); }
+}
+// 메일 예약(Firestore stockPresalesMails). 실제 발송은 issueMailBatchTest의 runStockMail_. 실패해도 저장은 그대로(로그만)
+async function stockMailMark_(kind, ym, team, make) {
+  try {
+    const ref = firestore.collection(stockMail.COLL).doc(stockMail.docId(kind, ym, team));
+    const snap = await ref.get();
+    const rec = make(snap.exists ? snap.data() : null);
+    if (rec) await ref.set(Object.assign(rec, { updatedAt: FieldValue.serverTimestamp() }));
+    return rec ? 'pending' : 'none';
+  } catch (e) { console.error('[stockMail] 예약 실패(' + kind + ' ' + ym + ' ' + team + '): ' + String((e && e.message) || e)); return 'error'; }
+}
+// 임원 NEW: 팀별 마지막 최종 확정(Firestore stockPresalesState/finals { 팀: { ym, at, key } }). 취소·다시 올림이면 그 팀 값 지움
+const STOCK_STATE = 'stockPresalesState';
+async function stockFinalMark_(team, ym, stamp, on) {
+  try {
+    const v = {}; v[team] = on ? { ym: ym, at: stamp, key: team + '|' + ym + '|' + stamp } : FieldValue.delete();
+    await firestore.collection(STOCK_STATE).doc('finals').set(v, { merge: true }); return 'ok';
+  } catch (e) { console.error('[stockFinal] 임원 NEW 기록 실패(무시): ' + e); return 'error'; }
+}
 // 팀장·임원·관리자(올리기 권한자 포함) = 보고서 화면, 그 밖의 4팀 회원(담당·일반) = 내 품목 입력 화면
 function stockIsLead_(me, isAdmin, canUpload) { return isAdmin || canUpload || !!(me && me.active && (me.role === '임원' || me.role === '팀장')); }
 // getWeeklySalesTest view=stock
@@ -5762,10 +5807,12 @@ async function stockView_(req, res, auth, t0, timings) {
   const mine = data ? { n: mineItems.length, filled: mineItems.filter(function (it) { return stockPresales.answered(it.ans, ym, it.kind); }).length, done: !!(myDone && myDone.done), doneAt: myDone && myDone.done ? myDone.at : null } : null;
   if (data && !leadView) { data.items = mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
   const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
+  const status = data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null;
+  const fin = ym && team ? stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team) : null; // 3단계 최종 확정
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
     isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
     leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, canMode: !!team && (isAdmin || isTeamLead),
-    status: data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null,
+    status: status, allDone: stockPresales.allDone(status), final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
     // 2026-12-07 팀장 [내 입력]: 팀장 몫 품목의 구매사담당 이름별 건수 · 넘길 수 있는 담당 · 지금 지정(다음 달부터 자동)
     assign: data && (isAdmin || isTeamLead) ? { buyers: stockPresales.leadBuyers(data.items, myName), heads: stockPresales.teamHeads(mro.people, team), map: stockPresales.assignMap(f.rows[stockPresales.TAB_ASSIGN])[team] || {} } : null });
 }
@@ -5837,7 +5884,25 @@ async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
     const n = await perfBatchWrite_(mro.fileId, data);
     timings.writeMs = Date.now() - w0;
     if (n < want) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
-    return { ok: true, ym: chk.ym, year: year, teams: plan.teams, createdTabs: f.missing, updatedCells: n };
+    // 3단계: 같은 잠금 안에서 다시 읽어 팀별 메뉴 NEW · 올림/독촉 메일 예약 · (다시 올림이면) 풀린 최종 확정의 임원 NEW 지움. 실패해도 올리기는 성공
+    const after = {};
+    try {
+      const f2 = await stockFile_(client, mro.fileId);
+      if (f2.ok) {
+        const ans2 = stockAnswerer_(mro.people, f2.settings, f2.rows[stockPresales.TAB_ASSIGN]);
+        for (const tp of plan.teams) {
+          const t = tp.team, v2 = stockPresales.buildView({ ym: chk.ym, team: t, itemRows: f2.rows[stockPresales.TAB_ITEMS], sumRows: [], answerer: ans2 });
+          if (!v2.items.length) continue;
+          const st2 = stockPresales.answerStatus(v2.items, f2.rows[stockPresales.TAB_PROG], chk.ym, t, mro.people);
+          after[t] = await stockTodoSync_(t, chk.ym, year, st2, mro.people, false, nowMs);
+          await stockTodoClearOld_(t, chk.ym);
+          await stockMailMark_(stockMail.KIND_UPLOAD, chk.ym, t, function (prev) { return stockMail.uploadRecord(prev, chk.ym, t, year, tp.first, nowMs); });
+          await stockMailMark_(stockMail.KIND_REMIND, chk.ym, t, function () { return stockMail.remindRecord(chk.ym, t, year, nowMs); });
+          if (stockPresales.finalState(f.rows[stockPresales.TAB_PROG], chk.ym, t)) await stockFinalMark_(t, chk.ym, '', false);
+        }
+      }
+    } catch (e) { console.error('[stockUpload] NEW·메일 예약 실패(올리기는 성공): ' + e); }
+    return { ok: true, ym: chk.ym, year: year, teams: plan.teams, createdTabs: f.missing, updatedCells: n, todo: after };
   } finally {
     await releaseLock(firestore, STOCK_LOCK_NAME, holderId);
   }
@@ -5857,7 +5922,7 @@ async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
   const lead = cfTeam_(me, isAdmin, b.team, stockPresales.TEAMS);
   if (!lead.ok) return lead;
   const team = lead.team;
-  if ((b.action === 'stockMode' || b.action === 'stockAssign') && !isAdmin && !(me.role === '팀장' && lead.choices.indexOf(team) >= 0)) return { ok: false, error: 'FORBIDDEN' };
+  if ((b.action === 'stockMode' || b.action === 'stockAssign' || b.action === 'stockFinal') && !isAdmin && !(me.role === '팀장' && lead.choices.indexOf(team) >= 0)) return { ok: false, error: 'FORBIDDEN' };
   const holderId = crypto.randomUUID();
   const gotLock = await acquireLock(firestore, STOCK_LOCK_NAME, holderId, { waitMs: WEEKLY_LOCK_WAIT_MS, staleMs: WEEKLY_LOCK_STALE_MS, pollMs: WEEKLY_LOCK_POLL_MS });
   if (!gotLock) return { ok: false, error: 'LOCK_TIMEOUT' };
@@ -5889,6 +5954,8 @@ async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
       return { ok: true, team: team, from: plan.from, to: plan.to, nextYear: nextYear };
     }
     const answerer = stockAnswerer_(mro.people, f.settings, f.rows[stockPresales.TAB_ASSIGN]), myName = me ? me.name : '';
+    // 3단계: 최종 확정된 달은 답변·입력 완료·넘기기를 막음(관리자도 먼저 [최종 확정 취소])
+    if (['stockAnswer', 'stockDone', 'stockAssign'].indexOf(b.action) >= 0 && stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team)) return { ok: false, error: 'FINAL' };
     if (b.action === 'stockAssign') { // 팀장에게 온 품목을 담당(소장)에게 넘김 — 구매사담당 이름별로 기억, 이번 달 팀장 몫 줄도 바로 넘김
       const l = confirmedSales.leadOf(mro.people, team);
       const plan = stockPresales.planAssign({ ym: ym, team: team, buyer: b.buyer, to: b.to, itemRows: f.rows[stockPresales.TAB_ITEMS], assignRows: f.rows[stockPresales.TAB_ASSIGN], people: mro.people,
@@ -5907,7 +5974,13 @@ async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
       const n = await perfBatchWrite_(mro.fileId, data);
       timings.writeMs = Date.now() - w0;
       if (n < want) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
-      return { ok: true, team: team, buyer: plan.buyer, from: plan.from, to: plan.to, moved: plan.moved };
+      let todo = 'SKIPPED'; // 3단계: 답변자가 바뀌었으니 담당 NEW를 다시 맞춤(다시 읽기 — 넘기기는 드물어서)
+      try {
+        const f2 = await stockFile_(client, mro.fileId);
+        if (f2.ok) { const v2 = stockPresales.buildView({ ym: ym, team: team, itemRows: f2.rows[stockPresales.TAB_ITEMS], sumRows: [], answerer: stockAnswerer_(mro.people, f2.settings, f2.rows[stockPresales.TAB_ASSIGN]) });
+          todo = await stockTodoSync_(team, ym, year, stockPresales.answerStatus(v2.items, f2.rows[stockPresales.TAB_PROG], ym, team, mro.people), mro.people, false, nowMs); }
+      } catch (e) { console.error('[stockAssign] NEW 맞추기 실패(무시): ' + e); }
+      return { ok: true, team: team, buyer: plan.buyer, from: plan.from, to: plan.to, moved: plan.moved, todo: todo };
     }
     const itemRows = f.rows[stockPresales.TAB_ITEMS], progRows = f.rows[stockPresales.TAB_PROG];
     const myDone = stockPresales.doneMap(progRows, ym, team)[email];
@@ -5929,7 +6002,23 @@ async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
       const n = await perfBatchWrite_(mro.fileId, [{ range: q(stockPresales.TAB_PROG) + '!A' + plan.write.row + ':E' + plan.write.row, values: [plan.write.values] }]);
       timings.writeMs = Date.now() - w0;
       if (n !== plan.write.values.length) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
-      return { ok: true, done: b.done !== false, at: stamp };
+      // 3단계: 메뉴 NEW 맞추기 · 마지막 사람이 [입력 완료]하면 팀장에게 '모두 완료' 메일 예약
+      const stAfter = stockPresales.answerStatus(view.items, stockPresales.withProg(progRows, plan.write.values), ym, team, mro.people);
+      const todo = await stockTodoSync_(team, ym, year, stAfter, mro.people, false, nowMs);
+      const mail = b.done !== false && stockPresales.allDone(stAfter) ? await stockMailMark_(stockMail.KIND_DONE, ym, team, function () { return stockMail.doneRecord(ym, team, year, nowMs); }) : 'none';
+      return { ok: true, done: b.done !== false, at: stamp, todo: todo, mail: mail };
+    }
+    if (b.action === 'stockFinal') { // 3단계: 팀장·관리자 [최종 확정](담당 모두 입력 완료 뒤) / done:false = 관리자 [최종 확정 취소]
+      const view = stockPresales.buildView({ ym: ym, team: team, itemRows: itemRows, sumRows: [], answerer: answerer });
+      const status = stockPresales.answerStatus(view.items, progRows, ym, team, mro.people), on = b.done !== false;
+      const plan = stockPresales.planFinal({ ym: ym, team: team, progRows: progRows, status: status, email: email, stamp: stamp, done: on, isAdmin: isAdmin });
+      if (!plan.ok) return plan;
+      const n = await perfBatchWrite_(mro.fileId, [{ range: q(stockPresales.TAB_PROG) + '!A' + plan.write.row + ':E' + plan.write.row, values: [plan.write.values] }]);
+      timings.writeMs = Date.now() - w0;
+      if (n !== plan.write.values.length) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
+      const todo = await stockTodoSync_(team, ym, year, status, mro.people, on, nowMs);
+      const exec = await stockFinalMark_(team, ym, stamp, on);
+      return { ok: true, final: on, at: stamp, todo: todo, exec: exec };
     }
     return { ok: false, error: 'BAD_ACTION' };
   } finally {
@@ -6389,6 +6478,62 @@ async function runConfirmedMail_(nowMs) {
   return summary;
 }
 
+// 재고·선매출 알림 메일 보내기(2026-12-07 3단계). 그해 실적관리 파일을 한 번 읽어 지금 상태로 판단 — 최종 확정·모두 완료가 바뀌었으면 안 보냄
+// 독촉은 기한을 한 번 알면(dueYmd) 전날·당일이 아닌 날엔 시트를 읽지 않음
+async function runStockMail_(nowMs) {
+  const snap = await firestore.collection(stockMail.COLL).where('status', 'in', ['pending', 'active']).get();
+  if (snap.empty) return { skipped: true, reason: 'NOTHING_PENDING' };
+  const client = await getSheetsClient();
+  const files = {}, summary = { sent: [], waiting: 0, skipped: [] }, today = weeklySales.seoulStamp(nowMs).slice(0, 10);
+  let loggedIn = false;
+  for (const ds of snap.docs) {
+    const d = ds.data(), ref = ds.ref, year = Number(d.year);
+    const setSt = async function (v) { await ref.set(Object.assign(v, { updatedAt: FieldValue.serverTimestamp() }), { merge: true }); };
+    if (d.kind === stockMail.KIND_REMIND && d.dueYmd && today < stockMail.addDays(d.dueYmd, -1)) { summary.waiting++; continue; }
+    if (!files[year]) { const mro = await stockMro_(client, '', year); files[year] = { mro: mro, f: mro.fileId ? await stockFile_(client, mro.fileId) : null }; }
+    const mro = files[year].mro, f = files[year].f;
+    if (!f || !f.ok) { summary.skipped.push(ds.id + ':NO_FILE'); continue; }
+    const ms = weeklySales.readSettings(f.settingRows);
+    if (ms.메일사용 === false) { await setSt({ status: 'off' }); summary.skipped.push(ds.id + ':DISABLED'); continue; }
+    const progRows = f.rows[stockPresales.TAB_PROG], up = stockLastUpload_(progRows, d.ym, mro.names);
+    const dueYmd = up ? stockMail.dueDate(up.at, f.settings.due) : '';
+    let remind = null;
+    if (d.kind === stockMail.KIND_REMIND) {
+      if (dueYmd && d.dueYmd !== dueYmd) await setSt({ dueYmd: dueYmd });
+      remind = stockMail.remindToday(d, nowMs, dueYmd);
+      if (remind && remind.close) { await setSt({ status: 'closed', reason: 'PAST_DUE' }); continue; }
+      if (!remind) { summary.waiting++; continue; }
+    } else if (!stockMail.due(d, nowMs, ms)) { summary.waiting++; continue; }
+    const view = stockPresales.buildView({ ym: d.ym, team: d.team, itemRows: f.rows[stockPresales.TAB_ITEMS], sumRows: [], answerer: stockAnswerer_(mro.people, f.settings, f.rows[stockPresales.TAB_ASSIGN]) });
+    const status = stockPresales.answerStatus(view.items, progRows, d.ym, d.team, mro.people);
+    const job = stockMail.buildJob({ doc: d, items: view.items, status: status, final: !!stockPresales.finalState(progRows, d.ym, d.team), people: mro.people, adminEmail: ADMIN_EMAIL, dueYmd: dueYmd, remind: remind });
+    if (job.skip) {
+      if (d.kind !== stockMail.KIND_REMIND) await setSt({ status: 'skipped', reason: job.skip });
+      else if (job.skip === 'ALREADY_FINAL' || job.skip === 'ALL_DONE' || job.skip === 'NO_DATA') await setSt({ status: 'closed', reason: job.skip });
+      else await setSt({ sentDays: (d.sentDays || []).concat([remind.day]) }); // 그날 보낼 사람이 없으면 그날은 끝
+      summary.skipped.push(ds.id + ':' + job.skip); continue;
+    }
+    const before = {}; if (d.kind !== stockMail.KIND_REMIND) (d.sentTo || []).forEach(function (e) { before[e] = true; });
+    const msgs = job.recipients.filter(function (r) { return !before[r.email]; }).map(function (r) {
+      const parts = stockMail.mailParts(job.info, r, perfCloseMail.APP_URL);
+      return { to: parts.to, subject: parts.subject, text: perfCloseMail.buildText(parts), html: perfCloseMail.buildHtml(parts) };
+    });
+    if (!msgs.length) { await setSt(d.kind === stockMail.KIND_REMIND ? { sentDays: (d.sentDays || []).concat([remind.day]) } : { status: 'done' }); continue; }
+    if (!loggedIn) {
+      try { await mailer.verifyLogin(); loggedIn = true; } catch (loginErr) { summary.loginFailed = mailer.describeError(loginErr); break; } // 로그인 1번만(계정 잠김 방지), 다음 정시에 다시
+    }
+    const sent = (d.sentTo || []).slice(); let failed = 0;
+    const res = await mailer.sendMessages(msgs);
+    if (!res.ok) failed = msgs.length; else res.results.forEach(function (x) { if (x.ok) sent.push(x.to); else failed++; });
+    const tries = (Number(d.tries) || 0) + 1;
+    const now = (await ref.get()).data() || {};
+    if (Number(now.atMs) !== Number(d.atMs)) { summary.skipped.push(ds.id + ':CHANGED'); continue; } // 보내는 사이 다시 올림 → 새 예약을 그대로 둠
+    if (d.kind === stockMail.KIND_REMIND) await setSt({ sentDays: failed && tries < 3 ? (d.sentDays || []) : (d.sentDays || []).concat([remind.day]), tries: failed && tries < 3 ? tries : 0 });
+    else await setSt({ status: failed && tries < 3 ? 'pending' : (failed ? 'partial' : 'done'), sentTo: sent, failed: failed, tries: tries });
+    summary.sent.push({ id: ds.id, sent: msgs.length - failed, failed: failed });
+  }
+  return summary;
+}
 // 팀 확정 요청 메일 예약 표시(weeklySalesMails/confirm_{연}_{월}_{주차}_{팀}). 이미 보냈으면(done) 그대로 둠 — 주차마다 1번
 async function markConfirmPending_(en, team, nowMs) {
   const key = weeklySales.confirmKey(en.year, en.month, en.entry, team);

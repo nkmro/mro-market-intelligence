@@ -85,7 +85,7 @@ t('X2 발송: pending만 읽고 없으면 시트 안 읽음, 메일사용 FALSE�
   run.includes('confirmedMail.due(d, nowMs, f.settings)') && run.includes('mailer.verifyLogin()') && run.includes('tries < 3') && run.includes("'알림 메일(올림)'") && run.includes('releaseLock(firestore, WEEKLY_LOCK_NAME, holderId)'));
 const bt = IX.slice(IX.indexOf('exports.issueMailBatchTest'), IX.indexOf('exports.issueMailBatchTest') + 3000);
 t('X3 issueMailBatchTest 안에서 자체 try/catch로 실행(이슈 메일 앞)', bt.includes("console.log('[confirmedMail] ' + JSON.stringify(await runConfirmedMail_(nowMs)));") && bt.indexOf('runConfirmedMail_') < bt.indexOf('getSheetsClient()'));
-t('X4 화면: ?view=confirmed&team=&month=&year= 바로가기(로그인 전이면 맡겨 둠)', FH.includes("q.get('view') === 'confirmed') sessionStorage.setItem('mro_pending_view'") && FH.includes("['perf', 'weekly', 'confirmed'].indexOf(") &&
+t('X4 화면: ?view=confirmed&team=&month=&year= 바로가기(로그인 전이면 맡겨 둠)', FH.includes("q.get('view') === 'confirmed' || q.get('view') === 'stock') sessionStorage.setItem('mro_pending_view'") && FH.includes("['perf', 'weekly', 'confirmed', 'stock'].indexOf(") && // 2026-12-07 재고·선매출 메일 링크도
   FH.includes("if (__pv.get('view') === 'confirmed' && document.getElementById('nav-confirmed').style.display !== 'none') {"));
 t('X5 실적-설정 설명: 메일사용·결과메일대기분이 확정 실적에도 쓰임', ws.SETTING_RULES.find(function (x) { return x.key === '메일사용'; }).desc.indexOf('확정 실적') >= 0 && ws.SETTING_RULES.find(function (x) { return x.key === '결과메일대기분'; }).desc.indexOf('확정 실적') >= 0);
 console.log(`confirmed_mail_tests: ${pass} passed, ${fail} failed`);

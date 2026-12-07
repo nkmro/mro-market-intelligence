@@ -122,6 +122,7 @@
 | 1 | 메뉴 + 전사 파일 올리기(권한 포함) + 보고서·품목 목록·펼침·넓게 보기 (읽기만) | feed.html, get/saveWeeklySalesTest, updateUserTest·getUsersTest(권한 칸) |
 | 2 | 답변할 사람 배정 + 담당 입력(붙여넣기 포함) + 입력 완료 + 실적 설정 답변 방식 | feed.html, saveWeeklySalesTest |
 | 3 | 메일(올린 뒤 알림) + 팀장 최종 확정 | issueMailBatchTest 등 |
+| 3 (2026-12-07 정함) | **메일**: ① 올림 → 답변할 품목이 있는 사람 + 팀장(없으면 관리자) ② 기한(마지막 올린 날 + 답변기한일) 전날·당일 9시 이후 → 아직 입력 완료 전인 답변자 ③ 답변자 모두 입력 완료 → 팀장. 금액 없음, 실적-설정 메일사용·결과메일대기분 같이 씀(Firestore stockPresalesMails). **최종 확정**: 팀장·관리자, 답변자 모두 입력 완료 뒤만 · 관리자만 취소 · 확정 뒤 답변·입력 완료·넘기기 잠금 · 다시 올리면 풀림(진행 탭 '최종 확정'/'최종 확정 취소'). **메뉴 NEW**: 담당 = 입력 완료 전(salesTodo stockInput) · 팀장 = 모두 완료·확정 전(stockFinal) · 임원 = 새로 최종 확정된 팀(stockPresalesState/finals, 기기별로 본 것과 비교, 메뉴를 열면 꺼짐). 함께: 일반 회원 메뉴 안 보이던 것 고침, 현황 카드 모두 완료면 기본 접기(주간·확정·재고), 확정 실적 넓게 보기·Esc | get/saveWeeklySalesTest, issueMailBatchTest, feed.html |
 | 4 | 지난 약속 🔒 + 미처리 원인 필수 + 예정월 지남 탭 (다음 달 자료가 있어야 실제 확인 가능) | 같음 |
 | 5 | 엑셀·PDF 출력 | feed.html |
 

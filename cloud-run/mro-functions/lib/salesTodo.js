@@ -12,6 +12,9 @@ const COLL = 'salesTodo';
 const WEEKLY_MAX_AGE_MS = 8 * 86400000; // 주간 할 일은 8일 지나면 안 보여 줌(지난 주차는 팀장이 확정할 수 없음 — 관리자만)
 
 function weeklyId(team) { return 'weekly_' + team; }
+// 2026-12-07 재고·선매출 3단계: 담당 입력할 것(stockInput, 받는 사람 = 아직 입력 완료 전인 답변자) · 팀장 최종 확정 대기(stockFinal, 받는 사람 = 팀장)
+function stockInputId(team, ym) { return 'stockInput_' + team + '_' + ym; }
+function stockFinalId(team, ym) { return 'stockFinal_' + team + '_' + ym; }
 function confirmedId(team, year, month) { return 'confirmed_' + team + '_' + year + '_' + month; }
 
 // 그 팀 할 일을 볼 사람(이메일, 소문자). 활성 팀장(맡은 팀) → 없으면 관리자
@@ -53,10 +56,11 @@ function confirmedOn(confRows, progRows, year, month, team, twoStep) {
 function forBadge(docs, nowMs) {
   return (docs || []).map(function (d) { return Object.assign({ id: d.id }, d.data); }).filter(function (x) {
     if (x.kind === 'weekly') return nowMs - Number(x.markedAt || 0) < WEEKLY_MAX_AGE_MS;
-    return x.kind === 'confirmed';
+    return x.kind === 'confirmed' || x.kind === 'stockInput' || x.kind === 'stockFinal';
   }).map(function (x) {
+    if (x.kind === 'stockInput' || x.kind === 'stockFinal') return { kind: x.kind, team: x.team, ym: x.ym };
     return x.kind === 'weekly' ? { kind: 'weekly', team: x.team, year: x.year, month: x.month, label: x.label || '' } : { kind: 'confirmed', team: x.team, year: x.year, month: x.month };
   });
 }
 
-module.exports = { COLL, WEEKLY_MAX_AGE_MS, weeklyId, confirmedId, recipients, weeklyOn, applyWrites, confirmedOn, forBadge };
+module.exports = { COLL, WEEKLY_MAX_AGE_MS, weeklyId, confirmedId, stockInputId, stockFinalId, recipients, weeklyOn, applyWrites, confirmedOn, forBadge };

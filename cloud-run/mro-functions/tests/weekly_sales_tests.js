@@ -509,7 +509,7 @@ const wts = uiGrab('wkTopScroll_'), wrn = uiGrab('wkRender_');
 t('Q10 위쪽 가로 막대: 표 위 상자, 서로 따라 움직임(값이 같으면 멈춤), 전사 보기를 그린 뒤 맞춤', uiGrab('wkTable_').includes('<div class="wk-topscroll" id="wk-topscroll"><div></div></div><div class="pf-tablewrap wk-scroll" id="wk-scroll">') &&
   wts.includes('box.scrollLeft = top.scrollLeft') && wts.includes('top.scrollLeft = box.scrollLeft') && wrn.indexOf("if (wkTab_ !== 'in') wkTopScroll_();") > wrn.indexOf('root.innerHTML = h'));
 // 3단계 화면(정적): 담당 메뉴·담당 흐름 · 방식 고르기 · 대신 완료 · 팀 확정
-t('Q11 담당도 메뉴가 보이고 NEW는 안 부름, 담당은 view=input만', FH.includes("['임원', '팀장', '담당'].indexOf(session.role) >= 0") && FH.includes('if (!wkMgrOnly_()) loadWeeklyBadge_();') &&
+t('Q11 담당도 메뉴가 보이고 주간 NEW는 안 그림(2026-12-07: 배지는 재고·선매출 NEW 때문에 부르되 4팀 완료 주차 NEW는 담당·일반 빼고), 담당은 view=input만', FH.includes("['임원', '팀장', '담당'].indexOf(session.role) >= 0") && FH.includes("seen !== wkBadgeKey_ && !wkMgrOnly_() && session.role !== '일반'") &&
   uiGrab('loadWeeklyPage').indexOf('if (wkMgrOnly_())') < uiGrab('loadWeeklyPage').indexOf("view: 'report'") && uiGrab('loadWeeklyInput_').includes("wkMgrOnly_() ? { view: 'input' }"));
 const ri3 = uiGrab('wkRenderInput_');
 t('Q12 입력 탭: 방식 고르기(wkSetMode_)·담당 현황·대신 입력 완료(wkProxy_)·[팀 확정]·담당 원래 값', ri3.includes("wkSetMode_('${m}')") && ri3.includes('담당 입력 현황') && ri3.includes('wkProxy_(${gi})') && ri3.includes('>팀 확정</button>') && ri3.includes('담당 원래 '));
