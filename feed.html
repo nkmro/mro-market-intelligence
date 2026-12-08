@@ -8403,7 +8403,7 @@ function cfOutSet_(k, v) { cf_.out[k] = v; cf_.out.msg = ''; cfRender_(); }
 function cfOutHtml_(r, d) {
   const scope = cfOutScope_(r);
   if (!d || !d.final || !scope) return '';
-  if (!cf_.out) return `<div class="cf-bar" style="margin:4px 0 8px"><button type="button" class="pf-btn" onclick="cfOutOpen_(true)">📄 PDF·엑셀 출력</button><span class="pf-mut">최종 확정된 숫자를 A4 인쇄(PDF)나 엑셀 파일로 받아요</span></div>`;
+  if (!cf_.out) return ''; // 2026-12-08 재홍님: [PDF·엑셀 출력] 버튼은 위 관리 줄(cfTools_)로 — 요약과 표 사이를 깔끔하게. 누르면 이 칸이 관리 줄 바로 밑에 열림
   const o = cf_.out, dis = o.busy ? 'disabled' : '';
   const radio = function (k, v, label) { return `<label class="cf-out-opt"><input type="radio" name="cf-out-${k}" ${o[k] === v ? 'checked' : ''} ${dis} onchange="cfOutSet_('${k}', '${v}')"> ${label}</label>`; };
   return `<div class="cf-warn cf-out"><b>📄 PDF·엑셀 출력</b> <span class="pf-mut">${r.year}년 ${r.month}월 · 단위 천원</span>
@@ -8675,6 +8675,7 @@ function cfTools_(d, r) {
   // 2026-12-07 재홍님: 강조 — 이 달이 최종 확정되면 다음 할 일은 다음 달 파일 올리기라 보라색, 확정 전에는 '다시 올리기'라 보통 버튼
   if (r.isAdmin) b.push(`<label class="pf-btn${d.final ? ' pri cf-up3d' : ''}" title="MP에서 내려받은 매출마감 엑셀(.xlsx) · 파일 안 팀을 한 번에 · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label>`);
   if (r.canLink && !cf_.relink) b.push(`<button type="button" class="pf-btn" onclick="cfRelink_(true)" title="시스템 고객사가 어느 주간 고객사 묶음에 들어가는지 바꿔요">🔗 고객사 연결 고치기</button>`);
+  if (d.final && cfOutScope_(r) && !cf_.out) b.push(`<button type="button" class="pf-btn" onclick="cfOutOpen_(true)" title="최종 확정된 숫자를 A4 인쇄(PDF)나 엑셀 파일로 받아요">📄 PDF·엑셀 출력</button>`); // 2026-12-08 재홍님: 요약 밑에서 이 줄로
   if (r.canLink && !d.final && !d.twoStep && d.teamManagers && !cf_.remgr) b.push(`<button type="button" class="pf-btn" onclick="cfRemgr_(true)" title="고객사를 맡는 담당을 바꿔요(다음 달부터 기억)">👤 담당 고치기</button>`);
   return b.length ? `<div class="cf-tools"><span class="cf-tools-k">관리</span>${b.join('')}</div>${r.isAdmin ? cfSrcHtml_() : ''}` : '';
 }
@@ -8711,9 +8712,8 @@ ${cfSteps_(d)}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`
   const anyEdit = d.groups.some(function (g) { return cfCanNote_(g, d) || g.subs.some(function (s) { return cfCanEdit_(s, d); }); });
   const totLabel = r.isAdmin || session.role !== '담당' ? (r.team + ' 합계') : '내 담당 합계';
   // 2026-12-07 재홍님: 파일을 올린 뒤에 출력하니 순서를 관리(올리기) → 요약 → PDF·엑셀 출력으로
-  h += cfTools_(d, r) + cfLinkHtml_(d, r) + cfMgrHtml_(d, r);
+  h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r) + cfMgrHtml_(d, r); // 2026-11-25 4단계 출력(최종 확정된 달만) · 2026-12-08 출력 칸은 관리 줄 바로 밑
   if (d.groups.length) h += cfSummary_(d, totLabel);
-  h += cfOutHtml_(r, d); // 2026-11-25 4단계 출력(최종 확정된 달만)
   h += `<div class="cf-bar cf-widebar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(document.body.classList.contains('sp-wide'), '')}</div>`; // 2026-12-07 재홍님: 재고·선매출과 같은 [넓게 보기]·Esc · 아래 표 제목과 간격도 재고·선매출처럼 좁게
   h += `<h4 class="pf-h4" id="cf-tablehead">구매사별 확정 실적 <small class="pf-mut">· 묶음(주간 고객사) 아래 시스템 고객사 · 단위 천원</small></h4>`;
   if (cf_.only) h += `<div class="cf-onlybar"><span>${{ edited: '✎ 이익 고친 곳', unclosed: '⚠ 매입 미마감 줄이 있는 곳', loose: '⚠ 연결 안 된 곳' }[cf_.only] || ''}만 보는 중 · 묶음 줄 숫자는 묶음 전체 값</span><button type="button" class="pf-btn" onclick="cfOnly_('')">전체 보기</button></div>`;
@@ -8849,7 +8849,7 @@ function cfFinalBox_(r, d, nCh) {
     const act = !r.canFinal ? '' : cf_.unfinalAsk
       ? `<span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="cf-unfinal-ask">최종 확정을 취소할까요? 임원 화면·출력에서 이 달이 빠져요(담당 확정은 그대로).</span><button type="button" class="pf-btn cf-unfinal-yes" ${busy} onclick="cfUnfinal_()">${cf_.busy ? '취소하는 중...' : '네, 최종 확정 취소'}</button><button type="button" class="pf-btn" ${busy} onclick="cfUnfinalAsk_(false)">아니요</button></span>`
       : `<button type="button" class="pf-btn" style="margin-left:auto" ${busy} onclick="cfUnfinalAsk_(true)">최종 확정 취소</button>`;
-    return `<div class="sp-final ok">✓ 최종 확정 <small>${cfMd_(d.final.at)} — 임원 화면·출력에 보여요${r.canFinal ? ' · 고칠 게 생기면 취소 → 담당 [확정 취소]·수정·[확정] → 다시 [최종 확정]' : ''}</small>${act}</div>`;
+    return `<div class="sp-final ok">✓ 최종 확정 <small>${cfMd_(d.final.at)}${d.final.name ? ' · ' + escapeHtml(d.final.name) : ''} — 임원 화면·출력에 보여요</small>${act}</div>`; // 2026-12-08 재홍님: 재고·선매출 최종 확정 줄과 같은 모양(날짜 · 이름 — 한 줄 안내 + 오른쪽 버튼)
   }
   if (!r.canFinal) return '';
   let why = '';
