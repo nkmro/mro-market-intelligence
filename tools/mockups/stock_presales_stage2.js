@@ -124,8 +124,8 @@ async function shot(p, name, sel) {
   const A = { email: ADMIN, name: '주재홍', role: '팀장', team: '동부' };
   p = await open(b, A);
   await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .iv-t');
-  await shot(p, 's2_3c_lead_tools.png', '#stock-view'); // 2026-12-07 관리 줄: [재고/선매출 올리기] [👥 답변 받는 사람 바꾸기] + 작은 설명
-  await p.click('#stock-view button:has-text("답변 받는 사람 바꾸기")'); console.log('MODEBTN open ' + await p.evaluate(function () { return sp_.modeOpen && !!document.querySelector('#stock-view .iv-mode.open'); }));
+  await shot(p, 's2_3c_lead_tools.png', '#stock-view'); // 2026-12-07 관리 줄: [재고/선매출 올리기] [👥 답변 받는 방식 바꾸기] + 작은 설명
+  await p.click('#stock-view button:has-text("답변 받는 방식 바꾸기")'); console.log('MODEBTN open ' + await p.evaluate(function () { return sp_.modeOpen && !!document.querySelector('#stock-view .iv-mode.open'); }));
   await band(p, '주재홍(동부 팀장) 화면 — 답변 받는 사람 [바꾸기](다음 달 자료부터) · 담당 답변 현황 · 탭 [✎ 내 입력] = 팀장이 직접 답할 품목');
   await shot(p, 's2_3_lead_status.png', '#stock-view');
   // 2026-12-07 좁은 화면(휴대폰): 올리기 버튼·기한 배지가 줄바꿈돼도 붙지 않게

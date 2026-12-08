@@ -9456,23 +9456,23 @@ function spMyRender_(root, r) {
 function spModeHtml_(r) {
   if (!r.team || !r.mode) return '';
   const cur = SP_MODES_[r.mode] || [r.mode, ''];
-  if (!sp_.modeOpen || !r.canMode) return ''; // 2026-12-07 재홍님: 닫혀 있을 땐 '관리' 줄의 [👥 답변 받는 사람 바꾸기] 버튼 + 작은 설명(spModeLine_)으로
-  return `<div class="iv-mode open"><div style="font-weight:700;margin-bottom:6px">${escapeHtml(r.team)} 답변 받는 사람 <small class="pf-mut">· 원본 I열 "구매사담당" 기준 · 다음 달 자료부터 적용(이미 올린 달은 그대로)</small></div>${Object.keys(SP_MODES_).map(function (k) {
+  if (!sp_.modeOpen || !r.canMode) return ''; // 2026-12-07 재홍님: 닫혀 있을 땐 '관리' 줄의 [👥 답변 받는 방식 바꾸기] 버튼 (2026-12-08 재홍님: '사람'→'방식') + 작은 설명(spModeLine_)으로
+  return `<div class="iv-mode open"><div style="font-weight:700;margin-bottom:6px">${escapeHtml(r.team)} 답변 받는 방식 <small class="pf-mut">· 원본 I열 "구매사담당" 기준 · 다음 달 자료부터 적용(이미 올린 달은 그대로)</small></div>${Object.keys(SP_MODES_).map(function (k) {
     return `<label class="iv-mopt${k === r.mode ? ' on' : ''}"><input type="radio" name="spmode" ${k === r.mode ? 'checked' : ''} ${sp_.busy ? 'disabled' : ''} onchange="spModeSet_('${k}')"><b>${SP_MODES_[k][0]}</b><small>${SP_MODES_[k][1]}</small></label>`; }).join('')}<button type="button" class="wi-link" onclick="sp_.modeOpen=false;spRender_()">접기</button></div>`;
 }
 // '관리' 줄용: 바꾸기 버튼(팀장·관리자) + 뒤에 작은 설명(지금 방식). 임원 등 못 바꾸는 사람은 설명만
 function spModeLine_(r) {
   if (!r.team || !r.mode) return '';
   const cur = SP_MODES_[r.mode] || [r.mode, ''];
-  return (r.canMode && !sp_.modeOpen ? `<button type="button" class="pf-btn" onclick="sp_.modeOpen=true;spRender_()" title="다음 달 자료부터 적용">👥 답변 받는 사람 바꾸기</button>` : '')
-    + `<span class="iv-modetxt">답변 받는 사람 <b>${escapeHtml(r.team)} · ${escapeHtml(cur[0])}</b> (${escapeHtml(cur[1])})</span>`;
+  return (r.canMode && !sp_.modeOpen ? `<button type="button" class="pf-btn" onclick="sp_.modeOpen=true;spRender_()" title="다음 달 자료부터 적용">👥 답변 받는 방식 바꾸기</button>` : '')
+    + `<span class="iv-modetxt">답변 받는 방식 <b>${escapeHtml(r.team)} · ${escapeHtml(cur[0])}</b> (${escapeHtml(cur[1])})</span>`;
 }
 async function spModeSet_(mode) {
   const r = sp_.res; if (mode === r.mode) return;
   sp_.busy = true; spRender_();
   const res = await wkPost_({ action: 'stockMode', team: r.team, mode: mode, year: r.year });
   sp_.busy = false; sp_.modeOpen = false;
-  sp_.msg = res && res.ok ? { ok: true, text: '✓ ' + r.team + ' 답변 받는 사람을 ' + SP_MODES_[mode][0] + '으로 바꿨어요(시트 실적-설정 재고선매출답변방식_' + r.team + '). 다음 달 자료부터 적용돼요.' + (res.nextYear === false ? ' (다음 해 실적관리 파일은 못 맞췄어요 — 관리자에게 알려 주세요)' : '') } : { ok: false, text: spErr_(res) };
+  sp_.msg = res && res.ok ? { ok: true, text: '✓ ' + r.team + ' 답변 받는 방식을 ' + SP_MODES_[mode][0] + '으로 바꿨어요(시트 실적-설정 재고선매출답변방식_' + r.team + '). 다음 달 자료부터 적용돼요.' + (res.nextYear === false ? ' (다음 해 실적관리 파일은 못 맞췄어요 — 관리자에게 알려 주세요)' : '') } : { ok: false, text: spErr_(res) };
   await loadStockPage(true);
 }
 // 2026-12-07 재홍님: 팀장에게 온 품목을 구매사담당 이름별로 그 팀 담당(소장)에게 넘김 → 이번 달 팀장 몫 품목이 바로 넘어가고, 다음 달부터 자동(시트 재고선매출-답변자지정)
