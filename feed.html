@@ -9069,7 +9069,9 @@ const SP_ANS_ = ['지난 약속', '처리 예정월', '처리 방법', '미처�
 let sp_ = { year: null, ym: null, team: null, res: null, tab: '재고', open: null, only: '', up: null, msg: null, loading: false, edits: {}, myTab: '재고', busy: false, modeOpen: false }, spReq_ = 0;
 // 2026-12-07 2단계: 처리 방법 목록(서버 lib/stockPresales.js METHODS와 같음) — 기타는 '기타' 그대로, 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
 // 2026-12-07 재홍님: 재고 = 잡손실 · 선매출 = 잡이익 (서버 METHODS_BY_KIND와 같게)
-const SP_METHODS_ = { 재고: ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['납품 대기', '입고 예정', '반품', '잡이익', '상계', '기타'] };
+const SP_METHODS_ = { 재고: ['보관 중', '마감 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['보관 중', '마감 예정', '반품', '잡이익', '상계', '기타'] }; // 2026-12-08 재홍님: 납품 대기 → 보관 중, 입고 예정 → 마감 예정
+const SP_METHOD_ALIAS_ = { '납품 대기': '보관 중', '입고 예정': '마감 예정' }; // 예전 이름을 붙여넣어도 새 이름으로
+const SP_NEED_REASON_ = { '기타': '기타 — 내용을 적어 주세요(필수)', '보관 중': '어디에 보관 중인지(필수)' }; // 이 방법이면 미처리 원인 칸 필수(서버 METHODS_NEED_REASON과 같음)
 function spMethods_(kind) { return SP_METHODS_[kind] || SP_METHODS_['재고']; }
 const SP_MODES_ = { '사무소소장': ['사무소 소장 방식', '구매사담당이 일반 직원이면 그 사무소의 담당(소장)에게 · 담당이면 본인에게'], '고객사담당': ['고객사 담당 방식', '구매사담당(I열)에게 바로'] };
 const SP_ERR_ = { STOCK_HEADER: '실적관리 파일의 재고·선매출 탭 머리줄이 달라요. 관리자에게 알려 주세요.', BAD_ROW: '고르는 규칙에 맞지 않는 줄이 있어요. 새로고침 후 다시 올려 주세요.',
@@ -9078,7 +9080,7 @@ const SP_ERR_ = { STOCK_HEADER: '실적관리 파일의 재고·선매출 탭 �
   NOT_MINE: '내가 답변할 품목이 아닌 줄이 있어요. 새로고침해 주세요.', NO_ROW: '목록에 없는 품목이 있어요(다시 올려서 빠졌을 수 있어요). 새로고침해 주세요.', BAD_METHOD: '처리 방법은 목록에서 골라 주세요.',
   NOT_HEAD: '넘길 사람은 그 팀 활성 담당이어야 해요.', NO_BUYER: '구매사담당 이름이 없어요.',
   REASON_LONG: '미처리 원인은 100자까지예요.', MY_DONE: '이미 [입력 완료]했어요. [완료 취소] 후 고쳐 주세요.', NOT_DONE: '입력 완료 전이에요. 새로고침해 주세요.', NO_ITEMS: '이번 달 내가 답변할 품목이 없어요.',
-  NOT_FILLED: '처리 예정월·처리 방법(기타면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.',
+  NOT_FILLED: '처리 예정월·처리 방법(기타·보관 중이면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.',
   FINAL: '팀장이 최종 확정한 달이라 고칠 수 없어요.', NOT_ALL_DONE: '담당이 모두 [입력 완료]해야 [최종 확정]할 수 있어요.', ALREADY_FINAL: '이미 최종 확정했어요. 새로고침해 주세요.', NOT_FINAL: '최종 확정 전이에요. 새로고침해 주세요.' };
 function spErr_(res) {
   if (!res) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.';
@@ -9311,7 +9313,7 @@ function spVal_(it) {
 }
 function spMethodOf_(v) { return spCell_(v.method); }
 // 칸마다 빨간 표시: 처리 예정월(빈칸·틀림) · 처리 방법(빈칸·목록 밖) · 미처리 원인(기타인데 빈칸)
-function spBad_(v, ym, kind) { const mo = spNormMonth_(v.month, ym); return { month: !v.month || !mo.ok, method: !v.method || spMethods_(kind).indexOf(v.method) < 0, reason: v.method === '기타' && !spCell_(v.reason) }; }
+function spBad_(v, ym, kind) { const mo = spNormMonth_(v.month, ym); return { month: !v.month || !mo.ok, method: !v.method || spMethods_(kind).indexOf(v.method) < 0, reason: !!SP_NEED_REASON_[v.method] && !spCell_(v.reason) }; }
 function spBadAny_(v, ym, kind) { const b = spBad_(v, ym, kind); return b.month || b.method || b.reason; }
 // 저장할 줄 = 고친 값이 저장된 값과 다른 줄(처리 예정월은 맞춘 꼴로 비교 — '2612'와 '26년12월'은 같음)
 function spDirty_(items) {
@@ -9323,7 +9325,7 @@ function spDirty_(items) {
 }
 function spEdit_(k, f, val) { const e = sp_.edits[k] || {}; e[f] = val; sp_.edits[k] = e; sp_.msg = null; }
 function spEditIn_(el) { spEdit_(el.dataset.k, el.dataset.f, el.value); const td = el.closest('td'); if (td) td.classList.toggle('iv-bad', false); spMyBar_(); }
-function spEditSel_(el) { spEdit_(el.dataset.k, 'method', el.value); spRender_(); if (el.value === '기타') { const o = document.querySelector('#stock-view .iv-rsn[data-k="' + el.dataset.k.replace(/"/g, '\\"') + '"]'); if (o && !o.value) o.focus(); } } // 기타를 고르면 미처리 원인 칸으로(내용은 거기에)
+function spEditSel_(el) { spEdit_(el.dataset.k, 'method', el.value); spRender_(); if (SP_NEED_REASON_[el.value]) { const o = document.querySelector('#stock-view .iv-rsn[data-k="' + el.dataset.k.replace(/"/g, '\\"') + '"]'); if (o && !o.value) o.focus(); } } // 기타를 고르면 미처리 원인 칸으로(내용은 거기에)
 // 2026-12-07 재홍님: 처리 예정월 칸을 누르면 달 고르기 창(연도 ‹ › + 1~12월). 자료 달까지·36개월 넘게 뒤는 흐리게(못 고름). 손으로 쓰기·붙여넣기도 그대로 됨
 let spMp_ = null;
 function spMonthClose_() { if (spMp_) { spMp_.box.remove(); document.removeEventListener('mousedown', spMp_.out, true); window.removeEventListener('scroll', spMp_.sc, true); window.removeEventListener('keydown', spMp_.esc, true); spMp_ = null; } }
@@ -9362,7 +9364,7 @@ function spPaste_(ev, el) {
   rows.forEach(function (cells, i) {
     const k = keys[start + i]; if (!k) return;
     cells.forEach(function (c, j) {
-      const f = fields[f0 + j]; if (!f) return; const v = spCell_(c);
+      const f = fields[f0 + j]; if (!f) return; const v0 = spCell_(c), v = f === 'method' ? (SP_METHOD_ALIAS_[v0] || v0) : v0;
       if (f === 'month') spEdit_(k, 'month', spNormMonth_(v, sp_.res.ym).value || v);
       else if (f === 'method') { // 목록에 없는 방법 = 기타 + 그 글을 미처리 원인으로(원인 칸을 같이 붙여넣으면 그 값이 이김)
         if (!v || spMethods_(k.split('|')[0]).indexOf(v) >= 0) spEdit_(k, 'method', v);
@@ -9384,7 +9386,7 @@ function spMyTable_(list, ro) {
     h += `<tr data-k="${ka}"><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td><td class="l iv-ans"><span class="pf-mut">–</span></td>`
       + `<td class="l iv-ans${!ro && bad.month ? ' iv-bad' : ''}"><input class="iv-in iv-mon" placeholder="예: ${spNextMonthEx_(ym)}" data-k="${ka}" data-f="month" value="${cfAttr_(v.month)}" ${dis} autocomplete="off" oninput="spEditIn_(this)" onblur="spMonthBlur_(this)" onpaste="spPaste_(event,this)" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)"></td>`
       + `<td class="l iv-ans${!ro && bad.method ? ' iv-bad' : ''}">${sel}</td>`
-      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"><input class="iv-in iv-rsn" maxlength="100" placeholder="${v.method === '기타' ? '기타 — 내용을 적어 주세요(필수)' : '미처리 원인'}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}" ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>`
+      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"><input class="iv-in iv-rsn" maxlength="100" placeholder="${SP_NEED_REASON_[v.method] || '미처리 원인'}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}" ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>`
       + cols.map(function (c) { const x = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, x) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, x)}</td>`; }).join('') + '</tr>';
   });
   if (!list.length) h += `<tr><td class="l" colspan="${cols.length + 5}"><span class="pf-mut">이 분류에는 내 품목이 없어요.</span></td></tr>`;
@@ -9397,7 +9399,7 @@ function spMyBody_(r, items) {
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타는 미처리 원인에 내용 필수</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타·보관 중은 미처리 원인 필수(보관 중 = 어디에)</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
 }
