@@ -44,8 +44,10 @@ const DUE_KEY = '재고선매출답변기한일', DUE_DEFAULT = 5;
 const HOLIDAY_KEY = '재고선매출쉬는날'; // 2026-12-07 재홍님: 기한 셀 때 뺄 공휴일 — B칸에 날짜 여러 개(쉼표·줄바꿈), 줄 여러 개도 됨 · 없으면 공휴일은 평일처럼 셈
 // 처리 방법 목록(설계서 10절 3) — 2026-12-07 재홍님: 기타는 '기타' 그대로 남기고 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
 // 2026-12-07 재홍님: 재고(들고 있는데 매출 못 잡음) = 잡손실 · 선매출(매출 잡았는데 매입 안 잡음) = 잡이익
-const METHODS_BY_KIND = { 재고: ['납품 대기', '입고 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['납품 대기', '입고 예정', '반품', '잡이익', '상계', '기타'] };
-const METHODS = METHODS_BY_KIND['재고'], METHOD_OTHER = '기타', REASON_MAX = 100;
+const METHODS_BY_KIND = { 재고: ['보관 중', '마감 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['보관 중', '마감 예정', '반품', '잡이익', '상계', '기타'] }; // 2026-12-08 재홍님: '납품 대기' → '보관 중', '입고 예정' → '마감 예정'
+const METHOD_ALIAS = { '납품 대기': '보관 중', '입고 예정': '마감 예정' }; // 예전 이름으로 저장된 값은 읽을 때·검사할 때 새 이름으로 봄(다음 저장 때 새 이름으로 써짐)
+const METHODS = METHODS_BY_KIND['재고'], METHOD_OTHER = '기타', METHOD_KEEP = '보관 중', REASON_MAX = 100;
+const METHODS_NEED_REASON = [METHOD_OTHER, METHOD_KEEP]; // 이 방법이면 미처리 원인(=내용·비고) 필수 — 기타 = 무슨 내용인지, 보관 중 = 어디에 보관 중인지(2026-12-08 재홍님)
 const ITEMS_MAX = 5000, SUMS_MAX = 3000, CELL_MAX = 300;
 
 // 시트 칸 번호(0부터) → 글자(A, …, AM)
@@ -213,6 +215,7 @@ function buildView(p) {
     if (!r || cell(r[0]) !== ym || normTeam(r[1]) !== team || KINDS.indexOf(cell(r[2])) < 0) return;
     const v = ORIG_COLS.map(function (c, j) { const x = r[N_PRE + j]; return x === undefined || x === null ? '' : x; });
     const ans = {}; ANS_COLS.forEach(function (c) { const x = r[A_IX[c]]; ans[c] = x === undefined || x === null ? '' : x; });
+    if (METHOD_ALIAS[cell(ans['처리 방법'])]) ans['처리 방법'] = METHOD_ALIAS[cell(ans['처리 방법'])]; // 예전 이름 → 화면엔 새 이름
     const who = cell(ans['답변자']) || (p.answerer ? p.answerer(team, v) : ''); // 1단계에 올린 줄(답변자 빈칸)은 지금 방식으로 계산해서 보여 줌(저장할 때 시트에 씀)
     items.push({ kind: cell(r[2]), v: v, ans: ans, who: who });
   });
@@ -320,13 +323,13 @@ function normMonth(s, ym) {
 // 처리 방법: 그 줄 종류(재고·선매출) 목록 값만(기타 포함). 목록에 없는 글은 틀림(화면은 붙여넣을 때 기타 + 그 글을 미처리 원인으로 옮김)
 function methodsOf(kind) { return METHODS_BY_KIND[cell(kind)] || METHODS; }
 function normMethod(s, kind) {
-  const t = cell(s); if (!t) return { ok: true, value: '' };
+  const t0 = cell(s), t = METHOD_ALIAS[t0] || t0; if (!t) return { ok: true, value: '' };
   return methodsOf(kind).indexOf(t) >= 0 ? { ok: true, value: t } : { ok: false };
 }
 // 줄이 다 찼나(입력 완료 조건): 처리 예정월·처리 방법이 맞는 값, 기타면 미처리 원인도
 function answered(ans, ym, kind) {
-  const m = cell(ans['처리 방법']);
-  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && normMethod(m, kind).ok && (m !== METHOD_OTHER || !!cell(ans['미처리 원인']));
+  const nm = normMethod(ans['처리 방법'], kind), m = nm.ok ? nm.value : '';
+  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && (METHODS_NEED_REASON.indexOf(m) < 0 || !!cell(ans['미처리 원인']));
 }
 // 그 달·그 팀 사람별 입력 완료(진행 탭 마지막 기록) → { 이메일: { done, at } }
 function doneMap(progRows, ym, team) {
@@ -467,7 +470,7 @@ function leadEmails(people, team, adminEmail) {
 module.exports = {
   ST_FINAL, ST_UNFINAL, finalState, allDone, planFinal, withProg, personOf, pendingEmails, leadEmails,
   TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
-  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, HOLIDAY_KEY, parseHolidays, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, REASON_MAX,
+  ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, HOLIDAY_KEY, parseHolidays, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, METHOD_KEEP, METHODS_NEED_REASON, METHOD_ALIAS, REASON_MAX,
   colName, readStockSettings, planStockMode, answererOf, normMonth, normMethod, answered, doneMap, planAnswers, planDone, answerStatus,
   TAB_ITEMS, TAB_SUM, TAB_PROG, TABS, HEADERS, LAST_COL, ORIG_COLS, NUM_COLS, ANS_COLS, TEAMS, KIND_STOCK, KIND_PRE, KINDS, ST_UPLOAD, ST_REUPLOAD,
   ITEMS_MAX, UPLOAD_COL, UPLOAD_HEADER, uploadHeaderOk,

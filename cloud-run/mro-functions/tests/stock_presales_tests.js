@@ -55,7 +55,7 @@ t('A13 줄 끝 = 쓴 마지막 줄(탭 줄 수 늘리기 계산용)', pl.lastRow
 
 // 다시 올리기: 답변 이어 붙이기 · 빠진 품목 지우기 · 다른 달·다른 팀 그대로
 const itemRows = pl.itemWrites[0].values.map(function (r) { return r.slice(); });
-itemRows[0][33] = '26년12월'; itemRows[0][34] = '납품 대기'; itemRows[0][32] = '박도윤'; // 5601123 답변(2단계에서 생길 값)
+itemRows[0][33] = '26년12월'; itemRows[0][34] = '마감 예정'; itemRows[0][32] = '박도윤'; // 5601123 답변(2단계에서 생길 값)
 itemRows.push(['2026-10', '동부', '재고'].concat(row({ key: '5500001' }), ['', '', '', '', '', '', ''])); // 지난달 줄(그대로 있어야 함)
 const progRows = pl.progWrites[0].values.slice();
 c = sp.checkUpload({ ym: '2026-11', items: [ST('5601123', '가산정밀(주)', 4100), PRE('5602290', '마루베스틸(주)', 7000)], sums: [] });
@@ -63,14 +63,14 @@ pl = sp.planUpload(Object.assign({}, c, { itemRows: itemRows, sumRows: [['2026-1
 const w = {}; pl.itemWrites.forEach(function (b) { const m = /^A(\d+):AM(\d+)$/.exec(b.range); b.values.forEach(function (r, i) { w[Number(m[1]) + i] = r; }); });
 t('A14 다시 올림(동부만 든 파일): 동부 11월 줄 자리 2·3행에 새 2줄, 남는 4행은 빈칸, 서부 줄(5행)·10월 줄(6행)은 안 건드림',
   w[2][3] === '5601123' && w[3][3] === '5602290' && w[4].every(function (x) { return x === ''; }) && !w[5] && !w[6] && w[2].length === 39, w);
-t('A15 답변은 분류+아이템키로 이어 붙임(5601123: 26년12월·납품 대기), 새 금액(4,100)은 새 파일 값', w[2][33] === '26년12월' && w[2][34] === '납품 대기' && w[2][32] === '박도윤' && w[2][3 + sp.ORIG_COLS.indexOf('매입금액')] === 4100);
+t('A15 답변은 분류+아이템키로 이어 붙임(5601123: 26년12월·마감 예정), 새 금액(4,100)은 새 파일 값', w[2][33] === '26년12월' && w[2][34] === '마감 예정' && w[2][32] === '박도윤' && w[2][3 + sp.ORIG_COLS.indexOf('매입금액')] === 4100);
 t('A16 동부: 다시 올림 · 이어 붙인 답변 1 · 빠진 품목 1(5590871) · 진행 탭 다음 줄(4행)에 다시 올림, 요약 2행은 빈칸으로',
   pl.teams.length === 1 && !pl.teams[0].first && pl.teams[0].kept === 1 && pl.teams[0].removed === 1 && pl.progWrites[0].range === 'A4:E4' && pl.progWrites[0].values[0][2] === '다시 올림'
   && pl.sumWrites.length === 1 && pl.sumWrites[0].range === 'A2:H2' && pl.sumWrites[0].values[0].every(function (x) { return x === ''; }), pl);
 t('A17 쓴 칸 세기(빈칸 제외)', sp.cellsOf([{ values: [[1, '', 'a'], ['', '']] }]) === 2);
 
 // 보기
-const vItems = [['2026-11', '동부', '재고'].concat(row({ key: 'K1', buyer: '가산정밀(주)', buy: 3000 }), ['박', '26년12월', '납품 대기', '', '', '', 's']),
+const vItems = [['2026-11', '동부', '재고'].concat(row({ key: 'K1', buyer: '가산정밀(주)', buy: 3000 }), ['박', '26년12월', '마감 예정', '', '', '', 's']),
   ['2026-11', '동부', '재고'].concat(row({ key: 'K2', buyer: '가산정밀(주)', buy: 1000 }), ['', '', '', '', '', '', '']),
   ['2026-11', '동부', '재고'].concat(row({ key: 'K3', buyer: '나래스틸계열', buy: 500 }), ['', '27년01월', '반품', '', '', '', '']),
   ['2026-11', '동부', '선매출'].concat(row({ key: 'K4', buyer: '나래스틸계열', sell: 800, sheet: '당월매출', gubun: '매입없는매출' }), ['', '', '', '', '', '', '']),
@@ -183,7 +183,7 @@ const FILE_SUMS = [{ team: '동부', kind: '재고', buyer: '가산정밀(주)',
   r = await call('getWeeklySalesTest', 'ex@nkmro.com', { view: 'stock', team: '서부' });
   t('B10 임원: 아무 팀이나 보기, 올리기는 없음', r.ok && r.team === '서부' && r.canUpload === false && r.data.items.length === 1);
   // 다시 올리기: 시트에서 5601123에 답변이 생겼다고 가정(2단계 입력 자리)
-  const sh = SHEET.files.F26['재고선매출']; sh[1][33] = '26년12월'; sh[1][34] = '납품 대기';
+  const sh = SHEET.files.F26['재고선매출']; sh[1][33] = '26년12월'; sh[1][34] = '마감 예정';
   writes = []; batchReqs = [];
   r = await up(ADMIN, { mode: 'save', ym: '2026-11', items: [ST('5601123', '가산정밀(주)', 4000), PRE('5602290', '마루베스틸(주)', 7000)], sums: [] });
   t('B11 동부만 다시 올림: 탭 만들기 없음 · 동부 답변 1건 이어 붙임 · 빠진 1건 · 다시 올림 기록', r.ok && batchReqs.length === 0 && r.teams.length === 1 && r.teams[0].kept === 1 && r.teams[0].removed === 1 && !r.teams[0].first

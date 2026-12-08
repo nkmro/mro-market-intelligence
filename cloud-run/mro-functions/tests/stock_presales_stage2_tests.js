@@ -46,11 +46,16 @@ t('A6 처리 예정월 맞추기(11월 자료): 26년12월·2612·26.12·2026-12
   && sp.normMonth('1월', '2026-11').value === '27년01월' && !sp.normMonth('26년11월', '2026-11').ok && !sp.normMonth('2610', '2026-11').ok && !sp.normMonth('30년01월', '2026-11').ok
   && !sp.normMonth('다음달', '2026-11').ok && !sp.normMonth('26년13월', '2026-11').ok && sp.normMonth('', '2026-11').ok && sp.normMonth(' ', '2026-11').value === '');
 t('A7 처리 방법: 목록 값만(기타 포함 6개) · 목록에 없는 글 → 틀림 · 기타면 미처리 원인까지 있어야 다 찬 줄(2026-12-07 재홍님)',
-  sp.normMethod('납품 대기').value === '납품 대기' && sp.normMethod('잡손실').ok && sp.normMethod('기타').value === '기타' && !sp.normMethod('부분납품').ok
-  && sp.METHODS.join() === '납품 대기,입고 예정,반품,잡손실,상계,기타' && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '' }, '2026-11') && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '부분 입고 대기' }, '2026-11'));
+  sp.normMethod('보관 중').value === '보관 중' && sp.normMethod('잡손실').ok && sp.normMethod('기타').value === '기타' && !sp.normMethod('부분납품').ok
+  && sp.METHODS.join() === '보관 중,마감 예정,반품,잡손실,상계,기타' && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '' }, '2026-11') && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '기타', '미처리 원인': '부분 입고 대기' }, '2026-11'));
+t('A7c 2026-12-08 이름 바꿈: 예전 납품 대기·입고 예정 → 보관 중·마감 예정으로 읽음 · 보관 중이면 미처리 원인(어디에) 필수',
+  sp.normMethod('납품 대기', '재고').value === '보관 중' && sp.normMethod('입고 예정', '선매출').value === '마감 예정'
+  && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '보관 중', '미처리 원인': '' }, '2026-11', '재고') && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '보관 중', '미처리 원인': '대구 창고' }, '2026-11', '재고')
+  && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '납품 대기', '미처리 원인': '' }, '2026-11', '재고') && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '입고 예정' }, '2026-11', '재고')
+  && sp.buildView({ ym: '2026-11', team: '동부', itemRows: [['2026-11', '동부', '재고'].concat(new Array(29).fill(''), ['박도윤', '26년12월', '입고 예정', '', '', '', ''])].map(function (r) { r[3] = 'K9'; r[4] = '동부지역'; return r; }), sumRows: [] }).items.map(function (x) { return x.ans['처리 방법']; }).join() === '마감 예정');
 t('A7b 처리 방법은 종류별: 재고 = 잡손실 · 선매출 = 잡이익(서로 바꿔 쓰면 틀림, 2026-12-07 재홍님)',
   sp.normMethod('잡손실', '재고').ok && !sp.normMethod('잡이익', '재고').ok && sp.normMethod('잡이익', '선매출').ok && !sp.normMethod('잡손실', '선매출').ok
-  && sp.methodsOf('선매출').join() === '납품 대기,입고 예정,반품,잡이익,상계,기타' && sp.methodsOf('재고').join() === sp.METHODS.join()
+  && sp.methodsOf('선매출').join() === '보관 중,마감 예정,반품,잡이익,상계,기타' && sp.methodsOf('재고').join() === sp.METHODS.join()
   && sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡이익' }, '2026-11', '선매출') && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡손실' }, '2026-11', '선매출')
   && !sp.answered({ '처리 예정월': '26년12월', '처리 방법': '잡이익' }, '2026-11', '재고'));
 // 시트 줄 (연월·팀·분류 + 원본 29 + 답변 7)
@@ -58,10 +63,10 @@ const R = function (ym, team, kind, key, mgr, ans) { return [ym, team, kind].con
 const items = [R('2026-11', '동부', '재고', 'K1', '김하늘', ['박도윤', '', '', '', '', '', '']), R('2026-11', '동부', '재고', 'K2', '박도윤'), R('2026-11', '동부', '선매출', 'K3', '이지훈'),
   R('2026-11', '서부', '재고', 'K4', '최유나'), R('2026-10', '동부', '재고', 'K1', '김하늘')];
 const ansr = function (team, v) { return sp.answererOf(P, team, O, team === '동부' ? '주재홍' : '', v[sp.ORIG_COLS.indexOf('구매사담당')]); };
-let pa = sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '재고', key: 'K1', month: '2612', method: '납품 대기', reason: '' }, { kind: '재고', key: 'K2', month: '27년01월', method: '기타', reason: '부분 납품' }],
+let pa = sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '재고', key: 'K1', month: '2612', method: '마감 예정', reason: '' }, { kind: '재고', key: 'K2', month: '27년01월', method: '기타', reason: '부분 납품' }],
   itemRows: items, answerer: ansr, me: '박도윤', isAdmin: false, stamp: 'S' });
-t('A8 저장: 내 줄 2개(K1 = 답변자 박도윤 · K2 = 빈칸 → 계산하면 박도윤) → 2·3행 AG:AM(답변자·26년12월·납품 대기·원인·지난 약속·밀린 횟수·저장 시각)',
-  pa.ok && pa.writes.length === 2 && pa.writes[0].range === 'AG2:AM2' && pa.writes[0].values.join('|') === '박도윤|26년12월|납품 대기||||S' && pa.writes[1].range === 'AG3:AM3' && pa.writes[1].values[2] === '기타' && pa.writes[1].values[3] === '부분 납품', pa);
+t('A8 저장: 내 줄 2개(K1 = 답변자 박도윤 · K2 = 빈칸 → 계산하면 박도윤) → 2·3행 AG:AM(답변자·26년12월·마감 예정·원인·지난 약속·밀린 횟수·저장 시각)',
+  pa.ok && pa.writes.length === 2 && pa.writes[0].range === 'AG2:AM2' && pa.writes[0].values.join('|') === '박도윤|26년12월|마감 예정||||S' && pa.writes[1].range === 'AG3:AM3' && pa.writes[1].values[2] === '기타' && pa.writes[1].values[3] === '부분 납품', pa);
 t('A9 남의 줄(K3 = 이지훈 → 사무소 0명 → 팀장) → NOT_MINE · 관리자는 아무 줄 · 틀린 달 BAD_MONTH · 틀린 방법 BAD_METHOD · 없는 줄 NO_ROW',
   sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '반품' }], itemRows: items, answerer: ansr, me: '박도윤' }).error === 'NOT_MINE'
   && sp.planAnswers({ ym: '2026-11', team: '동부', answers: [{ kind: '선매출', key: 'K3', month: '2612', method: '잡손실' }], itemRows: items, answerer: ansr, me: '아무개', isAdmin: true, stamp: 'S' }).error === 'BAD_METHOD'
@@ -184,9 +189,9 @@ const FILE = [ST('5601123', '김하늘'), ST('5590871', '박도윤'), PRE('56022
   r = await call('getWeeklySalesTest', 'mgr@nkmro.com', { view: 'stock', team: '서부' });
   t('B4 담당이 다른 팀 → FORBIDDEN_TEAM', r.error === 'FORBIDDEN_TEAM', r);
   writes = [];
-  r = await act('mgr@nkmro.com', { action: 'stockAnswer', ym: '2026-11', answers: [{ kind: '재고', key: '5601123', month: '2612', method: '납품 대기' }, { kind: '재고', key: '5590871', month: '1월', method: '기타', reason: '부분 납품 대기' }] });
+  r = await act('mgr@nkmro.com', { action: 'stockAnswer', ym: '2026-11', answers: [{ kind: '재고', key: '5601123', month: '2612', method: '마감 예정' }, { kind: '재고', key: '5590871', month: '1월', method: '기타', reason: '부분 마감 예정' }] });
   t('B5 담당 저장: 2줄 AG:AM 쓰기 1번 · 26년12월 / 27년01월 · 기타 + 미처리 원인 · 저장 시각', r.ok && r.updatedRows === 2 && writes.length === 2 && writes.every(function (w) { return /^'?재고선매출'?!AG\d+:AM\d+$/.test(w.range); })
-    && sh[1][33] === '26년12월' && sh[1][34] === '납품 대기' && sh[2][33] === '27년01월' && sh[2][34] === '기타' && sh[2][35] === '부분 납품 대기' && sh[1][38] === '2026-12-02 09:10', { r: r, w: writes });
+    && sh[1][33] === '26년12월' && sh[1][34] === '마감 예정' && sh[2][33] === '27년01월' && sh[2][34] === '기타' && sh[2][35] === '부분 마감 예정' && sh[1][38] === '2026-12-02 09:10', { r: r, w: writes });
   r = await act('mgr@nkmro.com', { action: 'stockAnswer', ym: '2026-11', answers: [{ kind: '재고', key: '5584410', month: '2612', method: '반품' }] });
   t('B6 남의 줄(팀장 몫) → NOT_MINE, 시트 그대로', r.error === 'NOT_MINE' && sh[3][33] === '', r);
   r = await act('mgr@nkmro.com', { action: 'stockDone', ym: '2026-11' });

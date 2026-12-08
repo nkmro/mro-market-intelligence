@@ -82,7 +82,7 @@ async function shot(p, name, sel) {
   const info = await p.evaluate(function () { return { rows: document.querySelectorAll('#stock-view tr[data-k]').length, mine: sp_.res.mine, nav: getComputedStyle(document.getElementById('nav-stock')).display }; }); console.log('MEMBER ' + JSON.stringify(info));
   const ins = await p.$$('#stock-view .iv-mon');
   await ins[0].fill('2701'); await ins[0].evaluate(function (e) { e.blur(); });
-  await p.selectOption('#stock-view tr[data-k] >> nth=0 >> select', '납품 대기');
+  await p.selectOption('#stock-view tr[data-k] >> nth=0 >> select', '보관 중'); // 2026-12-08 보관 중 = 어디에 보관 중인지(미처리 원인) 필수 → 빨간 칸
   // 붙여넣기(2·3번째 줄): 처리 예정월 · 처리 방법
   await p.evaluate(function () { const el = document.querySelectorAll('#stock-view .iv-mon')[1]; const dt = new DataTransfer(); dt.setData('text', '26년12월\t입고 예정\n2612\t부분납품\n'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
   await p.waitForTimeout(300);
