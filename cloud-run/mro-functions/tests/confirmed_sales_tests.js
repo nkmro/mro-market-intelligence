@@ -240,8 +240,9 @@ t('O5 인쇄 화면: A4 가로, 머리 반복(thead), 제목·최종 확정·빠
 t('O6 CRC32 = 표준값("123456789" → CBF43926)', O.cfOutCrc_(new TextEncoder().encode('123456789')) === 0xCBF43926);
 t('O7 엑셀: zip 파일(Blob) 하나', O.cfOutXlsx_(info, rs) instanceof Blob);
 const H = function (role, isAdmin, final) { return mk({ role: role }, { out: null }, esc).cfOutHtml_({ isAdmin: isAdmin, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, final ? D1 : Object.assign({}, D1, { final: null })); };
-t('O8 버튼: 최종 확정된 달만, 담당에게는 없음', H('팀장', false, true).includes('cfOutOpen_(true)') && H('팀장', false, false) === '' && H('담당', false, true) === '' && H('임원', false, true).includes('cfOutOpen_(true)'));
-t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfOutHtml_(r, d);') && FH.includes('cf_.notes = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
+const OR_ = { isAdmin: false, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, osc = function (role) { return mk({ role: role }, { out: null }, esc).cfOutScope_(OR_); };
+t('O8 버튼: 관리 줄(cfTools_)에 · 최종 확정된 달만 · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (d.final && cfOutScope_(r) && !cf_.out) b.push(") && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
+t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
 }
 console.log(`confirmed_sales_tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -279,7 +279,7 @@ function buildView(p) {
   const total = { planSales: 0, planProfit: 0, sales: 0, profit: 0 };
   out.forEach(function (g) { total.planSales += g.planSales || 0; total.planProfit += g.planProfit || 0; total.sales += g.sales; total.profit += g.profit; });
   const managers = p.twoStep ? [] : managersIn(rows).map(function (m) { const c = st.confirmed[m]; return { name: m, done: !!c, at: c ? c.at : '' }; }); // 2026-12-01 2단계 팀 = 담당 확정 없음
-  return { year: year, month: month, team: team, uploaded: st.uploaded || rows.length > 0, final: st.final ? { at: st.final.at } : null,
+  return { year: year, month: month, team: team, uploaded: st.uploaded || rows.length > 0, final: st.final ? { at: st.final.at, by: st.final.by } : null, // by = 최종 확정한 사람 메일(index.js가 이름으로 바꿔 보냄)
     lastUpload: st.lastUpload ? { at: st.lastUpload.at } : null, groups: out, total: total, managers: managers, minNote: p.minNote,
     twoStep: !!p.twoStep, myDone: !p.twoStep && !!me && !!st.confirmed[me], unclosedTotal: rows.reduce(function (a, r) { return a + r.unclosed; }, 0),
     unlinked: rows.filter(function (r) { return !r.weekly; }).map(function (r) { return { name: r.name, sales: r.sales }; }),

@@ -6097,6 +6097,7 @@ async function confirmedView_(req, res, auth, t0, timings) {
   if (!month) { res.status(200).json(Object.assign(base, { month: null, data: null })); return; }
   const data = confirmedSales.buildView({ year: year, month: month, team: lead.team, customers: f.customers, planRows: f.planRows, confRows: f.confRows, progRows: f.progRows,
     minNote: f.settings.확정비고최소글자, twoStep: twoStep, me: me ? me.name : '', scope: !isAdmin && me.role === '담당' ? 'mine' : 'all', withNames: isAdmin || me.role === '팀장', userRows: mro.userRows, mgrRows: f.mgrRows, noteRows: f.noteRows });
+  if (data && data.final) { data.final.name = mro.names[data.final.by] || ''; delete data.final.by; } // 2026-12-08 재홍님: 재고·선매출처럼 "날짜 · 이름" (메일은 안 보냄)
   res.status(200).json(Object.assign(base, { month: month, data: data }));
 }
 // saveWeeklySalesTest 확정 실적 동작. 관리자: cfPreview·cfUpload(+ 모든 줄 저장·아무 담당 확정 취소). 담당·팀장(배정된 줄): cfSave·cfConfirm·cfCancel(자기 확정)
