@@ -241,7 +241,7 @@ t('O6 CRC32 = 표준값("123456789" → CBF43926)', O.cfOutCrc_(new TextEncoder(
 t('O7 엑셀: zip 파일(Blob) 하나', O.cfOutXlsx_(info, rs) instanceof Blob);
 const H = function (role, isAdmin, final) { return mk({ role: role }, { out: null }, esc).cfOutHtml_({ isAdmin: isAdmin, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, final ? D1 : Object.assign({}, D1, { final: null })); };
 const OR_ = { isAdmin: false, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, osc = function (role) { return mk({ role: role }, { out: null }, esc).cfOutScope_(OR_); };
-t('O8 버튼: 관리 줄(cfTools_)에 · 최종 확정된 달만 · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (d.final && cfOutScope_(r) && !cf_.out) b.push(") && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
+t('O8 버튼: 관리 줄(cfTools_) 맨 오른쪽 · 최종 확정 전엔 흐리게(누를 수 없음 · 2026-12-09) · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (cfOutScope_(r) && !cf_.out) b.push(d.final ?") && uiGrab('cfTools_').includes('최종 확정 뒤에 뽑을 수 있어요') && uiGrab('cfTools_').indexOf('cfOutOpen_(true)') > uiGrab('cfTools_').indexOf('cfRemgr_(true)') && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
 t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
 }
 console.log(`confirmed_sales_tests: ${pass} passed, ${fail} failed`);
