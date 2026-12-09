@@ -1387,6 +1387,12 @@ const ITEMS_BATCH_RANGES = [POLL_USER_RANGE, POLL_ITEM_RANGE, POLL_SETTINGS_RANG
 // 않고 원본 두 단계 구조를 그대로 옮겼다. 빈 itemId 행 제외(Code.gs의 `if (!row[0]) continue`)도
 // rowsToItems가 String(row[0])으로 항상 문자열을 만들어버리는 것(빈 값도 "undefined"가 될 위험)을
 // 피하기 위해, 매핑 전 원본 행 배열에서 먼저 걸러낸다.
+// 담당 품목 관리 = 담당 칸이 내 이름인 품목만(앞뒤 빈칸 무시). 이름이 비면 아무것도 안 보임
+function itemsOwnOnly_(items, viewer) {
+  const me = String((viewer && viewer.name) || '').trim();
+  return me ? items.filter(function (it) { return String(it.manager || '').trim() === me; }) : [];
+}
+exports._itemsOwnOnly = itemsOwnOnly_; // 시험용(tests/items_own_tests.js) — 함수 배포 대상 아님
 exports.getItemsTest = async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
@@ -1437,7 +1443,10 @@ exports.getItemsTest = async (req, res) => {
     });
 
     let resultItems = items;
-    if (viewer.role === '담당') {
+    if (viewer.role === '담당' && !isAdmin) {
+      // 2026-12-09 재홍님: 담당은 자기 품목만(담당 칸 = 내 이름) — 전에는 팀 품목 전부가 보였음. 팀장·관리자는 그대로
+      resultItems = itemsOwnOnly_(items, viewer);
+    } else if (viewer.role === '담당') {
       resultItems = items.filter(function (it) { return teamsLib.teamsMatch(teamsLib.viewTeams(viewer), it.team); });
     } else if (viewer.role === '팀장') {
       const scope = settings['팀장_열람범위']; // 팀장_열람범위
