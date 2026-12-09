@@ -185,7 +185,7 @@ const FILE = [ST('5601123', '김하늘'), ST('5590871', '박도윤'), PRE('56022
     r.ok && !r.leadView && r.data.items.length === 2 && r.data.items.every(function (it) { return it.who === '박도윤'; }) && r.data.reports === null && r.cards.length === 0 && r.status === null
     && r.mine.n === 2 && r.mine.filled === 0 && !r.mine.done && r.canMode === false && r.mode === '사무소소장' && r.due === 5, r);
   r = await call('getWeeklySalesTest', 'staff@nkmro.com', { view: 'stock' });
-  t('B3 일반 김하늘(사무소소장 방식이라 맡은 품목 없음) → ok · 0건 / 본사 일반(4팀 밖) → FORBIDDEN', r.ok && r.data.items.length === 0 && r.mine.n === 0 && (await call('getWeeklySalesTest', 'hq@nkmro.com', { view: 'stock' })).error === 'FORBIDDEN');
+  t('B3 일반 김하늘(사무소소장 방식이라 맡은 품목 없음) → ok · 답할 품목 0건 · 2026-12-09 읽기 전용(viewOnly)으로 내가 구매사담당인 줄만 / 본사 일반(4팀 밖) → FORBIDDEN', r.ok && r.mine.n === 0 && r.viewOnly === true && r.leadView === false && r.data.reports === null && r.data.items.every(function (it) { return String(it.v[8]).trim() === '김하늘' && it.who !== '김하늘'; }) && (await call('getWeeklySalesTest', 'hq@nkmro.com', { view: 'stock' })).error === 'FORBIDDEN');
   r = await call('getWeeklySalesTest', 'mgr@nkmro.com', { view: 'stock', team: '서부' });
   t('B4 담당이 다른 팀 → FORBIDDEN_TEAM', r.error === 'FORBIDDEN_TEAM', r);
   writes = [];
@@ -215,7 +215,7 @@ const FILE = [ST('5601123', '김하늘'), ST('5590871', '박도윤'), PRE('56022
   r = await act('lead.w@nkmro.com', { action: 'stockMode', team: '서부', mode: '고객사담당', year: 2026 });
   t('B14 같은 값 → NO_CHANGES', r.error === 'NO_CHANGES', r);
   r = await call('getWeeklySalesTest', 'staff@nkmro.com', { view: 'stock' });
-  t('B15 방식을 바꿔도 이미 올린 달 답변자는 그대로(김하늘 0건 — 다음 달 자료부터)', r.ok && r.data.items.length === 0, r.data && r.data.items.length);
+  t('B15 방식을 바꿔도 이미 올린 달 답변자는 그대로(김하늘이 답할 품목 0건 — 다음 달 자료부터 · 화면은 읽기 전용)', r.ok && r.mine.n === 0 && r.viewOnly === true, r.mine && r.mine.n);
   r = await call('getWeeklySalesTest', ADMIN, { view: 'stock' });
   t('B16 팀장 보기 assign: 팀장 몫 이름(시트 줄 순서: 없는사람 1·이지훈 1) · 넘길 담당(박도윤·곽민수) · 지정 없음', r.assign && r.assign.buyers.map(function (x) { return x.buyer + x.n; }).join() === '없는사람1,이지훈1' && r.assign.heads.join() === '박도윤,곽민수' && Object.keys(r.assign.map).length === 0, r.assign);
   writes = [];

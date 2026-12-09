@@ -5823,7 +5823,10 @@ async function stockView_(req, res, auth, t0, timings) {
   const mineItems = data ? data.items.filter(function (it) { return myName && it.who === myName; }) : [];
   const myDone = data ? stockPresales.doneMap(f.rows[stockPresales.TAB_PROG], ym, team)[email] || null : null;
   const mine = data ? { n: mineItems.length, filled: mineItems.filter(function (it) { return stockPresales.answered(it.ans, ym, it.kind); }).length, done: !!(myDone && myDone.done), doneAt: myDone && myDone.done ? myDone.at : null } : null;
-  if (data && !leadView) { data.items = mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
+  // 2026-12-09 재홍님: 답변할 품목이 없는 사람(사무소 소장 방식의 일반 직원 등) = 내가 구매사담당인 줄을 읽기로(답변은 소장이 함) — viewOnly
+  const bi = stockPresales.ORIG_COLS.indexOf('구매사담당');
+  const viewOnly = !!(data && !leadView && myName && !mineItems.length);
+  if (data && !leadView) { data.items = viewOnly ? data.items.filter(function (it) { return String(it.v[bi] === undefined || it.v[bi] === null ? '' : it.v[bi]).trim() === myName; }) : mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
   const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
   const status = data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null;
   const fin = ym && team ? stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team) : null; // 3단계 최종 확정
@@ -5831,7 +5834,7 @@ async function stockView_(req, res, auth, t0, timings) {
   if (overdue) overdue.prevFinal = stockPresales.ymParts(ym).month === 1 ? null : !!stockPresales.finalState(f.rows[stockPresales.TAB_PROG], stockPresales.prevYm(ym), team); // 지난달 최종 확정 전이면 화면에 안내(1월은 지난해 파일이라 모름)
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
     isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
-    leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, holidays: f.settings.holidays, canMode: !!team && (isAdmin || isTeamLead),
+    leadView: leadView, viewOnly: viewOnly, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, holidays: f.settings.holidays, canMode: !!team && (isAdmin || isTeamLead),
     status: status, allDone: stockPresales.allDone(status), overdue: overdue, final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
     // 2026-12-07 팀장 [내 입력]: 팀장 몫 품목의 구매사담당 이름별 건수 · 넘길 수 있는 담당 · 지금 지정(다음 달부터 자동)
     assign: data && (isAdmin || isTeamLead) ? { buyers: stockPresales.leadBuyers(data.items, myName), heads: stockPresales.teamHeads(mro.people, team), map: stockPresales.assignMap(f.rows[stockPresales.TAB_ASSIGN])[team] || {} } : null });
