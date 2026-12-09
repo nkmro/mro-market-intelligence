@@ -329,7 +329,7 @@ function normMethod(s, kind) {
 // 줄이 다 찼나(입력 완료 조건): 처리 예정월·처리 방법이 맞는 값, 기타면 미처리 원인도
 function answered(ans, ym, kind) {
   const nm = normMethod(ans['처리 방법'], kind), m = nm.ok ? nm.value : '';
-  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && (METHODS_NEED_REASON.indexOf(m) < 0 || !!cell(ans['미처리 원인']));
+  return !!cell(ans['처리 예정월']) && normMonth(ans['처리 예정월'], ym).ok && !!m && ((METHODS_NEED_REASON.indexOf(m) < 0 && !lockCount(ans)) || !!cell(ans['미처리 원인'])); // 4단계: 🔒 줄도 미처리 원인 필수
 }
 // 그 달·그 팀 사람별 입력 완료(진행 탭 마지막 기록) → { 이메일: { done, at } }
 function doneMap(progRows, ym, team) {
@@ -467,7 +467,71 @@ function leadEmails(people, team, adminEmail) {
   return out.length ? out : [lcs(adminEmail)].filter(Boolean);
 }
 
+// ==== 4단계(2026-12-09 · 설계서 4절): 지난 약속 🔒 ====
+// - 지난달(같은 팀)이 **최종 확정**됐을 때만 봄. 아이템키(+분류)로 지난달 줄을 찾음
+// - 지난달 처리 예정월 ≤ 이번 달인데 이번 달 목록에 또 있음 → 🔒: 지난 약속 예정월 = 지난달 약속(두 번 이상이면 '앞 약속 → 지난 약속'), 밀린 횟수 = 지난달 밀린 횟수 + 1
+//   (담당은 못 고침 · 미처리 원인 필수 — answered)
+// - 지난달 처리 예정월 > 이번 달(아직 약속한 달이 안 옴) → 이번 달 답변이 비어 있으면 지난달 처리 예정월·처리 방법·미처리 원인을 미리 채움
+// - 언제: 이번 달을 올릴 때(지난달이 이미 최종 확정) + 지난달을 최종 확정할 때(이번 달이 이미 올라와 있음) — index.js
+function lockCount(ans) { const n = Number(cell(ans && ans['밀린 횟수'])); return isFinite(n) && n > 0 ? Math.floor(n) : 0; }
+function nextYm(ym) { const p = ymParts(ym); return p.month === 12 ? ymOf(p.year + 1, 1) : ymOf(p.year, p.month + 1); }
+function monNum(v) { const x = /^(\d{2})년(\d{2})월$/.exec(cell(v)); return x ? (2000 + Number(x[1])) * 12 + Number(x[2]) : 0; } // '26년10월' → 비교용 숫자
+function ymNum(ym) { const p = ymParts(ym); return p.year * 12 + p.month; }
+// 지난 약속 글: '26년10월' 또는 '26년09월 → 26년10월'(마지막 두 약속) → 화면 '🔒 10월 예정분' / '🔒 9월 예정 → 10월 예정 · 2번째 밀림'
+function lockChain(prevAns, pm) { const before = lockCount(prevAns) ? cell(prevAns['지난 약속 예정월']).split('→').pop().trim() : ''; return before ? before + ' → ' + pm : pm; }
+// p = { ym, team, itemRows(이번 달이 든 파일 줄), prevRows(지난달이 든 파일 줄 — 1월이면 지난해 파일), prevFinal(지난달 최종 확정 여부) }
+// → { ok, writes:[{ range, values }](재고선매출 탭 안 칸, values = 한 줄), locked, filled, cleared }
+function planCarry(p) {
+  const out = { ok: true, writes: [], locked: 0, filled: 0, cleared: 0 };
+  if (!p.prevFinal || !isYm(p.ym)) return out;
+  const pym = prevYm(p.ym), prev = {};
+  (p.prevRows || []).forEach(function (r) {
+    if (!r || cell(r[0]) !== pym || normTeam(r[1]) !== p.team) return;
+    const ans = {}; ANS_COLS.forEach(function (c) { ans[c] = r[A_IX[c]]; });
+    prev[cell(r[2]) + '|' + cell(r[N_PRE + IX['아이템키']])] = ans;
+  });
+  const cY = colName(A_IX['처리 예정월']), cL = colName(A_IX['지난 약속 예정월']), cN = colName(A_IX['밀린 횟수']);
+  (p.itemRows || []).forEach(function (r, i) {
+    if (!r || cell(r[0]) !== p.ym || normTeam(r[1]) !== p.team || KINDS.indexOf(cell(r[2])) < 0) return;
+    const row = i + 2, kind = cell(r[2]), pa = prev[kind + '|' + cell(r[N_PRE + IX['아이템키']])];
+    const curL = cell(r[A_IX['지난 약속 예정월']]), curN = cell(r[A_IX['밀린 횟수']]);
+    const pmo = pa ? normMonth(pa['처리 예정월'], null) : null, pm = pmo && pmo.ok ? pmo.value : '';
+    if (pm && monNum(pm) <= ymNum(p.ym)) { // 약속한 달이 지났는데 아직 남음 → 🔒
+      const chain = lockChain(pa, pm), n = lockCount(pa) + 1;
+      if (curL !== chain || curN !== String(n)) out.writes.push({ range: cL + row + ':' + cN + row, values: [chain, n] });
+      out.locked++;
+      return;
+    }
+    const emptyAns = !cell(r[A_IX['처리 예정월']]) && !cell(r[A_IX['처리 방법']]);
+    if (pm && emptyAns) { // 아직 약속한 달 전 → 지난달 답변 미리 채움
+      const me = normMethod(pa['처리 방법'], kind);
+      out.writes.push({ range: cY + row + ':' + cN + row, values: [pm, me.ok ? me.value : '', cell(pa['미처리 원인']).slice(0, REASON_MAX), '', ''] });
+      out.filled++;
+      return;
+    }
+    if (curL || curN) { out.writes.push({ range: cL + row + ':' + cN + row, values: ['', ''] }); out.cleared++; } // 다시 계산해 보니 🔒가 아님(예: 지난달 답변이 바뀜)
+  });
+  return out;
+}
+// [예정월 지남] 탭(팀장·관리자): 최근 3개월 담당별 🔒 건수 · 2번 이상 밀린 품목 · 이번 달 🔒 금액. 같은 파일 줄만(1·2월은 지난해 달이 빠짐)
+// → { months:[이번 달, 지난달, 지지난달], people:[{ name, counts:{ ym:n }, twice, remain }], total }
+function overdueView(p) {
+  const months = [p.ym, prevYm(p.ym), prevYm(prevYm(p.ym))], by = {}, order = [];
+  const get = function (name) { if (!by[name]) { by[name] = { name: name, counts: {}, twice: 0, remain: 0 }; months.forEach(function (m) { by[name].counts[m] = 0; }); order.push(name); } return by[name]; };
+  (p.itemRows || []).forEach(function (r) {
+    if (!r || months.indexOf(cell(r[0])) < 0 || normTeam(r[1]) !== p.team || KINDS.indexOf(cell(r[2])) < 0) return;
+    const ans = {}; ANS_COLS.forEach(function (c) { ans[c] = r[A_IX[c]]; });
+    const n = lockCount(ans); if (!n) return;
+    const x = get(cell(ans['답변자']) || '(답변자 없음)'); x.counts[cell(r[0])]++;
+    if (cell(r[0]) === p.ym) { if (n >= 2) x.twice++; x.remain += amountOf(cell(r[2]), r.slice(N_PRE, N_PRE + ORIG_COLS.length)); }
+  });
+  const people = order.map(function (k) { by[k].remain = Math.round(by[k].remain); return by[k]; })
+    .sort(function (a, b) { return b.counts[months[0]] - a.counts[months[0]] || b.twice - a.twice || a.name.localeCompare(b.name, 'ko'); });
+  return { months: months, people: people, total: people.reduce(function (a, x) { return a + x.counts[months[0]]; }, 0) };
+}
+
 module.exports = {
+  lockCount, nextYm, monNum, lockChain, planCarry, overdueView,
   ST_FINAL, ST_UNFINAL, finalState, allDone, planFinal, withProg, personOf, pendingEmails, leadEmails,
   TAB_ASSIGN, assignMap, teamHeads, planAssign, leadBuyers,
   ST_DONE, ST_UNDONE, MODE_KEY_PREFIX, MODE_OFFICE, MODE_BUYER, MODES, DUE_KEY, DUE_DEFAULT, HOLIDAY_KEY, parseHolidays, METHODS, METHODS_BY_KIND, methodsOf, METHOD_OTHER, METHOD_KEEP, METHODS_NEED_REASON, METHOD_ALIAS, REASON_MAX,

@@ -5767,6 +5767,24 @@ async function stockFinalMark_(team, ym, stamp, on) {
 // 팀장·임원·관리자(올리기 권한자 포함) = 보고서 화면, 그 밖의 4팀 회원(담당·일반) = 내 품목 입력 화면
 function stockIsLead_(me, isAdmin, canUpload) { return isAdmin || canUpload || !!(me && me.active && (me.role === '임원' || me.role === '팀장')); }
 // getWeeklySalesTest view=stock
+// ==== 4단계(2026-12-09): 지난 약속 🔒 · 미리 채우기 (lib planCarry) — 같은 잠금 안에서 부름. 실패해도 본 작업(올리기·최종 확정)은 성공 ====
+// cur = 이번 달이 든 파일(stockFile_ 결과) · curId = 그 파일 · prevF = 지난달이 든 파일(같은 파일이면 cur) — 진행 탭에 방금 쓴 줄을 붙인 사본이어도 됨
+async function stockCarry_(curId, cur, prevF, ym, team) {
+  const pym = stockPresales.prevYm(ym), T = stockPresales.TAB_ITEMS;
+  const plan = stockPresales.planCarry({ ym: ym, team: team, itemRows: cur.rows[T], prevRows: prevF.rows[T], prevFinal: !!stockPresales.finalState(prevF.rows[stockPresales.TAB_PROG], pym, team) });
+  const out = { locked: plan.locked, filled: plan.filled, cleared: plan.cleared, written: 0 };
+  if (!plan.writes.length) return out;
+  out.written = await perfBatchWrite_(curId, plan.writes.map(function (w) { return { range: competency.quoteTab(T) + '!' + w.range, values: [w.values] }; }));
+  return out;
+}
+// 1월이면 지난해 파일(12월 자료)을 읽음 · 아니면 같은 파일(f) 그대로
+async function stockPrevFile_(client, mro, ym, f) {
+  if (stockPresales.ymParts(ym).month !== 1) return f;
+  const id = weeklySales.findFileId(mro.settingRows, stockPresales.ymParts(ym).year - 1);
+  if (!id) return null;
+  const pf = await stockFile_(client, id);
+  return pf.ok ? pf : null;
+}
 async function stockView_(req, res, auth, t0, timings) {
   const b = req.body || {};
   const fail = function (error, extra) { res.status(200).json(Object.assign({ ok: false, serverMs: Date.now() - t0, timings, error: error }, extra || {})); };
@@ -5809,10 +5827,12 @@ async function stockView_(req, res, auth, t0, timings) {
   const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
   const status = data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null;
   const fin = ym && team ? stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team) : null; // 3단계 최종 확정
+  const overdue = data && leadView ? stockPresales.overdueView({ itemRows: f.rows[stockPresales.TAB_ITEMS], ym: ym, team: team }) : null; // 4단계 [예정월 지남] 탭
+  if (overdue) overdue.prevFinal = stockPresales.ymParts(ym).month === 1 ? null : !!stockPresales.finalState(f.rows[stockPresales.TAB_PROG], stockPresales.prevYm(ym), team); // 지난달 최종 확정 전이면 화면에 안내(1월은 지난해 파일이라 모름)
   res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
     isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
     leadView: leadView, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, holidays: f.settings.holidays, canMode: !!team && (isAdmin || isTeamLead),
-    status: status, allDone: stockPresales.allDone(status), final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
+    status: status, allDone: stockPresales.allDone(status), overdue: overdue, final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
     // 2026-12-07 팀장 [내 입력]: 팀장 몫 품목의 구매사담당 이름별 건수 · 넘길 수 있는 담당 · 지금 지정(다음 달부터 자동)
     assign: data && (isAdmin || isTeamLead) ? { buyers: stockPresales.leadBuyers(data.items, myName), heads: stockPresales.teamHeads(mro.people, team), map: stockPresales.assignMap(f.rows[stockPresales.TAB_ASSIGN])[team] || {} } : null });
 }
@@ -5889,6 +5909,10 @@ async function stockAction_(client, b, email, isAdmin, nowMs, timings) {
     try {
       const f2 = await stockFile_(client, mro.fileId);
       if (f2.ok) {
+        try { // 4단계: 지난달이 최종 확정돼 있으면 🔒·미리 채우기
+          const pf = await stockPrevFile_(client, mro, chk.ym, f2);
+          if (pf) for (const tp of plan.teams) after['carry_' + tp.team] = await stockCarry_(mro.fileId, f2, pf, chk.ym, tp.team);
+        } catch (e) { console.error('[stockUpload] 지난 약속 실패(올리기는 성공): ' + e); }
         const ans2 = stockAnswerer_(mro.people, f2.settings, f2.rows[stockPresales.TAB_ASSIGN]);
         for (const tp of plan.teams) {
           const t = tp.team, v2 = stockPresales.buildView({ ym: chk.ym, team: t, itemRows: f2.rows[stockPresales.TAB_ITEMS], sumRows: [], answerer: ans2 });
@@ -6018,7 +6042,19 @@ async function stockAnswerAction_(client, b, email, isAdmin, nowMs, timings) {
       if (n !== plan.write.values.length) return { ok: false, error: 'PARTIAL_WRITE', updatedCells: n };
       const todo = await stockTodoSync_(team, ym, year, status, mro.people, on, nowMs);
       const exec = await stockFinalMark_(team, ym, stamp, on);
-      return { ok: true, final: on, at: stamp, todo: todo, exec: exec };
+      let carry = null; // 4단계: 다음 달이 이미 올라와 있으면 그 달에 🔒·미리 채우기(다음 달이 1월이면 다음 해 파일). 취소는 다음 달을 그대로 둠
+      if (on) {
+        try {
+          const nym = stockPresales.nextYm(ym), sameFile = stockPresales.ymParts(nym).year === year;
+          const nid = sameFile ? mro.fileId : weeklySales.findFileId(mro.settingRows, year + 1);
+          const nf = !nid ? null : sameFile ? f : await stockFile_(client, nid);
+          if (nf && nf.ok && (nf.rows[stockPresales.TAB_ITEMS] || []).some(function (r) { return r && String(r[0] || '').trim() === nym && stockPresales.normTeam(r[1]) === team; })) {
+            const pf = { rows: Object.assign({}, f.rows) }; pf.rows[stockPresales.TAB_PROG] = stockPresales.withProg(progRows, plan.write.values);
+            carry = await stockCarry_(nid, nf, pf, nym, team);
+          }
+        } catch (e) { console.error('[stockFinal] 다음 달 지난 약속 실패(최종 확정은 성공): ' + e); }
+      }
+      return { ok: true, final: on, at: stamp, todo: todo, exec: exec, carry: carry };
     }
     return { ok: false, error: 'BAD_ACTION' };
   } finally {
