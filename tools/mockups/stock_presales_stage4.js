@@ -143,6 +143,12 @@ async function answerAll(ym, fn) {
   await p.evaluate(function () { sp_.myTab = '선매출'; spRender_(); }); await p.waitForTimeout(300);
   console.log('PRE TAB ' + await p.evaluate(function () { return [!!document.querySelector('.sp-bulk'), document.querySelectorAll('#stock-view .iv-input .iv-chk').length, [...document.querySelectorAll('#sp-bk-met option')].map(function (o) { return o.textContent; }).join('/')]; }));
   await band(p, '박도윤 — 선매출 탭에도 같은 선택 칸·한 번에 넣기(처리 방법 목록은 잡이익)'); await shot(p, 's4_1d_bulk_pre.png', '#stock-view'); await p.close();
+  // 2026-12-09 휴대폰(390px) 한 번에 넣기 줄
+  p = await open(b, D, 390); await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .iv-input');
+  await p.click('#stock-view tr.iv-lockrow >> nth=0 >> .iv-chk'); await p.click('#stock-view tr.iv-lockrow >> nth=1 >> .iv-chk');
+  await p.evaluate(function () { sp_.sel = {}; spSelAll_(false); const k = spBulkRows_().filter(function (it) { return spVal_(it).lock; }).slice(0, 2); k.forEach(function (it) { sp_.sel[spKey_(it)] = true; }); spRender_(); document.querySelectorAll('.header-stack').forEach(function (h) { h.style.position = 'static'; }); });
+  const bb = await p.$eval('.iv-panel', function (e) { e.scrollIntoView(); const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + window.scrollY }; });
+  await p.screenshot({ path: path.join(OUT, 's4_5_mobile_bulk.png'), fullPage: true, clip: { x: 0, y: Math.max(0, bb.y - 70), width: 390, height: 420 } }); console.log('shot s4_5_mobile_bulk.png'); await p.close();
   p = await open(b, A); await p.evaluate(function () { switchView('stock'); }); await p.waitForSelector('#stock-view .notif-tabs');
   await p.evaluate(function () { spTab_('지남'); }); await p.waitForTimeout(400);
   await band(p, '주재홍(동부 팀장) 11월 — [예정월 지남] 탭: 담당별 "약속 못 지킨" 기록(최근 3개월) + 🔒 품목 목록');
