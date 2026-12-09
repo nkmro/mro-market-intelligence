@@ -8394,6 +8394,7 @@ function cfErr_(res) {
   return wkErr_(res);
 }
 function cfN_(n) { return (n === null || n === undefined || !isFinite(n)) ? '—' : Math.round(n).toLocaleString('ko-KR'); }
+function cfMgn_(p, s) { return isFinite(p) ? cfPct_(p, s) : '—'; } // 2026-12-09 재홍님: 구매사별 표에 이익률(이익 실적 ÷ 매출 실적) — PDF 이익률(cfOutPct_)·요약 칸과 같은 버림
 function cfPct_(a, b) { return (b > 0 && a !== null && a !== undefined) ? (Math.floor(Math.round(a / b * 1e10) / 1e10 * 1000) / 10).toFixed(1) + '%' : '—'; }
 function cfRate_(a, b, cls) { const t = cfPct_(a, b); return `<td class="${cls || ''} cf-rate ${t === '—' ? '' : (a >= b ? 'up' : 'dn')}">${t}</td>`; }
 function cfLen_(s) { return Array.from(String(s || '').trim()).length; }
@@ -8547,29 +8548,29 @@ function cfOutZip_(files) { // files = [[이름, 글자]] → 압축 없이(저�
 }
 function cfOutXlsx_(info, rows) {
   const x = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
-  const C = 'ABCDEFGH';
+  const C = 'ABCDEFGHI'; // 2026-12-09 H = 이익률(이익 실적 ÷ 매출 실적 · PDF와 같게) · I = 비고
   // 스타일 번호: 1 제목 · 2 머리 · 3 글자 · 4 숫자 · 5 % · 6~8 묶음(글자·숫자·%) · 9 비고 · 10~12 합계 · 13~15 전사 합계 · 16 팀 제목 · 17 고객사(들여쓰기) · 18 안내
   const st = { grp: [6, 7, 8], sub: [17, 4, 5], tot: [10, 11, 12], all: [13, 14, 15] };
   let r = 0; const out = [], merges = [];
   const str = function (c, v, s) { return `<c r="${c}${r}" t="inlineStr" s="${s}"><is><t xml:space="preserve">${x(v)}</t></is></c>`; };
   const num = function (c, v, s) { return v === null || v === undefined || !isFinite(v) ? `<c r="${c}${r}" s="${s}"/>` : `<c r="${c}${r}" s="${s}"><v>${v}</v></c>`; };
   const row = function (cells, ht) { r++; out.push(`<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells()}</row>`); };
-  row(function () { return str('A', info.title, 1); }, 24); merges.push('A1:H1');
-  row(function () { return str('A', '매출마감월 기준 · 단위 천원 · ' + (info.mode === 'all' ? '모든 고객사' : '취합 고객사') + ' · 최종 확정 ' + info.finals.join(', ') + (info.skipped.length ? ' · 최종 확정 전이라 빠진 팀: ' + info.skipped.join('·') : '') + ' · 출력 ' + info.stamp, 18); }); merges.push('A2:H2');
-  row(function () { return str('A', '구매사명', 2) + str('B', '매출', 2) + str('C', '', 2) + str('D', '', 2) + str('E', '이익', 2) + str('F', '', 2) + str('G', '', 2) + str('H', '비고', 2); });
-  row(function () { return str('A', '', 2) + str('B', '계획', 2) + str('C', '실적', 2) + str('D', '달성률', 2) + str('E', '계획', 2) + str('F', '실적', 2) + str('G', '달성률', 2) + str('H', '', 2); });
-  merges.push('A3:A4', 'B3:D3', 'E3:G3', 'H3:H4');
+  row(function () { return str('A', info.title, 1); }, 24); merges.push('A1:I1');
+  row(function () { return str('A', '매출마감월 기준 · 단위 천원 · ' + (info.mode === 'all' ? '모든 고객사' : '취합 고객사') + ' · 최종 확정 ' + info.finals.join(', ') + (info.skipped.length ? ' · 최종 확정 전이라 빠진 팀: ' + info.skipped.join('·') : '') + ' · 출력 ' + info.stamp, 18); }); merges.push('A2:I2');
+  row(function () { return str('A', '구매사명', 2) + str('B', '매출', 2) + str('C', '', 2) + str('D', '', 2) + str('E', '이익', 2) + str('F', '', 2) + str('G', '', 2) + str('H', '이익률', 2) + str('I', '비고', 2); });
+  row(function () { return str('A', '', 2) + str('B', '계획', 2) + str('C', '실적', 2) + str('D', '달성률', 2) + str('E', '계획', 2) + str('F', '실적', 2) + str('G', '달성률', 2) + str('H', '', 2) + str('I', '', 2); });
+  merges.push('A3:A4', 'B3:D3', 'E3:G3', 'H3:H4', 'I3:I4');
   rows.forEach(function (d) {
-    if (d.lv === 'team') { row(function () { return str('A', d.name, 16); }); merges.push('A' + r + ':H' + r); return; }
+    if (d.lv === 'team') { row(function () { return str('A', d.name, 16); }); merges.push('A' + r + ':I' + r); return; }
     const s = st[d.lv] || st.sub, sub = d.lv === 'sub';
     row(function () {
       return str('A', d.name, s[0]) + num('B', sub ? null : d.ps, s[1]) + num('C', d.s, s[1]) + num('D', sub ? null : cfOutRate_(d.s, d.ps), s[2]) +
-        num('E', sub ? null : d.pp, s[1]) + num('F', d.p, s[1]) + num('G', sub ? null : cfOutRate_(d.p, d.pp), s[2]) + (d.note ? str('H', d.note, 9) : `<c r="H${r}" s="${d.lv === 'tot' ? 10 : d.lv === 'all' ? 13 : sub ? 3 : 9}"/>`);
+        num('E', sub ? null : d.pp, s[1]) + num('F', d.p, s[1]) + num('G', sub ? null : cfOutRate_(d.p, d.pp), s[2]) + num('H', cfOutRate_(d.p, d.s), s[2]) + (d.note ? str('I', d.note, 9) : `<c r="I${r}" s="${d.lv === 'tot' ? 10 : d.lv === 'all' ? 13 : sub ? 3 : 9}"/>`);
     });
   });
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" zoomScale="100"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
-    `<cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="3" width="13" customWidth="1"/><col min="4" max="4" width="9" customWidth="1"/><col min="5" max="6" width="12" customWidth="1"/><col min="7" max="7" width="9" customWidth="1"/><col min="8" max="8" width="60" customWidth="1"/></cols>` +
+    `<cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="3" width="13" customWidth="1"/><col min="4" max="4" width="9" customWidth="1"/><col min="5" max="6" width="12" customWidth="1"/><col min="7" max="8" width="9" customWidth="1"/><col min="9" max="9" width="60" customWidth="1"/></cols>` +
     `<sheetData>${out.join('')}</sheetData><mergeCells count="${merges.length}">${merges.map(function (m) { return `<mergeCell ref="${m}"/>`; }).join('')}</mergeCells>` +
     `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
   const B = '<border><left style="thin"><color rgb="FFCFCCC4"/></left><right style="thin"><color rgb="FFCFCCC4"/></right><top style="thin"><color rgb="FFCFCCC4"/></top><bottom style="thin"><color rgb="FFCFCCC4"/></bottom><diagonal/></border>';
@@ -8745,13 +8746,13 @@ function cfGroupNote_(g, gi, d) {
   return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` : '<span class="pf-mut">—</span>';
 }
 function cfTable_(d, totLabel) {
-  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t cf-t"><tr class="wk-h1"><th class="sticky" rowspan="2">구매사명</th><th colspan="3" class="grp">매출액 (천원)</th><th colspan="3" class="grp">매출이익 (천원)</th><th rowspan="2">비고 <small>(묶음마다 · 확정 전 ${d.minNote}자 이상)</small></th></tr><tr class="wk-h2"><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr>`;
+  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t cf-t"><tr class="wk-h1"><th class="sticky" rowspan="2">구매사명</th><th colspan="3" class="grp">매출액 (천원)</th><th colspan="3" class="grp">매출이익 (천원)</th><th rowspan="2" title="이익 실적 ÷ 매출 실적">이익률</th><th rowspan="2">비고 <small>(묶음마다 · 확정 전 ${d.minNote}자 이상)</small></th></tr><tr class="wk-h2"><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr>`;
   const only = cf_.only || '';
   d.groups.forEach(function (g, gi) {
     if (only === 'loose' && !g.unlinked) return; // 2026-12-01 '한눈에'로 고른 줄만(묶음 번호 gi는 그대로 → 비고 저장 영향 없음)
     if (only && only !== 'loose' && !g.subs.some(cfSubPick_)) return;
-    if (g.unlinked) { h += `<tr><td class="l sticky grp cf-loose">⚠ ${escapeHtml(g.name)} (${g.subs.length}곳)</td><td class="grp cf-loose" colspan="7" style="text-align:left;font-weight:400">주간 고객사와 연결되면 그 묶음 아래로 옮겨져요 · 팀장이 위에서 연결</td></tr>`; }
-    else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp pl">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp pl">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
+    if (g.unlinked) { h += `<tr><td class="l sticky grp cf-loose">⚠ ${escapeHtml(g.name)} (${g.subs.length}곳)</td><td class="grp cf-loose" colspan="8" style="text-align:left;font-weight:400">주간 고객사와 연결되면 그 묶음 아래로 옮겨져요 · 팀장이 위에서 연결</td></tr>`; }
+    else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp pl">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp pl">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="grp">${cfMgn_(g.profit, g.sales)}</td><td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
     g.subs.forEach(function (s) {
       if (only !== 'loose' && !cfSubPick_(s)) return;
       const ed = cfCanEdit_(s, d), k = cfAttr_(s.name);
@@ -8763,13 +8764,13 @@ function cfTable_(d, totLabel) {
       } else {
         pv = cfN_(s.profit) + (s.edited ? `<span class="cf-orig chg">시스템 ${cfN_(s.sysProfit)}</span>` : '');
       }
-      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="l cf-notecell">${re}</td></tr>`;
+      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell">${re}</td></tr>`;
     });
   });
   const t = d.total;
   const totN = d.groups.reduce(function (n, g) { return n + (g.unlinked ? g.subs.length : 1); }, 0); // 2026-11-30 주간 입력 합계처럼 '○곳'(주간 고객사 묶음 수, 연결 안 된 곳은 하나씩)
   if (only) return h + '</table></div>'; // 골라 보는 중에는 합계 줄을 숨김(일부만 보이므로 헷갈리지 않게)
-  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)} <span class="wi-totn">${totN}곳</span></td><td class="tot pl">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot pl">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot"></td></tr>`;
+  h += `<tr><td class="l tot sticky">${escapeHtml(totLabel)} <span class="wi-totn">${totN}곳</span></td><td class="tot pl">${cfN_(t.planSales)}</td><td class="tot">${cfN_(t.sales)}</td>${cfRate_(t.sales, t.planSales, 'tot')}<td class="tot pl">${cfN_(t.planProfit)}</td><td class="tot">${cfN_(t.profit)}</td>${cfRate_(t.profit, t.planProfit, 'tot')}<td class="tot">${cfMgn_(t.profit, t.sales)}</td><td class="tot"></td></tr>`;
   return h + '</table></div>';
 }
 // 고객사 연결(2026-11-25): 연결 안 된 곳 — 그 팀 팀장·관리자가 고르고 [연결 저장]. 연결 탭에 남아 다음 달부터 자동
