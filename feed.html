@@ -9429,7 +9429,7 @@ function spBulkHtml_(list) {
     + `<input class="iv-in" id="sp-bk-mon" style="width:84px" placeholder="${spNextMonthEx_(ym)}" title="처리 예정월 — 누르면 달 고르기 · 예: ${spNextMonthEx_(ym)} (2612·12월도 돼요)" autocomplete="off" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)" onblur="const m = spNormMonth_(this.value, sp_.res.ym); if (m.ok && m.value) this.value = m.value;">`
     + `<select class="iv-in" id="sp-bk-met" style="width:96px"><option value="">처리 방법</option>${spMethods_(sp_.myTab).map(function (m) { return `<option>${m}</option>`; }).join('')}</select>`
     + `<input class="iv-in" id="sp-bk-rsn" style="width:180px" maxlength="100" placeholder="미처리 원인">`
-    + `<button type="button" class="pf-btn pri" id="sp-bk-go" ${n ? '' : 'disabled'} onclick="spBulk_()">넣기</button>${n ? `<button type="button" class="pf-btn" onclick="spSelAll_(false)">고르기 풀기</button>` : ''}<span class="pf-mut sp-bulk-n">빈 칸은 그대로 둬요 · 넣은 뒤 [저장]</span></div>`;
+    + `<button type="button" class="pf-btn pri" id="sp-bk-go" ${n ? '' : 'disabled'} onclick="spBulk_()">넣기</button>${n ? `<button type="button" class="pf-btn" onclick="spSelAll_(false)">고르기 풀기</button>` : ''}<span class="pf-mut sp-bulk-n">빈 칸은 그대로 둬요 · 넣은 뒤 [저장]</span>${spXlBtn_('margin-left:auto')}</div>`;
 }
 function spSelSync_() { const n = spSelN_(), el = document.getElementById('sp-seln'), go = document.getElementById('sp-bk-go'); if (el) el.textContent = n; if (go) go.disabled = !n; }
 function spSel_(el) { const k = el.dataset.k; if (el.checked) sp_.sel[k] = true; else delete sp_.sel[k]; spSelSync_(); }
@@ -9445,6 +9445,52 @@ function spBulk_() {
   sp_.msg = { ok: true, text: '✓ ' + rows.length + '줄에 넣었어요(' + [mon, met, rsn ? '미처리 원인' : ''].filter(Boolean).join(' · ') + '). 아래 [저장]을 눌러야 저장돼요.' };
   spRender_();
 }
+// 2026-12-09 재홍님: 내 품목 엑셀 받기 — 한 번에 넣기 줄 오른쪽(완료·최종 확정 뒤엔 안내 줄 오른쪽). 재고·선매출 시트 2장, 화면에 보이는 값 그대로(저장 전 고친 값 포함)
+// 칸 순서 = 아이템키 → 지난 약속 → 처리 예정월 → 처리 방법 → 미처리 원인 → 원본 칸(실적부서 포함) — 처리 예정월부터 3칸을 그대로 복사해 앱 첫 칸에 붙여넣을 수 있게
+function spXlBtn_(style) { return `<button type="button" class="pf-btn" style="${style}" onclick="spXlMine_()" title="내 재고·선매출 품목을 엑셀(.xlsx)로 받아요 · 재고·선매출 시트 2장 · 저장 전 고친 값도 화면 그대로">📥 엑셀 받기</button>`; }
+function spXlMine_() {
+  const r = sp_.res; if (!r || !r.data) return;
+  const raw = SP_COLS_.filter(function (c) { return c !== '아이템키'; }), head = ['아이템키', '지난 약속', '처리 예정월', '처리 방법', '미처리 원인'].concat(raw);
+  const sheets = ['재고', '선매출'].map(function (kind) {
+    const rows = r.data.items.filter(function (it) { return it.who === r.myName && it.kind === kind; }).map(function (it) {
+      const v = spVal_(it), n = spLockN_(it.ans), lk = n ? spCell_(it.ans['지난 약속 예정월']) + (n >= 2 ? ' (' + n + '번 밀림)' : '') : '';
+      return [spCell_(it.v[0]), lk, spNormMonth_(v.month, r.ym).value || spCell_(v.month), spCell_(v.method), spCell_(v.reason)].concat(raw.map(function (c) {
+        const x = it.v[SP_COLS_.indexOf(c)], t = spCell_(x);
+        if (t !== '' && (SP_NUM_.indexOf(c) >= 0 || c === '이익율') && isFinite(Number(t.replace(/,/g, '')))) return { n: Number(t.replace(/,/g, '')), pct: c === '이익율' && Math.abs(Number(t)) <= 1 };
+        return t;
+      }));
+    });
+    return { name: kind, head: head, rows: rows };
+  });
+  cfOutSave_(spXlsx_(sheets), '재고선매출_' + r.ym.replace('-', '') + '_' + r.myName + '.xlsx');
+}
+// .xlsx 여러 시트(머리줄 1줄 + 표) — 확정 실적의 zip 만들기(cfOutZip_)를 씀. 칸 = 글자 또는 { n: 숫자, pct: % 여부 }. 5단계 팀 출력도 이걸 씀
+function spXlsx_(sheets) {
+  const x = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  const col = function (i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const cell = function (ref, v, head) {
+    if (v && typeof v === 'object') return `<c r="${ref}" s="${v.pct ? 4 : 3}"><v>${v.n}</v></c>`;
+    return v === '' || v == null ? `<c r="${ref}" s="${head ? 1 : 2}"/>` : `<c r="${ref}" t="inlineStr" s="${head ? 1 : 2}"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  };
+  const xml = sheets.map(function (sh) {
+    const w = sh.head.map(function (h, i) { const len = Math.max.apply(null, [String(h).length * 2].concat(sh.rows.map(function (rw) { const v = rw[i]; return v && typeof v === 'object' ? 12 : String(v == null ? '' : v).length * 1.6; }))); return `<col min="${i + 1}" max="${i + 1}" width="${Math.min(40, Math.max(8, Math.round(len + 2)))}" customWidth="1"/>`; }).join('');
+    const body = [sh.head].concat(sh.rows).map(function (rw, ri) { return `<row r="${ri + 1}">${rw.map(function (v, ci) { return cell(col(ci) + (ri + 1), v, ri === 0); }).join('')}</row>`; }).join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols>${w}</cols><sheetData>${body}</sheetData>${sh.rows.length ? `<autoFilter ref="A1:${col(sh.head.length - 1)}${sh.rows.length + 1}"/>` : ''}</worksheet>`;
+  });
+  const B = '<border><left style="thin"><color rgb="FFCFCCC4"/></left><right style="thin"><color rgb="FFCFCCC4"/></right><top style="thin"><color rgb="FFCFCCC4"/></top><bottom style="thin"><color rgb="FFCFCCC4"/></bottom><diagonal/></border>';
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>`
+    + `<fonts count="2"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><color rgb="FF3A2F6E"/><name val="맑은 고딕"/></font></fonts>`
+    + `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFECE6F3"/></patternFill></fill></fills>`
+    + `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`
+    + `<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyBorder="1" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyBorder="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return cfOutZip_([
+    ['[Content_Types].xml', `${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${xml.map(function (_, i) { return `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`; }).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${H}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(function (sh, i) { return `<sheet name="${x(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`; }).join('')}</sheets>${(function () { const d = sheets.map(function (sh, i) { return sh.rows.length ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${x(sh.name)}'!$A$1:$${col(sh.head.length - 1)}$${sh.rows.length + 1}</definedName>` : ''; }).join(''); return d ? '<definedNames>' + d + '</definedNames>' : ''; })()}</workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${xml.map(function (_, i) { return `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`; }).join('')}<Relationship Id="rId${xml.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', styles]].concat(xml.map(function (s, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', s]; })));
+}
 function spNextMonthEx_(ym) { if (!ym) return '26년12월'; let y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + 1; if (m > 12) { m = 1; y++; } return String(y).slice(2) + '년' + String(m).padStart(2, '0') + '월'; }
 // 내 입력 본문(담당 화면·팀장 [내 입력] 탭): 재고/선매출 탭 · 붙여넣기 안내 · 표 · 아래 [저장]·[입력 완료]
 function spMyBody_(r, items) {
@@ -9452,7 +9498,7 @@ function spMyBody_(r, items) {
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px;flex-wrap:nowrap">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint" style="min-width:0">📋 엑셀에서 [처리 예정월·처리 방법·미처리 원인] 여러 줄 복사 → 첫 칸에 붙여넣기 · 미처리 원인 필수: 기타·보관 중(어디에)·상계(상계 아이템키)</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px;flex-wrap:nowrap">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint" style="min-width:0">📋 엑셀에서 [처리 예정월·처리 방법·미처리 원인] 여러 줄 복사 → 첫 칸에 붙여넣기 · 미처리 원인 필수: 기타·보관 중(어디에)·상계(상계 아이템키)</span>'}${ro ? spXlBtn_('margin-left:auto') : ''}${spWideBtn_(wide, ro ? '' : 'margin-left:auto')}</div>`;
   if (!ro) h += spBulkHtml_(items.filter(function (it) { return it.kind === sp_.myTab; }));
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
