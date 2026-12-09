@@ -874,7 +874,8 @@ font-size: 13px; padding: 2px 4px; display: none;
 .iv-topscroll { overflow-x: auto; overflow-y: hidden; height: 12px; margin-bottom: 2px; } .iv-topscroll > div { height: 1px; } .iv-topscroll::-webkit-scrollbar { height: 10px; } .iv-topscroll::-webkit-scrollbar-thumb { background: #c9c3dc; border-radius: 5px; } .iv-topscroll::-webkit-scrollbar-track { background: #f1eff6; border-radius: 5px; } /* 2026-12-07 재고/선매출 표 위 가로 막대 */
 .iv-clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .iv-clip.n { width: var(--iv-w-n, 300px); } .iv-clip.s { width: var(--iv-w-s, 300px); } /* 2026-12-07 주문품명·규격 폭 고정 + … */
 .iv-mini th.iv-rs { position: relative; } .iv-grip { position: absolute; right: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 4; } .iv-grip:hover { background: rgba(91, 63, 166, .28); } /* 머리글 오른쪽 끝을 끌어 폭 조절 */
-.iv-input .iv-in { min-width: 0; } .iv-input .iv-mon { width: 96px; } .iv-input select.iv-in { width: 118px; } .iv-input .iv-rsn { width: 160px; }
+.iv-input .iv-in { min-width: 0; } .iv-input .iv-mon { width: 80px; } .iv-input select.iv-in { width: 92px; padding-right: 2px; } .iv-input .iv-rsn { width: 150px; } /* 2026-12-09 재홍님: 고정 칸(답 4칸) 최대한 좁게 */
+.iv-t th.iv-ah, .iv-t td.iv-ans { padding-left: 6px !important; padding-right: 6px !important; }
 .iv-t .sp-frz, .iv-mini .sp-frz { position: sticky; z-index: 1; } .iv-mini th.sp-frz { z-index: 2; } .wk-scroll tr.wk-h1 th.sp-frz { z-index: 4; } /* 머리줄 고정 칸이 다른 머리 칸(z 2) 위로 */ .iv-t td.sp-frz:not(.iv-ans) { background: var(--card); } .iv-t .sp-frz-end { box-shadow: 4px 0 6px -3px rgba(60, 40, 120, .25); }
 .iv-input td.iv-bad .iv-in { border-color: #d64545; background: #fff6f6; } .iv-red { color: var(--danger); } .iv-left { background: #d64545; color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; margin-left: 4px; }
 .iv-hint { font-size: 12.5px; color: #34508a; background: #eef3fd; border-radius: 8px; padding: 6px 10px; } .iv-mytabs { margin-top: 12px; }
@@ -934,9 +935,12 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 body.sp-wide #confirmed-view .pf-wrap { max-width: none; }
 .wk-fold { margin-left: 8px; border: 1px solid var(--border); background: var(--card); color: var(--accent); border-radius: 999px; font-size: 12px; font-weight: 600; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
 .sp-final { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: #f4f2f8; border: 1px solid #e2dcef; font-size: 13.5px; }
+.sp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin: 0 0 8px; background: #f6f3fb; border: 1px solid #e2dcef; border-radius: 10px; font-size: 13px; } .sp-bulk-k { font-weight: 600; margin-right: 2px; } .sp-bulk .pf-btn { padding: 5px 12px; } .sp-bulk-n { font-size: 12px; } .iv-t th.iv-ck, .iv-t td.iv-ck { width: 30px; min-width: 30px; text-align: center; padding: 0 4px !important; } .iv-chk { width: 16px; height: 16px; cursor: pointer; vertical-align: middle; } /* 2026-12-09 한 번에 넣기 */
+.sp-lk { white-space: nowrap; } .sp-lk s { font-weight: 700; color: #b42318; text-decoration-thickness: 2px; } .sp-lk s.o { color: #d9a3a3; font-weight: 600; margin-right: 4px; } .sp-lk s.x2 { background: #b42318; color: #fff; text-decoration-color: #fff; border-radius: 5px; padding: 0 5px; } .sp-lk i { font-style: normal; font-size: 11px; font-weight: 700; color: #b42318; margin-left: 3px; } /* 2026-12-09 4단계 지난 약속(A안: 지운 달) */
+.wk-t tr.iv-lockrow > td { background: #fff6f6; } .sp-od { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; background: #fff; } .sp-od table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .sp-od th { font-weight: 600; color: var(--text-muted); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--border); } .sp-od th:first-child, .sp-od td:first-child { text-align: left; } .sp-od td { text-align: right; padding: 8px 10px; border-bottom: 1px solid #f0eef5; } .sp-od tr:last-child td { border-bottom: 0; } .sp-od .hot { background: #fdeaea; color: #b42318; font-weight: 700; border-radius: 6px; padding: 1px 7px; } .sp-od .hot2 { background: #b42318; color: #fff; font-weight: 700; border-radius: 6px; padding: 1px 8px; }
 .sp-final.ready { background: #eef7f1; border-color: #cfe7d7; } .sp-final.ok { background: #eef7f1; border-color: #cfe7d7; color: #1f6b3f; font-weight: 700; } .sp-final small { font-weight: 400; color: var(--text-muted); } .sp-final .btn-primary { margin: 0; }
 .sp-widebox { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; } .sp-widebox small { font-size: 11px; color: var(--text-muted); }
-.sp-rsn { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.sp-rsn { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .iv-modetxt { font-size: 12px; color: var(--text-muted); } .iv-modetxt b { color: var(--text); font-weight: 600; }
 .cf-src { font-size: 12px; color: var(--text-muted); margin: 2px 0 6px; text-align: left; } .cf-src b { color: var(--text); font-weight: 600; }
 .cf-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0 4px; } .cf-tools .pf-btn { margin: 0; } .cf-tools-k { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-right: 2px; }
@@ -986,7 +990,9 @@ body.sp-wide #confirmed-view .pf-wrap { max-width: none; }
 .wk-dot { color: var(--text-muted); }
 @media (max-width: 768px) {
 .wk-top { flex-wrap: wrap; gap: 8px; } .wk-title { flex: 1; min-width: 0; font-size: 18px; }
-.wk-meta { display: flex; width: 100%; justify-content: center; align-items: center; gap: 8px; }
+.wk-meta { display: flex; width: 100%; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; } .wk-meta .wk-due { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .wk-due-x { display: none; } /* 2026-12-09 재홍님: 휴대폰 — 배지는 한 줄(넘치면 다음 줄로 통째) · 올린 시각·사람은 PC만 */
+.cf-tools { gap: 5px; } .cf-tools-k { display: none; } .cf-tools .pf-btn { font-size: 12.5px; padding: 7px 9px; white-space: nowrap; } .cf-lg { display: none; } /* 휴대폰: 관리 줄 버튼을 짧은 이름으로 한 줄에 */
+.sp-final, .sp-final.ok, .sp-final.ready { flex-wrap: nowrap; align-items: center; } .sp-final > .pf-mut { min-width: 0; } .sp-final.ok { white-space: nowrap; } .sp-final.ok small { white-space: normal; } .sp-final.ok small, .sp-final.ready > span { min-width: 0; } .sp-final .pf-btn, .sp-final .btn-primary { flex-shrink: 0; white-space: nowrap; padding: 7px 10px; font-size: 12.5px; } /* 휴대폰: 최종 확정 칸 버튼을 글 옆에(다음 줄로 안 밀리게) */
 .wk-step span { font-size: 10.5px; }
 .pf-mycard.wk-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 6px; align-items: start; text-align: center; }
 .wk-sum .pf-big { font-size: 18px; } .wk-sum .pf-big2 { font-size: 22px; line-height: 27px; } .wk-sum .pf-mut { font-size: 11px; }
@@ -8673,9 +8679,9 @@ function cfSubPick_(s) { const k = cf_.only; return !k || (k === 'edited' && (s.
 function cfTools_(d, r) {
   const b = [];
   // 2026-12-07 재홍님: 강조 — 이 달이 최종 확정되면 다음 할 일은 다음 달 파일 올리기라 보라색, 확정 전에는 '다시 올리기'라 보통 버튼
-  if (r.isAdmin) b.push(`<label class="pf-btn${d.final ? ' pri cf-up3d' : ''}" title="MP에서 내려받은 매출마감 엑셀(.xlsx) · 파일 안 팀을 한 번에 · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요">📄 매출마감 엑셀 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label>`);
-  if (r.canLink && !cf_.relink) b.push(`<button type="button" class="pf-btn" onclick="cfRelink_(true)" title="시스템 고객사가 어느 주간 고객사 묶음에 들어가는지 바꿔요">🔗 고객사 연결 고치기</button>`);
-  if (d.final && cfOutScope_(r) && !cf_.out) b.push(`<button type="button" class="pf-btn" onclick="cfOutOpen_(true)" title="최종 확정된 숫자를 A4 인쇄(PDF)나 엑셀 파일로 받아요">📄 PDF·엑셀 출력</button>`); // 2026-12-08 재홍님: 요약 밑에서 이 줄로
+  if (r.isAdmin) b.push(`<label class="pf-btn${d.final ? ' pri cf-up3d' : ''}" title="MP에서 내려받은 매출마감 엑셀(.xlsx) · 파일 안 팀을 한 번에 · 같은 달을 다시 올리면 바뀐 고객사만 다시 열려요">📄 매출마감<span class="cf-lg"> 엑셀</span> 올리기<input type="file" accept=".xlsx" style="display:none" onchange="cfFile_(this)"></label>`);
+  if (r.canLink && !cf_.relink) b.push(`<button type="button" class="pf-btn" onclick="cfRelink_(true)" title="시스템 고객사가 어느 주간 고객사 묶음에 들어가는지 바꿔요">🔗 <span class="cf-lg">고객사 </span>연결 고치기</button>`);
+  if (d.final && cfOutScope_(r) && !cf_.out) b.push(`<button type="button" class="pf-btn" onclick="cfOutOpen_(true)" title="최종 확정된 숫자를 A4 인쇄(PDF)나 엑셀 파일로 받아요">📄 PDF·엑셀<span class="cf-lg"> 출력</span></button>`); // 2026-12-08 재홍님: 요약 밑에서 이 줄로
   if (r.canLink && !d.final && !d.twoStep && d.teamManagers && !cf_.remgr) b.push(`<button type="button" class="pf-btn" onclick="cfRemgr_(true)" title="고객사를 맡는 담당을 바꿔요(다음 달부터 기억)">👤 담당 고치기</button>`);
   return b.length ? `<div class="cf-tools"><span class="cf-tools-k">관리</span>${b.join('')}</div>${r.isAdmin ? cfSrcHtml_() : ''}` : '';
 }
@@ -9066,12 +9072,12 @@ const SP_COLS_ = ['아이템키', '실적부서', '시트구분', '구분', '고
 const SP_NUM_ = ['매입수량', '매출수량', '매입단가', '매입금액', '매출단가', '매출금액', '이익금'];
 const SP_TEAMS_ = ['동부', '서부', '중부', '영업지원'];
 const SP_ANS_ = ['지난 약속', '처리 예정월', '처리 방법', '미처리 원인']; // 답변 4칸(지난 약속은 4단계에서 채움)
-let sp_ = { year: null, ym: null, team: null, res: null, tab: '재고', open: null, only: '', up: null, msg: null, loading: false, edits: {}, myTab: '재고', busy: false, modeOpen: false }, spReq_ = 0;
+let sp_ = { year: null, ym: null, team: null, res: null, tab: '재고', open: null, only: '', up: null, msg: null, loading: false, edits: {}, myTab: '재고', busy: false, modeOpen: false, sel: {} }, spReq_ = 0;
 // 2026-12-07 2단계: 처리 방법 목록(서버 lib/stockPresales.js METHODS와 같음) — 기타는 '기타' 그대로, 내용은 미처리 원인 칸에(기타면 미처리 원인 필수)
 // 2026-12-07 재홍님: 재고 = 잡손실 · 선매출 = 잡이익 (서버 METHODS_BY_KIND와 같게)
 const SP_METHODS_ = { 재고: ['보관 중', '마감 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['보관 중', '마감 예정', '반품', '잡이익', '상계', '기타'] }; // 2026-12-08 재홍님: 납품 대기 → 보관 중, 입고 예정 → 마감 예정
 const SP_METHOD_ALIAS_ = { '납품 대기': '보관 중', '입고 예정': '마감 예정' }; // 예전 이름을 붙여넣어도 새 이름으로
-const SP_NEED_REASON_ = { '기타': '기타 — 내용을 적어 주세요(필수)', '보관 중': '어디에 보관 중인지(필수)' }; // 이 방법이면 미처리 원인 칸 필수(서버 METHODS_NEED_REASON과 같음)
+const SP_NEED_REASON_ = { '기타': '기타 — 내용을 적어 주세요(필수)', '보관 중': '어디에 보관 중인지(필수)', '상계': '상계 아이템키(필수)' }; // 2026-12-09 재홍님: 상계면 상계한 아이템키 // 이 방법이면 미처리 원인 칸 필수(서버 METHODS_NEED_REASON과 같음)
 function spMethods_(kind) { return SP_METHODS_[kind] || SP_METHODS_['재고']; }
 const SP_MODES_ = { '사무소소장': ['사무소 소장 방식', '구매사담당이 일반 직원이면 그 사무소의 담당(소장)에게 · 담당이면 본인에게'], '고객사담당': ['고객사 담당 방식', '구매사담당(I열)에게 바로'] };
 const SP_ERR_ = { STOCK_HEADER: '실적관리 파일의 재고·선매출 탭 머리줄이 달라요. 관리자에게 알려 주세요.', BAD_ROW: '고르는 규칙에 맞지 않는 줄이 있어요. 새로고침 후 다시 올려 주세요.',
@@ -9080,7 +9086,7 @@ const SP_ERR_ = { STOCK_HEADER: '실적관리 파일의 재고·선매출 탭 �
   NOT_MINE: '내가 답변할 품목이 아닌 줄이 있어요. 새로고침해 주세요.', NO_ROW: '목록에 없는 품목이 있어요(다시 올려서 빠졌을 수 있어요). 새로고침해 주세요.', BAD_METHOD: '처리 방법은 목록에서 골라 주세요.',
   NOT_HEAD: '넘길 사람은 그 팀 활성 담당이어야 해요.', NO_BUYER: '구매사담당 이름이 없어요.',
   REASON_LONG: '미처리 원인은 100자까지예요.', MY_DONE: '이미 [입력 완료]했어요. [완료 취소] 후 고쳐 주세요.', NOT_DONE: '입력 완료 전이에요. 새로고침해 주세요.', NO_ITEMS: '이번 달 내가 답변할 품목이 없어요.',
-  NOT_FILLED: '처리 예정월·처리 방법(기타·보관 중이면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.',
+  NOT_FILLED: '처리 예정월·처리 방법(기타·보관 중·상계면 미처리 원인까지)을 다 채워야 [입력 완료]할 수 있어요. 남은 줄', NO_CHANGES: '바뀐 것이 없어요.', BAD_MODE: '답변 방식 값이 맞지 않아요.', SETTINGS_TAB_MISSING: '실적관리 파일에 실적-설정 탭이 없어요.',
   FINAL: '팀장이 최종 확정한 달이라 고칠 수 없어요.', NOT_ALL_DONE: '담당이 모두 [입력 완료]해야 [최종 확정]할 수 있어요.', ALREADY_FINAL: '이미 최종 확정했어요. 새로고침해 주세요.', NOT_FINAL: '최종 확정 전이에요. 새로고침해 주세요.' };
 function spErr_(res) {
   if (!res) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.';
@@ -9182,7 +9188,7 @@ function spRender_() {
   const upBtn = r.canUpload ? `<label class="pf-btn pri cf-up3d sp-upbtn" title="본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 받은 그대로">📤 재고/선매출 올리기<input type="file" accept=".xlsx" style="display:none" onchange="spFile_(this)"></label>` : '', modeLine = spModeLine_(r);
   const upTools = sp_.up || !(upBtn || modeLine) ? '' : `<div class="cf-tools"><span class="cf-tools-k">관리</span>${upBtn}${modeLine}</div>${r.canUpload ? `<div class="cf-src">📄 파일 받는 곳: 매월 <b>회계 담당 팀장</b>에게 메일로 받아요 · 실적자료_회계_YYYYMM.xlsx</div>` : ''}${spModeHtml_(r)}`; // 2026-12-07 재홍님: 답변 받는 사람도 확정 실적 [고객사 연결 고치기]처럼 관리 줄 버튼 + 작은 설명
   const myCard = d ? (r.cards || []).find(function (c) { return c.team === r.team; }) : null;
-  const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? ' (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
+  const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? '<span class="wk-due-x"> (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')</span>' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
   let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, yearSel + monthSel + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
 ${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFinalHtml_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
   if (!r.leadView) { spMyRender_(root, r); return; } // 2026-12-07 2단계: 담당·일반 = 내 품목 입력 화면
@@ -9196,9 +9202,9 @@ ${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFin
   h += spSummary_(r, d);
   h += `<div class="cf-bar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(wide, '')}</div>`;
   const RS = d.reports['재고'], RP = d.reports['선매출'];
-  const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
+  const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)], ['지남', '예정월 지남', String(r.overdue ? r.overdue.total : 0)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
   h += `<div class="notif-tabs iv-nt">${tabs.map(function (t) { return `<button type="button" class="notif-tab ${sp_.tab === t[0] ? 'active' : ''}" onclick="spTab_('${t[0]}')">${t[1]} <span class="notif-tab-count">${t[2]}</span></button>`; }).join('')}</div><div class="iv-panel">`;
-  h += sp_.tab === '목록' ? spList_(d) : sp_.tab === '내입력' ? (r.final ? '' : spAssignHtml_(r)) + spMyBody_(r, d.items.filter(function (it) { return it.who === r.myName; })) : spReport_(r, d, sp_.tab);
+  h += sp_.tab === '목록' ? spList_(d) : sp_.tab === '지남' ? spOverdue_(r, d) : sp_.tab === '내입력' ? (r.final ? '' : spAssignHtml_(r)) + spMyBody_(r, d.items.filter(function (it) { return it.who === r.myName; })) : spReport_(r, d, sp_.tab);
   root.innerHTML = h + '</div></div>';
   spWidths_(); spTopScroll_(root); spFreeze_(root); if (sp_.tab === '내입력') spMyBar_(); // 2026-12-07 재홍님: 주문품명·규격 폭(기억한 값) · 표 위에도 가로 스크롤 막대 · 2단계 내 입력 아래 줄
 }
@@ -9237,7 +9243,16 @@ function spGrip_(e, k) {
   document.body.style.cursor = 'col-resize'; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
 }
 function spGripReset_(k) { try { localStorage.removeItem('mro_sp_w_' + k); } catch (e) {} spWidths_(); }
-function spAnsTd_(it, c) { if (c === '지난 약속') return '<span class="pf-mut">–</span>'; const v = spCell_(it.ans[c]); if (!v) return '<span class="pf-mut">–</span>'; return c === '미처리 원인' ? `<span class="sp-rsn" title="${cfAttr_(v)}">${escapeHtml(v)}</span>` : escapeHtml(v); } // 2026-12-07: 미처리 원인은 최대 220px(넘으면 … · 마우스 올리면 전체) — 틀 고정 칸이 화면을 다 차지하지 않게
+// 4단계(2026-12-09): 지난 약속 🔒 — 밀린 횟수 1 = '🔒 10월 예정분', 2번 이상 = '🔒 9월 예정 → 10월 예정 · 2번째 밀림'(진한 빨강). 지난 약속 예정월 칸 = '26년10월' 또는 '26년09월 → 26년10월'
+function spLockN_(ans) { const n = Number(spCell_(ans && ans['밀린 횟수'])); return n > 0 ? Math.floor(n) : 0; }
+function spLockHtml_(ans) { // 2026-12-09 재홍님 A안: 못 지킨 약속 달에 줄(~~11월~~) · 2번째부터 마지막 달 빨간 바탕 + 앞 약속 흐리게 · 3번째부터 ×n · 마우스 올리면 전체 글
+  const n = spLockN_(ans); if (!n) return '<span class="pf-mut">–</span>';
+  const ch = spCell_(ans['지난 약속 예정월']).split('→').map(function (x) { return x.trim(); }).filter(Boolean), mon = function (x) { const m = /년(\d{1,2})월/.exec(x); return m ? Number(m[1]) + '월' : x; };
+  const last = mon(ch[ch.length - 1] || ''), old = n >= 2 && ch.length > 1 ? mon(ch[0]) : '';
+  const tip = n === 1 ? last + ' 처리 약속을 못 지킴' : (old ? old + ' → ' : '') + last + ' 약속을 연달아 못 지킴 · ' + n + '번째 밀림';
+  return `<span class="sp-lk" title="${cfAttr_(tip)}">${old ? `<s class="o">${escapeHtml(old)}</s>` : ''}<s class="${n >= 2 ? 'x2' : ''}">${escapeHtml(last)}</s>${n >= 3 ? `<i>×${n}</i>` : ''}</span>`;
+}
+function spAnsTd_(it, c) { if (c === '지난 약속') return spLockHtml_(it.ans); const v = spCell_(it.ans[c]); if (!v) return '<span class="pf-mut">–</span>'; return c === '미처리 원인' ? `<span class="sp-rsn" title="${cfAttr_(v)}">${escapeHtml(v)}</span>` : escapeHtml(v); } // 2026-12-07: 미처리 원인은 최대 220px(넘으면 … · 마우스 올리면 전체) — 틀 고정 칸이 화면을 다 차지하지 않게
 // 펼침 목록(2026-12-07 재홍님: 품목 목록 탭과 같은 순서) = 아이템키 → 답변 4칸 → 답변자 → 원본 칸(실적부서 뺌) · 앞 6칸 틀 고정(spFreeze_)
 function spMini_(list) {
   const ix = function (c) { return SP_COLS_.indexOf(c); }, rest = SP_COLS_.filter(function (c) { return c !== '아이템키' && c !== '실적부서'; });
@@ -9270,16 +9285,26 @@ function spTopScroll_(root) {
   });
 }
 // 품목 목록: 아이템키(고정) → 답변 4칸 → 원본 칸 순서대로(원본 칸 이름 그대로, 실적부서는 화면에서 뺌)
-function spList_(d) {
-  const k = sp_.only, list = d.items.filter(function (it) { return !k || (k === 'blank' ? !spCell_(it.ans['처리 예정월']) : it.kind === k); });
+function spList_(d, only) {
+  const k = only || sp_.only, list = d.items.filter(function (it) { return !k || (k === 'lock' ? spLockN_(it.ans) > 0 : k === 'blank' ? !spCell_(it.ans['처리 예정월']) : it.kind === k); });
   const cols = SP_COLS_.filter(function (c) { return c !== '아이템키' && c !== '실적부서'; });
-  let h = k ? `<div class="cf-onlybar"><span>${k === 'blank' ? '처리 예정월 빈칸' : k}만 보는 중 · ${list.length}건</span><button type="button" class="pf-btn" onclick="spOnly_('${k}')">전체 보기</button></div>` : '';
+  let h = k && !only ? `<div class="cf-onlybar"><span>${k === 'blank' ? '처리 예정월 빈칸' : k}만 보는 중 · ${list.length}건</span><button type="button" class="pf-btn" onclick="spOnly_('${k}')">전체 보기</button></div>` : '';
   h += `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t iv-t" data-frz="6"><tr class="wk-h1"><th class="sticky">아이템키</th>${SP_ANS_.map(function (c) { return `<th class="iv-ah">${c === '지난 약속' ? '지난 약속<br><small>🔒 수정 불가</small>' : c}</th>`; }).join('')}<th class="iv-ah">답변자</th>${cols.map(function (c) { return spClipTh_(c); }).join('')}</tr>`;
   list.forEach(function (it) {
-    h += `<tr><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td>${SP_ANS_.map(function (c) { return `<td class="l iv-ans">${spAnsTd_(it, c)}</td>`; }).join('')}<td class="l iv-ans">${it.who ? escapeHtml(it.who) : '<span class="pf-mut">–</span>'}</td>${cols.map(function (c) { const v = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, v) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; }).join('')}</tr>`;
+    h += `<tr${spLockN_(it.ans) ? ' class="iv-lockrow"' : ''}><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td>${SP_ANS_.map(function (c) { return `<td class="l iv-ans">${spAnsTd_(it, c)}</td>`; }).join('')}<td class="l iv-ans">${it.who ? escapeHtml(it.who) : '<span class="pf-mut">–</span>'}</td>${cols.map(function (c) { const v = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, v) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, v)}</td>`; }).join('')}</tr>`;
   });
   if (!list.length) h += `<tr><td class="l" colspan="${cols.length + 6}"><span class="pf-mut">품목이 없어요.</span></td></tr>`;
   return h + '</table></div>';
+}
+// 4단계(2026-12-09 · 시안 4_lead_overdue): [예정월 지남] 탭 — 담당별 "약속 못 지킨" 기록(최근 3개월) + 이번 달 🔒 품목 목록(품목 목록과 같은 표)
+function spOverdue_(r, d) {
+  const o = r.overdue || { months: [], people: [], total: 0 }, M = o.months;
+  let h = `<div class="sp-od"><div style="font-weight:700;margin-bottom:6px">담당별 "약속 못 지킨" 기록 <span class="wk-due" style="margin-left:6px;background:#ece8f6;color:var(--accent)">최근 3개월</span></div>`;
+  if (!o.people.length) h += `<div class="pf-mut" style="padding:6px 0">최근 3개월에 약속한 달을 넘긴 품목이 없어요.${o.prevFinal === false ? ' <small>(지난달이 아직 최종 확정 전이라 이번 달은 비교하지 않았어요 — 지난달을 최종 확정하면 바로 비교해요)</small>' : ''}</div>`;
+  else h += `<table><tr><th>담당</th>${M.map(function (m) { return `<th>${spMon_(m)}월</th>`; }).join('')}<th>2번 이상 밀린 품목</th><th>지금 남은 금액(원)</th></tr>${o.people.map(function (x) {
+    return `<tr><td><b>${escapeHtml(x.name)}</b></td>${M.map(function (m, i) { const n = x.counts[m] || 0; return `<td>${i === 0 && n ? `<span class="hot">${n}건</span>` : n + '건'}</td>`; }).join('')}<td>${x.twice ? `<span class="hot2">${x.twice}건</span>` : '<span class="pf-mut">–</span>'}</td><td>${spN_(x.remain)}</td></tr>`; }).join('')}</table>`;
+  h += '</div>';
+  return h + (o.total ? spList_(d, 'lock') : '');
 }
 // ==== 2단계: 답변할 사람 · 담당 입력 · 입력 완료 · 답변 방식 (2026-12-07 재홍님, 시안 2_manager_input · 설계서 10절) ====
 // 답변 기한 = 마지막 올린 날 + 실적-설정 재고선매출답변기한일(기본 5일) → '12/09(수)'
@@ -9308,12 +9333,12 @@ function spKey_(it) { return it.kind + '|' + spCell_(it.v[0]); }
 // 화면 값(고친 값 → 없으면 저장된 값)
 function spVal_(it) {
   const e = sp_.edits[spKey_(it)];
-  const base = { month: spCell_(it.ans['처리 예정월']), method: spCell_(it.ans['처리 방법']), reason: spCell_(it.ans['미처리 원인']) };
+  const base = { month: spCell_(it.ans['처리 예정월']), method: spCell_(it.ans['처리 방법']), reason: spCell_(it.ans['미처리 원인']), lock: spLockN_(it.ans) }; // lock = 4단계 🔒(미처리 원인 필수)
   return e ? Object.assign(base, e) : base;
 }
 function spMethodOf_(v) { return spCell_(v.method); }
 // 칸마다 빨간 표시: 처리 예정월(빈칸·틀림) · 처리 방법(빈칸·목록 밖) · 미처리 원인(기타인데 빈칸)
-function spBad_(v, ym, kind) { const mo = spNormMonth_(v.month, ym); return { month: !v.month || !mo.ok, method: !v.method || spMethods_(kind).indexOf(v.method) < 0, reason: !!SP_NEED_REASON_[v.method] && !spCell_(v.reason) }; }
+function spBad_(v, ym, kind) { const mo = spNormMonth_(v.month, ym); return { month: !v.month || !mo.ok, method: !v.method || spMethods_(kind).indexOf(v.method) < 0, reason: (!!SP_NEED_REASON_[v.method] || !!v.lock) && !spCell_(v.reason) }; }
 function spBadAny_(v, ym, kind) { const b = spBad_(v, ym, kind); return b.month || b.method || b.reason; }
 // 저장할 줄 = 고친 값이 저장된 값과 다른 줄(처리 예정월은 맞춘 꼴로 비교 — '2612'와 '26년12월'은 같음)
 function spDirty_(items) {
@@ -9346,7 +9371,8 @@ function spMonthPick_(el) {
   box.addEventListener('click', function (e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.y) { year += Number(b.dataset.y); draw(); return; }
-    el.value = b.dataset.v; spEdit_(el.dataset.k, 'month', b.dataset.v); el.closest('td').classList.remove('iv-bad'); spMonthClose_(); spMyBar_();
+    el.value = b.dataset.v; if (!el.dataset.k) { spMonthClose_(); return; } // 2026-12-09 한 번에 넣기 칸(줄 없음) = 값만 넣음
+    spEdit_(el.dataset.k, 'month', b.dataset.v); el.closest('td').classList.remove('iv-bad'); spMonthClose_(); spMyBar_();
   });
   document.body.appendChild(box);
   const r = el.getBoundingClientRect(); box.style.left = Math.min(r.left, window.innerWidth - box.offsetWidth - 8) + 'px'; box.style.top = (r.bottom + 4 + box.offsetHeight > window.innerHeight ? r.top - box.offsetHeight - 4 : r.bottom + 4) + 'px';
@@ -9379,18 +9405,45 @@ function spPaste_(ev, el) {
 // 입력 표: 아이템키(고정) → 지난 약속 → 처리 예정월 → 처리 방법 → 미처리 원인 → 원본 칸(실적부서 뺌)
 function spMyTable_(list, ro) {
   const cols = SP_COLS_.filter(function (c) { return c !== '아이템키' && c !== '실적부서'; }), ym = sp_.res.ym;
-  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t iv-t iv-input" data-frz="5"><tr class="wk-h1"><th class="sticky">아이템키</th><th class="iv-ah">지난 약속<br><small>🔒 수정 불가</small></th><th class="iv-ah">처리 예정월</th><th class="iv-ah">처리 방법</th><th class="iv-ah">미처리 원인</th>${cols.map(function (c) { return spClipTh_(c); }).join('')}</tr>`;
+  const ck = !ro; // 2026-12-09 재홍님: 줄 앞 선택 칸 + 표 위 [한 번에 넣기](spBulkHtml_) — 읽기만일 땐 없음
+  const allOn = ck && list.length && list.every(function (it) { return sp_.sel[spKey_(it)]; });
+  let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t iv-t iv-input" data-frz="${ck ? 6 : 5}"><tr class="wk-h1">${ck ? `<th class="iv-ck"><input type="checkbox" class="iv-chk" title="이 탭 줄 모두 고르기" ${allOn ? 'checked' : ''} onchange="spSelAll_(this.checked)"></th>` : ''}<th class="sticky">아이템키</th><th class="iv-ah">지난 약속<br><small>🔒 수정 불가</small></th><th class="iv-ah">처리 예정월</th><th class="iv-ah">처리 방법</th><th class="iv-ah">미처리 원인</th>${cols.map(function (c) { return spClipTh_(c); }).join('')}</tr>`;
   list.forEach(function (it) {
     const k = spKey_(it), v = spVal_(it), bad = spBad_(v, ym, it.kind), ka = cfAttr_(k), dis = ro ? 'disabled' : '';
     const sel = `<select class="iv-in" data-k="${ka}" data-f="method" ${dis} onchange="spEditSel_(this)" onpaste="spPaste_(event,this)"><option value="">처리 방법</option>${spMethods_(it.kind).map(function (m) { return `<option ${v.method === m ? 'selected' : ''}>${m}</option>`; }).join('')}</select>`;
-    h += `<tr data-k="${ka}"><td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td><td class="l iv-ans"><span class="pf-mut">–</span></td>`
-      + `<td class="l iv-ans${!ro && bad.month ? ' iv-bad' : ''}"><input class="iv-in iv-mon" placeholder="예: ${spNextMonthEx_(ym)}" data-k="${ka}" data-f="month" value="${cfAttr_(v.month)}" ${dis} autocomplete="off" oninput="spEditIn_(this)" onblur="spMonthBlur_(this)" onpaste="spPaste_(event,this)" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)"></td>`
+    h += `<tr data-k="${ka}"${v.lock ? ' class="iv-lockrow"' : ''}>${ck ? `<td class="iv-ck"><input type="checkbox" class="iv-chk" data-k="${ka}" ${sp_.sel[k] ? 'checked' : ''} onchange="spSel_(this)"></td>` : ''}<td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td><td class="l iv-ans">${spLockHtml_(it.ans)}</td>`
+      + `<td class="l iv-ans${!ro && bad.month ? ' iv-bad' : ''}"><input class="iv-in iv-mon" placeholder="${spNextMonthEx_(ym)}" title="예: ${spNextMonthEx_(ym)} (2612·12월도 돼요)" data-k="${ka}" data-f="month" value="${cfAttr_(v.month)}" ${dis} autocomplete="off" oninput="spEditIn_(this)" onblur="spMonthBlur_(this)" onpaste="spPaste_(event,this)" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)"></td>`
       + `<td class="l iv-ans${!ro && bad.method ? ' iv-bad' : ''}">${sel}</td>`
-      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"><input class="iv-in iv-rsn" maxlength="100" placeholder="${SP_NEED_REASON_[v.method] || '미처리 원인'}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}" ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>`
+      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"><input class="iv-in iv-rsn" maxlength="100" placeholder="${SP_NEED_REASON_[v.method] || (v.lock ? '미처리 원인(필수)' : '미처리 원인')}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}" ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>`
       + cols.map(function (c) { const x = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, x) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, x)}</td>`; }).join('') + '</tr>';
   });
-  if (!list.length) h += `<tr><td class="l" colspan="${cols.length + 5}"><span class="pf-mut">이 분류에는 내 품목이 없어요.</span></td></tr>`;
+  if (!list.length) h += `<tr><td class="l" colspan="${cols.length + (ck ? 6 : 5)}"><span class="pf-mut">이 분류에는 내 품목이 없어요.</span></td></tr>`;
   return h + '</table></div>';
+}
+// 2026-12-09 재홍님: 한 번에 넣기 — 줄 앞 칸으로 고른 줄에 처리 예정월·처리 방법·미처리 원인을 한 번에(빈 칸은 안 바꿈). 넣은 뒤 [저장]을 눌러야 저장됨
+function spBulkRows_() { const r = sp_.res; return r && r.data ? r.data.items.filter(function (it) { return it.who === r.myName && it.kind === sp_.myTab; }) : []; }
+function spSelN_() { return spBulkRows_().filter(function (it) { return sp_.sel[spKey_(it)]; }).length; }
+function spBulkHtml_(list) {
+  const n = list.filter(function (it) { return sp_.sel[spKey_(it)]; }).length, ym = sp_.res.ym;
+  return `<div class="sp-bulk"><span class="sp-bulk-k">☑ 고른 <b id="sp-seln">${n}</b>줄에 한 번에</span>`
+    + `<input class="iv-in" id="sp-bk-mon" style="width:84px" placeholder="${spNextMonthEx_(ym)}" title="처리 예정월 — 누르면 달 고르기 · 예: ${spNextMonthEx_(ym)} (2612·12월도 돼요)" autocomplete="off" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)" onblur="const m = spNormMonth_(this.value, sp_.res.ym); if (m.ok && m.value) this.value = m.value;">`
+    + `<select class="iv-in" id="sp-bk-met" style="width:96px"><option value="">처리 방법</option>${spMethods_(sp_.myTab).map(function (m) { return `<option>${m}</option>`; }).join('')}</select>`
+    + `<input class="iv-in" id="sp-bk-rsn" style="width:180px" maxlength="100" placeholder="미처리 원인">`
+    + `<button type="button" class="pf-btn pri" id="sp-bk-go" ${n ? '' : 'disabled'} onclick="spBulk_()">넣기</button>${n ? `<button type="button" class="pf-btn" onclick="spSelAll_(false)">고르기 풀기</button>` : ''}<span class="pf-mut sp-bulk-n">빈 칸은 그대로 둬요 · 넣은 뒤 [저장]</span></div>`;
+}
+function spSelSync_() { const n = spSelN_(), el = document.getElementById('sp-seln'), go = document.getElementById('sp-bk-go'); if (el) el.textContent = n; if (go) go.disabled = !n; }
+function spSel_(el) { const k = el.dataset.k; if (el.checked) sp_.sel[k] = true; else delete sp_.sel[k]; spSelSync_(); }
+function spSelAll_(on) { spBulkRows_().forEach(function (it) { if (on) sp_.sel[spKey_(it)] = true; else delete sp_.sel[spKey_(it)]; }); spRender_(); }
+function spBulk_() {
+  const rows = spBulkRows_().filter(function (it) { return sp_.sel[spKey_(it)]; }); if (!rows.length) return;
+  const mon0 = (document.getElementById('sp-bk-mon') || {}).value || '', met = (document.getElementById('sp-bk-met') || {}).value || '', rsn = ((document.getElementById('sp-bk-rsn') || {}).value || '').trim();
+  let mon = '';
+  if (mon0.trim()) { const m = spNormMonth_(mon0, sp_.res.ym); if (!m.ok) { sp_.msg = { ok: false, text: '처리 예정월 "' + mon0.trim() + '"을 읽지 못했어요. ' + spMon_(sp_.res.ym) + '월 자료는 다음 달부터 3년 안의 달만 돼요(예: ' + spNextMonthEx_(sp_.res.ym) + ').' }; spRender_(); return; } mon = m.value; }
+  if (!mon && !met && !rsn) { sp_.msg = { ok: false, text: '넣을 값(처리 예정월·처리 방법·미처리 원인)을 하나 이상 적어 주세요.' }; spRender_(); return; }
+  rows.forEach(function (it) { const k = spKey_(it); if (mon) spEdit_(k, 'month', mon); if (met) spEdit_(k, 'method', met); if (rsn) spEdit_(k, 'reason', rsn); });
+  sp_.sel = {};
+  sp_.msg = { ok: true, text: '✓ ' + rows.length + '줄에 넣었어요(' + [mon, met, rsn ? '미처리 원인' : ''].filter(Boolean).join(' · ') + '). 아래 [저장]을 눌러야 저장돼요.' };
+  spRender_();
 }
 function spNextMonthEx_(ym) { if (!ym) return '26년12월'; let y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + 1; if (m > 12) { m = 1; y++; } return String(y).slice(2) + '년' + String(m).padStart(2, '0') + '월'; }
 // 내 입력 본문(담당 화면·팀장 [내 입력] 탭): 재고/선매출 탭 · 붙여넣기 안내 · 표 · 아래 [저장]·[입력 완료]
@@ -9399,7 +9452,8 @@ function spMyBody_(r, items) {
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint">📋 엑셀에서 [처리 예정월 · 처리 방법] 2칸(미처리 원인까지 3칸)을 여러 줄 복사 → 첫 칸에 붙여넣기 하면 한 번에 채워져요 · 기타·보관 중은 미처리 원인 필수(보관 중 = 어디에)</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px;flex-wrap:nowrap">${r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint" style="min-width:0">📋 엑셀에서 [처리 예정월·처리 방법·미처리 원인] 여러 줄 복사 → 첫 칸에 붙여넣기 · 미처리 원인 필수: 기타·보관 중(어디에)·상계(상계 아이템키)</span>'}${spWideBtn_(wide, 'margin-left:auto')}</div>`;
+  if (!ro) h += spBulkHtml_(items.filter(function (it) { return it.kind === sp_.myTab; }));
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
 }
@@ -9448,7 +9502,8 @@ function spMyRender_(root, r) {
   const items = d.items, ym = r.ym, amt = items.reduce(function (a, it) { return a + (Number(String(it.v[SP_COLS_.indexOf(it.kind === '재고' ? '매입금액' : '매출금액')]).replace(/,/g, '')) || 0); }, 0);
   const left = items.filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length;
   if (!items.length) { root.innerHTML = h + `<div class="feed-empty">${spMon_(ym)}월에 내가 답변할 재고·선매출 품목이 없어요.</div></div>`; return; }
-  h += `<div class="pf-mycard wk-sum"><div><div class="pf-mut">내 재고·선매출</div><div class="pf-big">${items.length}건</div><div class="pf-mut">${spN_(amt)}원</div></div><div><div class="pf-mut">답변 안 한 줄</div><div class="pf-big${left && !r.mine.done ? ' iv-red' : ''}">${r.mine.done ? 0 : left}건</div><div class="pf-mut">${left && !r.mine.done ? '빨간 칸' : '✓ 다 채움'}</div></div></div>`;
+  const nLock = items.filter(function (it) { return spLockN_(it.ans); }).length; // 4단계: 약속한 달이 지났는데 남은 줄
+  h += `<div class="pf-mycard wk-sum"><div><div class="pf-mut">내 재고·선매출</div><div class="pf-big">${items.length}건</div><div class="pf-mut">${spN_(amt)}원</div></div>${nLock ? `<div><div class="pf-mut">예정월 지남</div><div class="pf-big iv-red">${nLock}건</div><div class="pf-mut">미처리 원인 필수</div></div>` : ''}<div><div class="pf-mut">답변 안 한 줄</div><div class="pf-big${left && !r.mine.done ? ' iv-red' : ''}">${r.mine.done ? 0 : left}건</div><div class="pf-mut">${left && !r.mine.done ? '빨간 칸' : '✓ 다 채움'}</div></div></div>`;
   if (!items.some(function (it) { return it.kind === sp_.myTab; })) sp_.myTab = items[0].kind;
   h += spMyBody_(r, items);
   root.innerHTML = h + '</div>';
@@ -9466,7 +9521,7 @@ function spModeHtml_(r) {
 function spModeLine_(r) {
   if (!r.team || !r.mode) return '';
   const cur = SP_MODES_[r.mode] || [r.mode, ''];
-  return (r.canMode && !sp_.modeOpen ? `<button type="button" class="pf-btn" onclick="sp_.modeOpen=true;spRender_()" title="다음 달 자료부터 적용">👥 답변 받는 방식 바꾸기</button>` : '')
+  return (r.canMode && !sp_.modeOpen ? `<button type="button" class="pf-btn" onclick="sp_.modeOpen=true;spRender_()" title="다음 달 자료부터 적용">👥 답변<span class="cf-lg"> 받는</span> 방식 바꾸기</button>` : '')
     + `<span class="iv-modetxt">답변 받는 방식 <b>${escapeHtml(r.team)} · ${escapeHtml(cur[0])}</b> (${escapeHtml(cur[1])})</span>`;
 }
 async function spModeSet_(mode) {
