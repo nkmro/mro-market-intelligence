@@ -46,8 +46,8 @@ const HOLIDAY_KEY = '재고선매출쉬는날'; // 2026-12-07 재홍님: 기한 
 // 2026-12-07 재홍님: 재고(들고 있는데 매출 못 잡음) = 잡손실 · 선매출(매출 잡았는데 매입 안 잡음) = 잡이익
 const METHODS_BY_KIND = { 재고: ['보관 중', '마감 예정', '반품', '잡손실', '상계', '기타'], 선매출: ['보관 중', '마감 예정', '반품', '잡이익', '상계', '기타'] }; // 2026-12-08 재홍님: '납품 대기' → '보관 중', '입고 예정' → '마감 예정'
 const METHOD_ALIAS = { '납품 대기': '보관 중', '입고 예정': '마감 예정' }; // 예전 이름으로 저장된 값은 읽을 때·검사할 때 새 이름으로 봄(다음 저장 때 새 이름으로 써짐)
-const METHODS = METHODS_BY_KIND['재고'], METHOD_OTHER = '기타', METHOD_KEEP = '보관 중', REASON_MAX = 100;
-const METHODS_NEED_REASON = [METHOD_OTHER, METHOD_KEEP]; // 이 방법이면 미처리 원인(=내용·비고) 필수 — 기타 = 무슨 내용인지, 보관 중 = 어디에 보관 중인지(2026-12-08 재홍님)
+const METHODS = METHODS_BY_KIND['재고'], METHOD_OTHER = '기타', METHOD_KEEP = '보관 중', METHOD_OFFSET = '상계', REASON_MAX = 100;
+const METHODS_NEED_REASON = [METHOD_OTHER, METHOD_KEEP, METHOD_OFFSET]; // 2026-12-09 재홍님: 상계 = 상계한 아이템키 // 이 방법이면 미처리 원인(=내용·비고) 필수 — 기타 = 무슨 내용인지, 보관 중 = 어디에 보관 중인지(2026-12-08 재홍님)
 const ITEMS_MAX = 5000, SUMS_MAX = 3000, CELL_MAX = 300;
 
 // 시트 칸 번호(0부터) → 글자(A, …, AM)

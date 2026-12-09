@@ -53,6 +53,8 @@ t('F1 지난 약속 A안(2026-12-09 재홍님): 1번째 = 줄 그은 11월 · 2�
   && L3.indexOf('<i>×3</i>') >= 0 && L2.indexOf('2번째 밀림') > 0 && L1.indexOf('🔒') < 0 && L2.indexOf('예정</') < 0 && lockFn({}).indexOf('–') >= 0, [L1, L2, L3]);
 t('F2 🔒 줄 미처리 원인 빨간 칸(spBad_) · 입력 표 지난 약속 칸 · 팀장 [예정월 지남] 탭', grab('spBad_').indexOf("(!!SP_NEED_REASON_[v.method] || !!v.lock) && !spCell_(v.reason)") >= 0
   && H.indexOf('<td class="l iv-ans">${spLockHtml_(it.ans)}</td>') >= 0 && H.indexOf("['지남', '예정월 지남', String(r.overdue ? r.overdue.total : 0)]") >= 0 && H.indexOf("sp_.tab === '지남' ? spOverdue_(r, d)") >= 0);
+t('C11 상계면 미처리 원인(상계 아이템키) 필수 — 서버·화면 같은 규칙(2026-12-09 재홍님)', !sp.answered(A('26년12월', '상계'), '2026-11', '선매출') && sp.answered(A('26년12월', '상계', '5561133'), '2026-11', '선매출')
+  && H.indexOf("'상계': '상계 아이템키(필수)'") > 0);
 const IX = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
 t('S1 서버: 올릴 때(지난달 확정돼 있으면) · 최종 확정할 때(다음 달이 있으면) 지난 약속 · 화면에 overdue', IX.indexOf("after['carry_' + tp.team] = await stockCarry_(mro.fileId, f2, pf, chk.ym, tp.team)") > 0
   && IX.indexOf('carry = await stockCarry_(nid, nf, pf, nym, team);') > 0 && IX.indexOf('allDone(status), overdue: overdue,') > 0);
