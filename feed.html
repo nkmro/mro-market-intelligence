@@ -913,7 +913,8 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .cf-why { font-size: 12.5px; color: var(--text-muted); margin: 4px 0 8px; } .cf-why summary { cursor: pointer; color: #8a5a00; font-weight: 700; }
 .cf-t td.grp { background: #f4f2f8; font-weight: 700; } /* 2026-11-30 재홍님: 묶음 줄 = 주간 실적 '소계' 줄과 같은 연보라 바탕·검은 굵은 글자(보라 글자·왼쪽 막대 없앰) */
 .cf-t td.sys { padding-left: 22px !important; color: #333; } .cf-k { display: block; font-size: 10.5px; color: #b3413a; font-weight: 400; }
-.cf-in { width: 92px; text-align: right; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c5d8; border-radius: 6px; } .cf-in.chg { border-color: var(--accent); background: #f2eaf6; font-weight: 700; }
+.in-k { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14'%3E%3Ctext x='0' y='11' font-size='10.5' fill='%23aaa3c0' font-family='Pretendard,Malgun Gothic,Apple SD Gothic Neo,sans-serif'%3E%EC%B2%9C%EC%9B%90%3C/text%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: left 7px center !important; padding-left: 32px !important; } /* 2026-12-14 재홍님: 천원 단위 입력 칸은 칸 안 왼쪽에 '천원'(주간 실적·성과평가 실적 입력·확정 실적 이익) */
+.cf-in { width: 92px; text-align: right; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c5d8; border-radius: 6px; } .cf-in.in-k { width: 112px; } .cf-in.chg { border-color: var(--accent); background: #f2eaf6; font-weight: 700; }
 .cf-orig { display: block; font-size: 10.5px; color: #9a9a9a; } .cf-orig.chg { color: #b3413a; }
 .cf-t td.cf-notecell { white-space: normal; min-width: 240px; }
 .cf-note { width: 100%; min-width: 220px; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.5; padding: 5px 8px; border: 1px solid #c9c5d8; border-radius: 6px; resize: none; overflow: hidden; display: block; } /* 2026-11-25 묶음 비고: 글이 길면 칸이 아래로 늘어남 */ .cf-note.bad { border-color: #b3413a; background: #fdf3f1; }
@@ -1773,8 +1774,15 @@ const group = item && item.closest('.nav-group');
 if (group) group.classList.remove('collapsed');
 }
 
+// 2026-12-10 재홍님: 새로고침(강제 새로고침 포함)하면 시황 뉴스로 돌아가던 것 → 보던 메뉴로 다시 연다.
+// 같은 탭(창)에서만 기억(sessionStorage) — 새 탭·새로 로그인(mro_fresh_login)·메일 링크(?view=)는 원래대로. 확정 실적·재고·선매출은 보던 팀·달도
+function saveLastView_() {
+  try { sessionStorage.setItem('mro_last_view', JSON.stringify({ v: currentView, cf: { year: cf_.year, month: cf_.month, team: cf_.team }, sp: { year: sp_.year, ym: sp_.ym, team: sp_.team } })); } catch (e) {}
+}
+window.addEventListener('pagehide', saveLastView_);
 function switchView(view) {
 currentView = view;
+saveLastView_();
 document.querySelectorAll('.nav-item[data-view]').forEach(el => {
 el.classList.toggle('active', el.dataset.view === view);
 });
@@ -2038,6 +2046,7 @@ return;
 // 기존 세션으로 앱이 재시작/복귀한 경우엔 애니메이션 없이 조용히 이어서 보여준다.
 const isFreshLogin = sessionStorage.getItem('mro_fresh_login') === '1';
 sessionStorage.removeItem('mro_fresh_login');
+if (isFreshLogin) sessionStorage.removeItem('mro_last_view'); // 2026-12-10 새로 로그인하면 시황 뉴스부터
 if (isFreshLogin) {
 startAuthLoadingAnim();
 } else {
@@ -2197,6 +2206,16 @@ try {
     if (__pv.get('team')) sp_.team = __pv.get('team');
     if (/^\d{4}-\d{2}$/.test(__pv.get('ym') || '')) { sp_.ym = __pv.get('ym'); sp_.year = Number(sp_.ym.slice(0, 4)); }
     switchView('stock');
+  }
+} catch (e) {}
+// 2026-12-10 재홍님: 새로고침 전에 보던 메뉴로(saveLastView_). 메일 링크·댓글 링크로 들어온 때는 그쪽이 먼저. 메뉴가 안 보이는 사람(권한)은 그대로 시황 뉴스
+try {
+  const __q = new URLSearchParams(location.search), __lv = JSON.parse(sessionStorage.getItem('mro_last_view') || 'null');
+  const __nav = __lv && __lv.v && __lv.v !== 'feed' && document.querySelector('.nav-item[data-view="' + __lv.v + '"]');
+  if (__nav && __nav.style.display !== 'none' && currentView === 'feed' && !__q.get('view') && !__q.get('comment') && !sessionStorage.getItem('mro_pending_deeplink')) {
+    if (__lv.v === 'confirmed' && __lv.cf) { if (__lv.cf.team) cf_.team = __lv.cf.team; if (__lv.cf.year) cf_.year = __lv.cf.year; if (__lv.cf.month) cf_.month = __lv.cf.month; }
+    if (__lv.v === 'stock' && __lv.sp) { if (__lv.sp.team) sp_.team = __lv.sp.team; if (__lv.sp.ym) { sp_.ym = __lv.sp.ym; sp_.year = __lv.sp.year; } }
+    switchView(__lv.v);
   }
 } catch (e) {}
 // 2026-10-07 신규(재홍님 요청) — 이슈 댓글 메일의 "앱에서 이 댓글 보기" 링크
@@ -5375,7 +5394,7 @@ function perfInRender_() {
   const dis = closed || perfIn_.busy ? 'disabled' : '';
   const inp = function (key, f, v, ok) {
     const pasted = perfIn_.pasted[key + '|' + f] ? ' pasted' : '';
-    return `<input class="pf-in${pasted}" inputmode="numeric" data-k="${escapeHtml(key)}" data-f="${f}" value="${escapeHtml(v)}" ${dis} ${ok === false ? 'disabled' : ''} oninput="perfInEdit_(this)" onpaste="perfInPaste_(event, this)">`;
+    return `<input class="pf-in${pasted}${f === 'heads' ? '' : ' in-k'}" inputmode="numeric" data-k="${escapeHtml(key)}" data-f="${f}" value="${escapeHtml(v)}" ${dis} ${ok === false ? 'disabled' : ''} oninput="perfInEdit_(this)" onpaste="perfInPaste_(event, this)">`;
   };
   // 비고: 마감한 달에도 고칠 수 있다(숫자만 잠김). 개인 팀에서 근무를 끈 줄은 비고도 끔
   const noteInp = function (key, v, ok) {
@@ -8762,7 +8781,7 @@ function cfTable_(d, totLabel) {
       let pv;
       if (ed) {
         const v = cfVal_(s, 'profit'), chg = String(v).replace(/,/g, '').trim() !== String(s.sysProfit);
-        pv = `<input class="cf-in ${chg ? 'chg' : ''}" inputmode="numeric" value="${cfAttr_(v)}" oninput="cfEdit_('${k}', 'profit', this.value, this)" aria-label="${k} 이익"><span class="cf-orig ${chg ? 'chg' : ''}">시스템 ${cfN_(s.sysProfit)}</span>`;
+        pv = `<input class="cf-in in-k ${chg ? 'chg' : ''}" inputmode="numeric" value="${cfAttr_(v)}" oninput="cfEdit_('${k}', 'profit', this.value, this)" aria-label="${k} 이익"><span class="cf-orig ${chg ? 'chg' : ''}">시스템 ${cfN_(s.sysProfit)}</span>`;
       } else {
         pv = cfN_(s.profit) + (s.edited ? `<span class="cf-orig chg">시스템 ${cfN_(s.sysProfit)}</span>` : '');
       }
@@ -10187,7 +10206,7 @@ x += `<div class="pf-tablewrap"><table class="pf-t wk-t"><tr><th class="sticky">
 d.rows.forEach(function (r, i) {
 const o = r.orig, chS = o && o.sales !== r.sales, chP = o && o.profit !== r.profit;
 x += `<tr><td class="l sticky">${escapeHtml(r.name)}</td><td class="${three && !asMgr ? 'l' : 'c'}">${three && !asMgr ? mgrSt(r) : escapeHtml(r.office)}</td><td class="wi-prev"><b>${r.prevSales === null ? '—' : wkFmtIn_(r.prevSales)}</b><br>${r.prevProfit === null ? '—' : wkFmtIn_(r.prevProfit)}</td>
-<td><input class="pf-in${chS ? ' wi-chgd' : ''}" id="wi-s-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.sales)}" placeholder="0">${chS ? `<div class="wi-orig">담당 원래 ${o.sales === null ? '빈칸' : wkFmtIn_(o.sales)}</div>` : ''}</td><td><input class="pf-in${chP ? ' wi-chgd' : ''}" id="wi-p-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.profit)}" placeholder="0">${chP ? `<div class="wi-orig">담당 원래 ${o.profit === null ? '빈칸' : wkFmtIn_(o.profit)}</div>` : ''}</td>
+<td><input class="pf-in in-k${chS ? ' wi-chgd' : ''}" id="wi-s-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.sales)}" placeholder="0">${chS ? `<div class="wi-orig">담당 원래 ${o.sales === null ? '빈칸' : wkFmtIn_(o.sales)}</div>` : ''}</td><td><input class="pf-in in-k${chP ? ' wi-chgd' : ''}" id="wi-p-${i}" inputmode="numeric" ${dis} value="${wkFmtIn_(r.profit)}" placeholder="0">${chP ? `<div class="wi-orig">담당 원래 ${o.profit === null ? '빈칸' : wkFmtIn_(o.profit)}</div>` : ''}</td>
 <td><input class="pf-in pf-note" id="wi-n-${i}" maxlength="200" ${dis} value="${escapeHtml(r.note || '')}" placeholder="특이사항(선택)"></td></tr>`;
 });
 // 2026-11-30 재홍님: 입력 표 맨 아래 합계(팀장 = 팀 전체, 담당 = 내 담당 고객사). 숫자를 넣는 대로 바로 바뀜(wkInTotals_)
