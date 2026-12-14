@@ -266,7 +266,7 @@ function buildView(p) {
     const g = r.weekly ? group(r.weekly, true) : loose;
     const profit = r.profit === null ? r.sysProfit : r.profit;
     g.subs.push({ name: r.name, office: r.office, sales: r.sales, sysProfit: r.sysProfit, profit: profit, edited: r.profit !== null && r.profit !== r.sysProfit,
-      unclosed: r.unclosed, recheck: r.recheck, mine: !!me && r.manager === me, done: !p.twoStep && !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
+      unclosed: r.unclosed, recheck: r.recheck, reason: r.profit !== null && r.profit !== r.sysProfit ? r.note : '', mine: !!me && r.manager === me, done: !p.twoStep && !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
     g.sales += r.sales; g.profit += profit;
   });
   if (loose.subs.length) groups.push(loose);
@@ -307,7 +307,9 @@ function monthsOf(confRows, year, team) {
 // 담당 [저장]: 이익(수정)·묶음 비고. p = { year, month, team, edits:[{ name, profit }], notes:[{ group, note }], confRows, progRows, noteRows, me, isAdmin, isLead, who, nowMs }
 // profit: 빈칸 = 시스템 값으로 되돌림(고친 값 지움), 시스템 값과 같아도 지움. 매출 칸을 보내면 거절(SALES_LOCKED)
 // 비고(2026-11-25 재홍님 — 묶음마다 1줄, 탭 실적-확정비고): 그 묶음에 고객사가 있는 담당·그 팀 팀장(isLead)·관리자.
-//   그 묶음 담당 중 [확정]한 사람이 있으면 거절(GROUP_DONE). 있던 줄은 고치고 없으면 새 줄. 고객사별 비고(edits[].note)는 받지 않음(NOTE_PER_GROUP)
+//   그 묶음 담당 중 [확정]한 사람이 있으면 거절(GROUP_DONE). 있던 줄은 고치고 없으면 새 줄.
+// 2026-12-14 재홍님: 고객사별 edits[].note = '시스템 불일치 사유'(실적-확정 K열) — 이익을 시스템 값과 다르게 고친 줄만 받음(NOTE_NOT_EDITED).
+//   이익을 시스템 값으로 되돌려도 K칸 글은 지우지 않음(11/25 전 옛 고객사별 비고 보호 — 화면·출력엔 고친 줄일 때만 보임). 글자 수(minNote 이상)는 [확정]·[최종 확정]에서 봄(REASON_SHORT)
 function planEdit(p) {
   const year = Number(p.year), month = Number(p.month), team = cfTeam(p.team);
   const rows = confRowsOf(p.confRows, year, month, team), st = stateOf(p.progRows, year, month, team);
@@ -323,7 +325,6 @@ function planEdit(p) {
     if (seen[name]) return { ok: false, error: 'DUPLICATE_CUSTOMER', field: name };
     seen[name] = true;
     if ('sales' in e) return { ok: false, error: 'SALES_LOCKED', field: name };
-    if ('note' in e) return { ok: false, error: 'NOTE_PER_GROUP', field: name };
     if (p.twoStep) { if (!p.isAdmin && !p.isLead) return { ok: false, error: 'MODE_2STEP', field: name }; } // 2026-12-01 2단계 팀: 팀장·관리자만, 담당 확정 없음
     else {
       if (!p.isAdmin && r.manager !== me) return { ok: false, error: 'NOT_MY_CUSTOMER', field: name };
@@ -335,8 +336,14 @@ function planEdit(p) {
       if (Number.isNaN(n)) return { ok: false, error: 'BAD_NUMBER', field: name };
       profit = n === null || n === r.sysProfit ? null : n;
     }
-    if (profit === r.profit && !r.recheck) continue;
-    writes.push({ range: 'J' + r.row, values: [profit === null ? '' : profit] }, { range: 'M' + r.row + ':O' + r.row, values: [who, at, ''] }); clear[r.row] = true; // 저장하면 '다시확인' 표시 지움
+    let note = r.note;
+    if ('note' in e) {
+      note = cell(e.note);
+      if (note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG', field: name };
+      if (note && profit === null) return { ok: false, error: 'NOTE_NOT_EDITED', field: name };
+    }
+    if (profit === r.profit && note === r.note && !r.recheck) continue;
+    writes.push({ range: 'J' + r.row + ':K' + r.row, values: [profit === null ? '' : profit, note] }, { range: 'M' + r.row + ':O' + r.row, values: [who, at, ''] }); clear[r.row] = true; // 저장하면 '다시확인' 표시 지움
   }
   const nm = noteMap(p.noteRows, year, month, team);
   let nn = nextFreeRow(indexRows(p.noteRows));
@@ -365,6 +372,8 @@ function progRow_(p, team, stage, mgr) {
   const row = nextFreeRow(indexRows(p.progRows));
   return { range: 'A' + row + ':G' + row, values: [Number(p.year), Number(p.month), team, stage, mgr || '', lcs(p.who), ws.seoulStamp(p.nowMs)] };
 }
+// 2026-12-14: 이익을 고친 줄 중 시스템 불일치 사유(K열)가 minNote자 미만인 고객사 이름
+function shortReasons_(rows, min) { return rows.filter(function (r) { return r.profit !== null && r.profit !== r.sysProfit && noteLen(r.note) < min; }).map(function (r) { return r.name; }); }
 function planConfirm(p) {
   const year = Number(p.year), month = Number(p.month), team = cfTeam(p.team), mgr = cell(p.manager);
   const rows = confRowsOf(p.confRows, year, month, team), st = stateOf(p.progRows, year, month, team);
@@ -378,6 +387,8 @@ function planConfirm(p) {
   mine.forEach(function (r) { if (r.weekly && gs.indexOf(r.weekly) < 0) gs.push(r.weekly); });
   const short = gs.filter(function (g) { return noteLen(nm[g] ? nm[g].note : '') < min; });
   if (short.length) return { ok: false, error: 'NOTE_SHORT', min: min, names: short };
+  const why = shortReasons_(mine, min);
+  if (why.length) return { ok: false, error: 'REASON_SHORT', min: min, names: why };
   return { ok: true, write: progRow_(p, team, ST_CONFIRM, mgr) };
 }
 function planCancel(p) {
@@ -401,8 +412,12 @@ function planFinal(p) {
     rows.forEach(function (r) { if (r.weekly && gs.indexOf(r.weekly) < 0) gs.push(r.weekly); });
     const short = gs.filter(function (g) { return noteLen(nm[g] ? nm[g].note : '') < min; });
     if (short.length) return { ok: false, error: 'NOTE_SHORT', min: min, names: short };
+    const why = shortReasons_(rows, min);
+    if (why.length) return { ok: false, error: 'REASON_SHORT', min: min, names: why };
     return { ok: true, write: progRow_(p, team, ST_FINAL, '') };
   }
+  const why3 = shortReasons_(rows, Number(p.minNote) || 0); // 2026-12-14: 3단계도 최종 확정 때 한 번 더(관리자가 담당 확정 뒤 이익을 고친 경우)
+  if (why3.length) return { ok: false, error: 'REASON_SHORT', min: Number(p.minNote) || 0, names: why3 };
   if (rows.some(function (r) { return !r.manager; })) return { ok: false, error: 'NO_MANAGER', names: rows.filter(function (r) { return !r.manager; }).map(function (r) { return r.name; }) };
   return { ok: true, write: progRow_(p, team, ST_FINAL, '') };
 }
