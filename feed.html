@@ -10509,8 +10509,9 @@ const spOn = tsi.length > 0 || tsf.length > 0 || sx.length > 0;
 const show = function (id, on, title) { const el = document.getElementById(id); if (!el) return; el.style.display = on ? 'inline-block' : 'none'; el.title = on ? (title || '') : ''; };
 show('nav-stock-new', spOn, tsi.map(function (x) { return spMon_(x.ym) + '월 재고·선매출 — 내 품목 답변 후 [입력 완료]'; }).concat(tsf.map(function (x) { return x.team + '팀 ' + spMon_(x.ym) + '월 — 담당 모두 입력 완료, 최종 확정 대기'; }), sx.map(function (x) { return x.team + '팀 ' + spMon_(x.ym) + '월 재고·선매출 최종 확정'; })).join('\n'));
 show('nav-weekly-new', latestNew || tw.length > 0, tw.map(function (x) { return x.team + '팀 ' + x.month + '월 ' + x.label + ' — 담당 모두 입력 완료, 팀 확정 대기'; }).join('\n'));
-show('nav-confirmed-new', tc.length > 0, tc.map(function (x) { return x.team + '팀 ' + x.month + '월 — 담당 모두 확정, 최종 확정 대기'; }).join('\n'));
-show('nav-group-sales-new', latestNew || tw.length > 0 || tc.length > 0 || spOn, '');
+const tci = wkTodos_.filter(function (x) { return x.kind === 'confirmedInput'; }); // 2026-12-14 재홍님: 확정 실적 담당 NEW(아직 [확정] 전)
+show('nav-confirmed-new', tc.length > 0 || tci.length > 0, tci.map(function (x) { return x.month + '월 확정 실적 — 내 고객사 확인 후 [확정]'; }).concat(tc.map(function (x) { return x.team + '팀 ' + x.month + '월 — 담당 모두 확정, 최종 확정 대기'; })).join('\n'));
+show('nav-group-sales-new', latestNew || tw.length > 0 || tc.length > 0 || tci.length > 0 || spOn, '');
 }
 function wkMarkSeen_(res) {
 if (!wkBadgeKey_ || !res || wkKeyOfRes_(res) !== wkBadgeKey_) return;
