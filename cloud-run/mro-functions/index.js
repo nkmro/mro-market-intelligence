@@ -6184,6 +6184,8 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
       for (const m of months) {
         out[m] = await salesTodoSync_(salesTodo.confirmedId(lead.team, y, m), salesTodo.confirmedOn(confAfter, progAfter, y, m, lead.team, twoStep),
           { kind: 'confirmed', team: lead.team, year: y, month: m, recipients: salesTodo.recipients(mro.userRows, lead.team, ADMIN_EMAIL), markedAt: nowMs });
+        const inp = salesTodo.confirmedInputRecipients(confAfter, progAfter, y, m, lead.team, twoStep, mro.userRows); // 2026-12-14 담당 NEW(아직 [확정] 전인 담당)
+        out[m] += '/' + await salesTodoSync_(salesTodo.confirmedInputId(lead.team, y, m), inp.length > 0, { kind: 'confirmedInput', team: lead.team, year: y, month: m, recipients: inp, markedAt: nowMs });
       }
       return out;
     };
