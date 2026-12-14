@@ -6222,7 +6222,7 @@ async function confirmedAction_(client, b, mro, email, isAdmin, nowMs, timings) 
       return Object.assign(r, { assigned: Object.keys(b.picks || {}).length, months: plan.months, kept: plan.kept, reopened: plan.reopened });
     }
     if (b.action === 'cfSave') {
-      const plan = confirmedSales.planEdit(Object.assign({}, common, { edits: b.edits, notes: b.notes, noteRows: f.noteRows, me: myName, isAdmin: isAdmin, isLead: !isAdmin && me.role === '팀장', twoStep: twoStep })); // 2026-11-25 비고 = 묶음마다(실적-확정비고 탭, 그 팀 팀장도 씀 — 팀은 cfTeam_)
+      const plan = confirmedSales.planEdit(Object.assign({}, common, { edits: b.edits, notes: b.notes, noteRows: f.noteRows, minNote: f.settings.확정비고최소글자, me: myName, isAdmin: isAdmin, isLead: !isAdmin && me.role === '팀장', twoStep: twoStep })); // 2026-11-25 비고 = 묶음마다(실적-확정비고 탭, 그 팀 팀장도 씀 — 팀은 cfTeam_)
       if (!plan.ok) return plan;
       const r = await write(plan.writes.map(function (w) { return { range: q(confirmedSales.TAB_CONF) + '!' + w.range, values: [w.values] }; })
         .concat(plan.noteWrites.map(function (w) { return { range: q(confirmedSales.TAB_NOTE) + '!' + w.range, values: [w.values] }; })), cells(plan.writes) + cells(plan.noteWrites));

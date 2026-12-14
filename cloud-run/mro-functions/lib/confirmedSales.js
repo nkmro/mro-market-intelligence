@@ -319,6 +319,7 @@ function planEdit(p) {
   if (!edits.length && !notes.length) return { ok: false, error: 'NO_CHANGES' };
   const by = {}; rows.forEach(function (r) { by[r.name] = r; });
   const me = cell(p.me), seen = {}, gseen = {}, who = lcs(p.who), at = ws.seoulStamp(p.nowMs), writes = [], noteWrites = [], clear = {};
+  const minNote = Number(p.minNote) || 0, shortWhy = [];
   for (let i = 0; i < edits.length; i++) {
     const e = edits[i] || {}, name = cell(e.name), r = by[name];
     if (!r) return { ok: false, error: 'UNKNOWN_CUSTOMER', field: name };
@@ -343,8 +344,10 @@ function planEdit(p) {
       if (note && profit === null) return { ok: false, error: 'NOTE_NOT_EDITED', field: name };
     }
     if (profit === r.profit && note === r.note && !r.recheck) continue;
+    if (profit !== null && noteLen(note) < minNote) { shortWhy.push(name); continue; } // 2026-12-14 재홍님: 이익을 고쳐 저장하는 줄은 MP 불일치 사유 minNote자 이상이어야 저장(확정 전에만 막던 것을 저장부터)
     writes.push({ range: 'J' + r.row + ':K' + r.row, values: [profit === null ? '' : profit, note] }, { range: 'M' + r.row + ':O' + r.row, values: [who, at, ''] }); clear[r.row] = true; // 저장하면 '다시확인' 표시 지움
   }
+  if (shortWhy.length) return { ok: false, error: 'REASON_SHORT', min: minNote, names: shortWhy };
   const nm = noteMap(p.noteRows, year, month, team);
   let nn = nextFreeRow(indexRows(p.noteRows));
   for (let i = 0; i < notes.length; i++) {
