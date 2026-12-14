@@ -66,13 +66,13 @@ t('V6 올린 달 목록', cs.monthsOf(CONF.concat([[2026, 9, '동부', 'x']]), 2
 // 4) 담당 저장
 function ed(o) { return cs.planEdit(Object.assign({ year: 2026, month: 10, team: '동부', confRows: CONF, progRows: PROG, noteRows: NOTES, me: '가담당', isAdmin: false, who: 'a@nkmro.com', nowMs: NOW }, o)); }
 let e = ed({ edits: [{ name: '다온강판(주)', profit: '5,210' }] });
-t('E1 이익 저장 → J칸(K칸 비고는 안 건드림) + M:O(다시확인 지움), 3행', e.ok && e.writes.length === 2 && e.writes[0].range === 'J3' && e.writes[0].values[0] === 5210 && e.writes[1].range === 'M3:O3' && e.writes[1].values[2] === '' && e.noteWrites.length === 0 && e.rows === 1);
+t('E1 이익 저장 → J:K칸(K칸 사유는 그대로 다시 씀 — 2026-12-14) + M:O(다시확인 지움), 3행', e.ok && e.writes.length === 2 && e.writes[0].range === 'J3:K3' && e.writes[0].values[0] === 5210 && e.writes[0].values[1] === CONF[1][10] && e.writes[1].range === 'M3:O3' && e.writes[1].values[2] === '' && e.noteWrites.length === 0 && e.rows === 1);
 t('E2 매출을 보내면 SALES_LOCKED', ed({ edits: [{ name: '다온강판(주)', sales: 1 }] }).error === 'SALES_LOCKED');
 t('E3 남의 고객사 이익 → NOT_MY_CUSTOMER, 관리자는 가능', ed({ edits: [{ name: '가람정밀(주)', profit: '7000' }] }).error === 'NOT_MY_CUSTOMER' && ed({ isAdmin: true, me: '', edits: [{ name: '가람정밀(주)', profit: '7000' }] }).ok);
 t('E4 시스템 값과 같은 이익·빈칸 → 고친 값 지움', ed({ edits: [{ name: '다온스틸(주)', profit: '8830' }] }).writes[0].values[0] === '' && ed({ edits: [{ name: '다온스틸(주)', profit: '' }] }).writes[0].values[0] === '');
-t('E5 숫자 아님·묶음 비고 201자·없는 고객사·없는 묶음·고객사별 비고는 거절', ed({ edits: [{ name: '다온스틸(주)', profit: 'abc' }] }).error === 'BAD_NUMBER' && ed({ notes: [{ group: '다온계열', note: 'x'.repeat(201) }] }).error === 'NOTE_TOO_LONG' &&
+t('E5 숫자 아님·묶음 비고 201자·없는 고객사·없는 묶음은 거절', ed({ edits: [{ name: '다온스틸(주)', profit: 'abc' }] }).error === 'BAD_NUMBER' && ed({ notes: [{ group: '다온계열', note: 'x'.repeat(201) }] }).error === 'NOTE_TOO_LONG' &&
   ed({ edits: [{ name: '없음', profit: '1' }] }).error === 'UNKNOWN_CUSTOMER' && ed({ notes: [{ group: '바른전자계열', note: '실적 없는 묶음' }] }).error === 'UNKNOWN_GROUP' && ed({ notes: [{ group: '', note: 'x' }] }).error === 'UNKNOWN_GROUP' &&
-  ed({ edits: [{ name: '다온스틸(주)', note: '고객사별 비고' }] }).error === 'NOTE_PER_GROUP' && ed({}).error === 'NO_CHANGES');
+  ed({}).error === 'NO_CHANGES');
 t('E6 바뀐 것 없으면 쓰기 0', (function () { const x = ed({ edits: [{ name: '다온스틸(주)', profit: '9000' }], notes: [{ group: '다온계열', note: ' 짧음 ' }] }); return x.ok && x.writes.length === 0 && x.noteWrites.length === 0; })());
 // 5) 확정·취소·최종
 function cf(fn, o) { return cs[fn](Object.assign({ year: 2026, month: 10, team: '동부', confRows: CONF, progRows: PROG, noteRows: NOTES, minNote: 10, who: 'a@nkmro.com', nowMs: NOW }, o)); }
@@ -211,8 +211,28 @@ t('N5 쓰는 사람: 그 묶음에 내 고객사가 있는 담당·그 팀 팀�
   ed({ progRows: P0, me: '한팀장', isLead: true, notes: [{ group: '가람정밀(주)', note: '팀장이 쓴 묶음 비고' }] }).ok && ed({ progRows: P0, me: '', isAdmin: true, notes: [{ group: '가람정밀(주)', note: '관리자가 쓴 묶음 비고' }] }).ok);
 const CONFr = CONF.map(function (r) { return r.slice(); }); CONFr[1][14] = '매출 1→2';
 const n3 = ed({ progRows: P0, confRows: CONFr, notes: [{ group: '다온계열', note: '다시 확인 뒤 비고 저장' }], edits: [{ name: '다온스틸(주)', profit: '9100' }] });
-t('N6 이익+묶음 비고 같이 저장, 묶음 비고 저장 = 그 묶음 "다시확인" 지움(O3)', n3.ok && n3.writes.some(function (w) { return w.range === 'J2' && w.values[0] === 9100; }) && n3.writes.some(function (w) { return w.range === 'O3' && w.values[0] === ''; }) && n3.noteWrites.length === 1 && n3.rows === 2);
-t('N7 다시 올리기·연결 고치기는 묶음 비고를 안 건드림(묶음 이름으로 붙어 있음) — 연결 고치면 옮겨 간 묶음 비고를 따름', !('noteWrites' in up({})) && (function () { const x = cs.planLink({ year: 2026, month: 10, team: '동부', confRows: CONF, linkRows: LINKS, progRows: P0, customers: CUST, links: { '세온테크(주)': '가람정밀(주)' }, who: 'x', nowMs: NOW }); return x.ok && x.writes.length === 1 && x.writes[0].range === 'E5'; })() &&
+t('N6 이익+묶음 비고 같이 저장, 묶음 비고 저장 = 그 묶음 "다시확인" 지움(O3)', n3.ok && n3.writes.some(function (w) { return w.range === 'J2:K2' && w.values[0] === 9100 && w.values[1] === CONF[0][10]; }) && n3.writes.some(function (w) { return w.range === 'O3' && w.values[0] === ''; }) && n3.noteWrites.length === 1 && n3.rows === 2);
+
+// 2026-12-14 재홍님: 이익을 고친 고객사 줄 = 시스템 불일치 사유(실적-확정 K칸, 묶음 비고처럼 minNote자 이상, ※ 표시는 화면·출력에서만 붙임)
+{
+const r1 = ed({ progRows: P0, edits: [{ name: '다온강판(주)', profit: '5,210', note: '매입 단가 정정분 반영(시스템 전)' }] });
+t('R1 이익+사유 저장 → J3:K3 = [5210, 사유]', r1.ok && r1.writes[0].range === 'J3:K3' && r1.writes[0].values.join('|') === '5210|매입 단가 정정분 반영(시스템 전)');
+t('R2 이익을 안 고친 줄(시스템 값 그대로)에 사유 → NOTE_NOT_EDITED · 201자 → NOTE_TOO_LONG', ed({ progRows: P0, edits: [{ name: '다온강판(주)', note: '고친 적 없는데 사유' }] }).error === 'NOTE_NOT_EDITED' &&
+  ed({ progRows: P0, edits: [{ name: '다온강판(주)', profit: '5210', note: 'x'.repeat(201) }] }).error === 'NOTE_TOO_LONG');
+t('R3 이익을 시스템 값으로 되돌리면 J만 빈칸, K칸 글은 그대로(옛 비고 보호) · 화면 자료엔 안 보임', ed({ progRows: P0, edits: [{ name: '다온스틸(주)', profit: '' }] }).writes[0].values.join('|') === '|' + CONF[0][10]);
+t('R4 고친 줄의 사유만 바꿔도 저장(J는 그대로)', (function () { const x = ed({ progRows: P0, edits: [{ name: '다온스틸(주)', note: '설비 교체 수요 반영 이익 정정' }] }); return x.ok && x.writes[0].range === 'J2:K2' && x.writes[0].values[0] === 9000 && x.writes[0].values[1] === '설비 교체 수요 반영 이익 정정'; })());
+const CONFw = CONF.map(function (r) { return r.slice(); }); CONFw[0][10] = '짧은사유';
+const NOTESok = NOTES.map(function (r) { return r.slice(); }); NOTESok[0][4] = '설비 교체 수요 증가로 매출 상승';
+t('R5 [확정]: 내 고친 줄 사유가 minNote자 미만이면 REASON_SHORT(고객사 이름), 사유 채우면 통과', (function () { const x = cf('planConfirm', { progRows: P0, manager: '가담당', confRows: CONFw, noteRows: NOTESok }); return !x.ok && x.error === 'REASON_SHORT' && x.min === 10 && x.names.join() === '다온스틸(주)'; })() &&
+  cf('planConfirm', { progRows: P0, manager: '가담당', noteRows: NOTESok }).ok);
+t('R6 2단계 [최종 확정]도 사유 검사', (function () { const x = cf('planFinal', { progRows: P0, twoStep: true, confRows: CONFw, noteRows: NOTESok.concat([[2026, 10, '동부', '가람정밀(주)', '가람정밀 묶음 비고 열 글자 넘게', 'x', '']]) }); return x.error === 'REASON_SHORT' || x.error === 'UNLINKED_LEFT'; })());
+const PALL = P0.concat(Array.from(new Set(CONF.map(function (r) { return r[6]; }).filter(Boolean))).map(function (m) { return [2026, 10, '동부', '담당 확정', m, 'x@nkmro.com', '2026-11-04 10:00']; }));
+t('R3b 3단계 [최종 확정]도 사유 검사(관리자가 담당 확정 뒤 고친 경우) — 사유 채우면 통과', (function () { const x = cf('planFinal', { progRows: PALL, confRows: CONFw, noteRows: NOTESok }); return !x.ok && x.error === 'REASON_SHORT' && x.names.join() === '다온스틸(주)'; })() && cf('planFinal', { progRows: PALL, noteRows: NOTESok }).ok);
+const vr = cs.buildView({ year: 2026, month: 10, team: '동부', customers: CUST, planRows: PLAN, confRows: CONF, progRows: PROG, noteRows: NOTES, minNote: 10, me: '가담당', scope: 'all' });
+const subsAll = [].concat.apply([], vr.groups.map(function (g) { return g.subs; }));
+t('R7 화면 자료: 고친 줄만 reason(K칸), 안 고친 줄은 빈칸(옛 K칸 글이 있어도)', subsAll.find(function (x) { return x.name === '다온스틸(주)'; }).reason === '신규 설비 교체 수요로 증가' && subsAll.find(function (x) { return x.name === '다온강판(주)'; }).reason === '');
+t('R8 화면: 사유 칸·글자 수·확정 막기·출력 비고', uiGrab('cfReasonHtml_').includes('※ 시스템 불일치 사유 -') && uiGrab('cfReasonMissing_').includes('d.minNote') && uiGrab('cfBar_').includes('noWhy') && uiGrab('cfChanges_').includes('o.note =') && uiGrab('cfOutRows_').includes("'※ 시스템 불일치 사유 - ' + s.reason"));
+}t('N7 다시 올리기·연결 고치기는 묶음 비고를 안 건드림(묶음 이름으로 붙어 있음) — 연결 고치면 옮겨 간 묶음 비고를 따름', !('noteWrites' in up({})) && (function () { const x = cs.planLink({ year: 2026, month: 10, team: '동부', confRows: CONF, linkRows: LINKS, progRows: P0, customers: CUST, links: { '세온테크(주)': '가람정밀(주)' }, who: 'x', nowMs: NOW }); return x.ok && x.writes.length === 1 && x.writes[0].range === 'E5'; })() &&
   cs.buildView({ year: 2026, month: 10, team: '동부', customers: CUST, planRows: PLAN, confRows: CONF.map(function (r, i) { const x = r.slice(); if (i === 3) x[4] = '가람정밀(주)'; return x; }), progRows: P0, noteRows: NOTES, minNote: 10, me: '', scope: 'all' }).groups[1].note === '공구류 단가 인하 영향 반영');
 t('N8 index: 실적-확정비고 A2:G 읽기·planEdit에 notes·noteRows·isLead(팀장), 확정에 noteRows, 쓰기는 같은 batch 1번', IX.includes("q(confirmedSales.TAB_NOTE) + '!A2:G'") && IX.includes('noteRows: v(7)') && IX.includes("notes: b.notes, noteRows: f.noteRows, me: myName, isAdmin: isAdmin, isLead: !isAdmin && me.role === '팀장'") &&
   IX.includes("minNote: f.settings.확정비고최소글자, noteRows: f.noteRows }") && IX.includes("q(confirmedSales.TAB_NOTE) + '!' + w.range") && IX.includes('mgrRows: f.mgrRows, noteRows: f.noteRows });'));
@@ -242,7 +262,7 @@ t('O7 엑셀: zip 파일(Blob) 하나', O.cfOutXlsx_(info, rs) instanceof Blob);
 const H = function (role, isAdmin, final) { return mk({ role: role }, { out: null }, esc).cfOutHtml_({ isAdmin: isAdmin, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, final ? D1 : Object.assign({}, D1, { final: null })); };
 const OR_ = { isAdmin: false, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, osc = function (role) { return mk({ role: role }, { out: null }, esc).cfOutScope_(OR_); };
 t('O8 버튼: 관리 줄(cfTools_) 맨 오른쪽 · 최종 확정 전엔 흐리게(누를 수 없음 · 2026-12-09) · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (cfOutScope_(r) && !cf_.out) b.push(d.final ?") && uiGrab('cfTools_').includes('최종 확정 뒤에 뽑을 수 있어요') && uiGrab('cfTools_').indexOf('cfOutOpen_(true)') > uiGrab('cfTools_').indexOf('cfRemgr_(true)') && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
-t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
+t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.reasons = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
 }
 console.log(`confirmed_sales_tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

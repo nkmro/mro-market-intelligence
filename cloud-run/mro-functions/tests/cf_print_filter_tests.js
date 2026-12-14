@@ -7,7 +7,7 @@ const grab = (name) => { const i = H.indexOf('function ' + name + '('); const j 
 // 화면 함수만 떼어 가짜 환경에서 실행
 const ctx = { cf_: { only: '', edits: {}, notes: {}, res: { isAdmin: true } }, session: { role: '팀장' }, escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), teamLabel: (x) => x + '팀', document: { getElementById: () => null } };
 vm.createContext(ctx);
-['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
+['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfEditedNow_', 'cfReasonVal_', 'cfReasonHtml_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
 const S = (name, profit, sys, un) => ({ name, sales: 100, profit, sysProfit: sys, edited: profit !== sys, unclosed: un || 0 });
 const d = { final: null, minNote: 10, groups: [{ name: '가산', planSales: 200, sales: 200, planProfit: 20, profit: 21, subs: [S('가산1', 11, 10, 1), S('가산2', 10, 10)] }, { name: '나주', planSales: 100, sales: 100, planProfit: 10, profit: 10, subs: [S('나주1', 10, 10, 2)] }, { name: '연결 안 된 고객사', unlinked: true, sales: 100, profit: 9, subs: [S('다온', 9, 9)] }], total: { planSales: 300, sales: 400, planProfit: 30, profit: 40 } };
 let h = vm.runInContext('cfTable_', ctx)(d, '동부 합계');
@@ -43,5 +43,14 @@ t('R1 관리자: 기본(값 없음)·지금 팀 = team, 전사 = all / 팀장은
 t('R2 출력 상자: 처음 열면 range = team, 관리자·임원만 범위 라디오 2개(지금 팀 먼저), 실제 출력은 cfOutEff_', H.indexOf("cf_.out = on ? (cf_.out || { mode: 'groups', range: 'team', busy: false, msg: '' }) : null;") > 0 && H.indexOf("radio('range', 'team', '팀만 (' + escapeHtml(teamLabel(r.team)) + ')') + radio('range', 'all', '전사 (") > 0 && grab('cfOutGo_').indexOf('const scope = cfOutEff_(r); if (!scope) return;') > 0);
 t('Q7 구매사별 표에 이익률 칸(달성률 뒤): 머리글 · 묶음 줄 = 이익÷매출 · 시스템 고객사 줄도 · 팀 줄 9칸', /<th rowspan="2">이익률<\/th><th rowspan="2" class="l">비고<\/th>/.test(html) && /<tr class="g"><td class="l">가산<\/td><td class="pl">200<\/td><td>200<\/td><td>100\.0%<\/td><td class="pl">20<\/td><td>21<\/td><td>105\.0%<\/td><td>10\.5%<\/td>/.test(html) && /<tr class="s"><td class="l">가산1<\/td><td><\/td><td>100<\/td><td><\/td><td><\/td><td>11<\/td><td><\/td><td>11\.0%<\/td>/.test(html) && /<tr class="tm"><td colspan="9">/.test(html2));
 t('Q8 계획 칸은 옅게(2026-12-02): PDF 묶음 줄 계획 2칸만 pl · 실적·달성률은 그대로 · 옅은 색 규칙', (html.match(/<tr class="g"><td class="l">가산<\/td>(.*?)<\/tr>/) || ['', ''])[1].split('class="pl"').length === 3 && /table tr td\.pl \{ color: #8c8896; font-weight: 400; \}/.test(html));
+// 2026-12-14 재홍님: 3단계 팀 [최종 확정]도 화면에서 미리 막음 — 이익 고친 줄 사유 10자 미만이면 버튼 꺼짐(서버 REASON_SHORT와 같은 기준)
+['cfReasonMissing_', 'cfMd_', 'cfFinalBox_'].forEach((f) => vm.runInContext(grab(f), ctx));
+const D3 = (reason) => ({ final: null, twoStep: false, minNote: 10, unlinked: [], managers: [{ name: '김담당', done: true }], groups: [{ name: '가산', subs: [Object.assign(S('가산1', 11, 10), { reason: reason, done: true }), Object.assign(S('가산2', 10, 10), { done: true })] }] });
+ctx.cf_ = { only: '', edits: {}, notes: {}, reasons: {}, res: { isAdmin: true } };
+const fb = (dd, nCh) => ctx.cfFinalBox_({ canFinal: true }, dd, nCh || 0);
+const off = (h) => /disabled/.test(h) && !/onclick="cfFinal_\(\)"/.test(h);
+const h1 = fb(D3('짧음')), h2 = fb(D3('거래처 단가 정정 반영분입니다')), h3 = fb(D3('거래처 단가 정정 반영분입니다'), 1);
+ctx.cf_.reasons = { '가산1': '거래처 단가 정정 반영분' }; const h4 = fb(D3('짧음'), 1); ctx.cf_.reasons = {};
+t('F5 3단계 [최종 확정]: 사유 10자 미만이면 꺼짐 + 안내 · 10자 이상이면 켜짐 · 저장 안 한 값 있으면 꺼짐 · 화면에 쓴 사유는 사유로 세되 저장 전이면 [저장] 안내', off(h1) && /이익을 고친 1곳의 시스템 불일치 사유를 10자 이상 써야 누를 수 있어요/.test(h1) && /onclick="cfFinal_\(\)"/.test(h2) && !/disabled/.test(h2) && off(h3) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h3) && off(h4) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h4) && !/불일치 사유/.test(h4), [h1, h2, h3, h4]);
 console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -918,6 +918,7 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .cf-orig { display: block; font-size: 10.5px; color: #9a9a9a; } .cf-orig.chg { color: #b3413a; }
 .cf-t td.cf-notecell { white-space: normal; min-width: 240px; }
 .cf-note { width: 100%; min-width: 220px; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.5; padding: 5px 8px; border: 1px solid #c9c5d8; border-radius: 6px; resize: none; overflow: hidden; display: block; } /* 2026-11-25 묶음 비고: 글이 길면 칸이 아래로 늘어남 */ .cf-note.bad { border-color: #b3413a; background: #fdf3f1; }
+.cf-reason { color: #77708f; font-size: 12px; font-weight: 400; } .cf-reason .cf-rlab { display: block; font-size: 11.5px; margin-bottom: 2px; } .cf-reason.ro .cf-rlab { display: inline; } .cf-reason .cf-note { color: #5f5878; font-size: 12px; } /* 2026-12-14 재홍님: 이익을 고친 고객사 줄 비고 = 시스템 불일치 사유(필수), 묶음 비고보다 옅게 */
 .cf-cnt { display: block; font-size: 10.5px; color: #1d6b43; text-align: right; } .cf-cnt.bad { color: #b3413a; } .cf-cnt.cf-left { text-align: left; margin-top: 3px; }
 .cf-unfinal-ask { font-size: 12.5px; font-weight: 700; color: #9a5b00; background: #fff1d6; border-radius: 8px; padding: 5px 10px; } .pf-btn.cf-unfinal-yes { color: var(--danger); border-color: #e8b4b0; } /* 2026-11-30 최종 확정 취소 묻기 */
 /* 2026-11-30 재홍님: 달성률은 주간 실적처럼 보통 글자(초록·빨강 굵게 없앰) — cfRate_의 up/dn 표시는 남겨 둠 */
@@ -8411,6 +8412,8 @@ const CF_ERR_ = {
 function cfErr_(res) {
   if (!res) return '서버에 연결하지 못했어요. 잠시 후 다시 해 주세요.';
   if (res.error === 'NOTE_SHORT') return '비고를 ' + res.min + '자 이상 써 주세요: ' + (res.names || []).join(', ');
+  if (res.error === 'REASON_SHORT') return '이익을 고친 고객사의 시스템 불일치 사유를 ' + res.min + '자 이상 써 주세요: ' + (res.names || []).join(', '); // 2026-12-14
+  if (res.error === 'NOTE_NOT_EDITED') return '이익을 시스템 값 그대로 두면 불일치 사유는 쓰지 않아요' + (res.field ? ' (' + res.field + ')' : '');
   if (CF_ERR_[res.error]) return CF_ERR_[res.error] + (res.names && res.names.length ? ': ' + res.names.join(', ') : '') + (res.field ? ' (' + res.field + ')' : '') + (res.tabs && res.error === 'CF_HEADER' ? ' (' + res.tabs.join(', ') + ')' : '');
   return wkErr_(res);
 }
@@ -8466,7 +8469,7 @@ function cfOutRows_(teams, mode, multi) {
     if (multi) rows.push({ lv: 'team', name: teamLabel(x.team) });
     d.groups.forEach(function (g) {
       rows.push({ lv: 'grp', name: g.name, ps: g.planSales, s: g.sales, pp: g.planProfit, p: g.profit, note: g.note || '' });
-      if (mode === 'all') g.subs.forEach(function (s) { rows.push({ lv: 'sub', name: s.name + (s.office ? ' (' + s.office + ')' : ''), s: s.sales, p: s.profit }); });
+      if (mode === 'all') g.subs.forEach(function (s) { rows.push({ lv: 'sub', name: s.name + (s.office ? ' (' + s.office + ')' : ''), s: s.sales, p: s.profit, note: s.reason ? '※ 시스템 불일치 사유 - ' + s.reason : '' }); /* 2026-12-14 이익 고친 줄의 사유 */ });
     });
     const t = d.total;
     rows.push({ lv: 'tot', name: teamLabel(x.team) + ' 합계', ps: t.planSales, s: t.sales, pp: t.planProfit, p: t.profit, at: d.final ? d.final.at : '' });
@@ -8626,7 +8629,7 @@ async function loadConfirmedPage(keepMsg) {
   const res = await wkFetch_({ view: 'confirmed', year: cf_.year || undefined, month: cf_.month || undefined, team: cf_.team || undefined });
   if (reqNo !== cfReq_) return;
   if (!res || !res.ok) { cf_.res = null; cf_.loading = false; root.innerHTML = `<div class="feed-empty">${escapeHtml(res && res.error === 'FORBIDDEN' ? '확정 실적은 임원·팀장·담당만 볼 수 있어요.' : cfErr_(res))}</div>`; return; }
-  cf_.res = res; cf_.year = res.year; cf_.month = res.month; cf_.team = res.team; cf_.edits = {}; cf_.notes = {}; cf_.out = null; cf_.links = {}; cf_.picks = {}; cf_.busy = false; cf_.loading = false;
+  cf_.res = res; cf_.year = res.year; cf_.month = res.month; cf_.team = res.team; cf_.edits = {}; cf_.notes = {}; cf_.reasons = {}; cf_.out = null; cf_.links = {}; cf_.picks = {}; cf_.busy = false; cf_.loading = false;
   cfRender_();
 }
 function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
@@ -8644,13 +8647,30 @@ function cfNoteEdit_(i, v, el) {
   const n = cfLen_(v), bad = n < d.minNote; el.classList.toggle('bad', bad); const c = el.nextElementSibling; if (c) { c.className = 'cf-cnt' + (bad ? ' bad' : ''); c.textContent = n + '/' + d.minNote + '자' + (bad ? ' — ' + d.minNote + '자 이상 써 주세요' : ''); }
   cfBar_();
 }
+// 2026-12-14 재홍님: 이익을 시스템 값과 다르게 고친 고객사 줄 → 비고 칸에 '※ 시스템 불일치 사유 -' (필수, 묶음 비고보다 옅은 글씨)
+function cfEditedNow_(s, ed) { if (!ed) return !!s.edited; const v = String(cfVal_(s, 'profit')).replace(/,/g, '').trim(); return v !== '' && v !== String(s.sysProfit); }
+function cfReasonVal_(s) { return cf_.reasons && s.name in cf_.reasons ? cf_.reasons[s.name] : (s.reason || ''); }
+function cfReasonHtml_(s, d, ed) {
+  if (!cfEditedNow_(s, ed)) return '';
+  const lab = '<span class="cf-rlab">※ 시스템 불일치 사유 -</span>';
+  if (!ed) return `<div class="cf-reason ro">${lab} ${s.reason ? escapeHtml(s.reason) : '<span class="pf-mut">(사유 없음)</span>'}</div>`;
+  const v = cfReasonVal_(s), n = cfLen_(v), bad = n < d.minNote;
+  return `<div class="cf-reason">${lab}<textarea class="cf-note ${bad ? 'bad' : ''}" rows="1" maxlength="200" placeholder="왜 고쳤는지 써 주세요 (예: 매입 단가 정정분 반영)" oninput="cfReasonEdit_('${cfAttr_(s.name)}', this.value, this)" aria-label="${cfAttr_(s.name)} 시스템 불일치 사유">${escapeHtml(v)}</textarea><span class="cf-cnt ${bad ? 'bad' : ''}">${n}/${d.minNote}자${bad ? ' — ' + d.minNote + '자 이상 써 주세요' : ''}</span></div>`;
+}
+function cfReasonEdit_(name, v, el) { // 묶음 비고(cfNoteEdit_)와 같은 글자 수 표시
+  const d = cf_.res.data; cf_.reasons[name] = v; cf_.msg = null; cfFit_(el);
+  const n = cfLen_(v), bad = n < d.minNote; el.classList.toggle('bad', bad); const c = el.nextElementSibling; if (c) { c.className = 'cf-cnt' + (bad ? ' bad' : ''); c.textContent = n + '/' + d.minNote + '자' + (bad ? ' — ' + d.minNote + '자 이상 써 주세요' : ''); }
+  cfBar_();
+}
+function cfReasonMissing_(subs, d) { return subs.filter(function (s) { const ed = cfCanEdit_(s, d); return cfEditedNow_(s, ed) && cfLen_(cfReasonVal_(s)) < d.minNote; }); }
 function cfVal_(s, k) { const e = cf_.edits[s.name]; return e && k in e ? e[k] : cfN_(s.edited ? s.profit : s.sysProfit); } // 이익 = 화면에 보이는 글자(쉼표 포함)
 function cfChanges_() {
   const out = [], d = cf_.res && cf_.res.data; if (!d) return out;
   d.groups.forEach(function (g) { g.subs.forEach(function (s) {
-    const e = cf_.edits[s.name]; if (!e) return;
+    const rn = cf_.reasons && s.name in cf_.reasons, e = cf_.edits[s.name] || {}; if (!cf_.edits[s.name] && !rn) return;
     const o = { name: s.name }; let ch = false;
     if ('profit' in e) { const cur = s.edited ? String(s.profit) : '', v = String(e.profit).replace(/,/g, '').trim(); if (v !== cur && !(v === String(s.sysProfit) && cur === '')) { o.profit = v; ch = true; } }
+    if (rn && String(cf_.reasons[s.name]).trim() !== (s.reason || '')) { o.note = String(cf_.reasons[s.name]).trim(); ch = true; } // 2026-12-14 시스템 불일치 사유
     if (ch) out.push(o);
   }); });
   return out;
@@ -8785,7 +8805,7 @@ function cfTable_(d, totLabel) {
       } else {
         pv = cfN_(s.profit) + (s.edited ? `<span class="cf-orig chg">시스템 ${cfN_(s.sysProfit)}</span>` : '');
       }
-      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell">${re}</td></tr>`;
+      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell"><div class="cf-rbox">${cfReasonHtml_(s, d, ed)}</div>${re}</td></tr>`;
     });
   });
   const t = d.total;
@@ -8855,7 +8875,7 @@ async function cfLinkSave_() {
 function cfEdit_(name, k, v, el) {
   const e = cf_.edits[name] || (cf_.edits[name] = {}); e[k] = v; cf_.msg = null;
   const d = cf_.res.data;
-  if (k === 'profit' && el) { const s = cfSub_(name), chg = String(v).replace(/,/g, '').trim() !== String(s.sysProfit); el.classList.toggle('chg', chg); if (el.nextElementSibling) el.nextElementSibling.classList.toggle('chg', chg); }
+  if (k === 'profit' && el) { const s = cfSub_(name), chg = String(v).replace(/,/g, '').trim() !== String(s.sysProfit); el.classList.toggle('chg', chg); if (el.nextElementSibling) el.nextElementSibling.classList.toggle('chg', chg); const tr = el.closest('tr'), box = tr && tr.querySelector('.cf-rbox'); if (box) { const had = !!box.innerHTML, now = cfEditedNow_(s, true); if (had !== now) { box.innerHTML = cfReasonHtml_(s, d, true); const ta = box.querySelector('textarea'); if (ta) cfFit_(ta); } } } // 2026-12-14: 이익을 고치면 사유 칸이 바로 나타남
   cfBar_();
 }
 function cfSub_(name) { let f = null; cf_.res.data.groups.forEach(function (g) { g.subs.forEach(function (s) { if (s.name === name) f = s; }); }); return f; }
@@ -8865,11 +8885,12 @@ function cfBar_() {
   const mine = []; d.groups.forEach(function (g) { g.subs.forEach(function (s) { if (s.mine) mine.push(s); }); });
   const myGroups = d.groups.filter(function (g) { return !g.unlinked && g.subs.some(function (s) { return s.mine; }); }); // 확정 조건 = 내 고객사가 들어 있는 묶음 비고(2026-11-25)
   const short = myGroups.filter(function (g) { return cfLen_(cfNoteVal_(g)) < d.minNote; });
+  const noWhy = cfReasonMissing_(mine, d); // 2026-12-14 이익 고친 줄의 시스템 불일치 사유
   let h = '';
   if (d.groups.some(function (g) { return cfCanNote_(g, d) || g.subs.some(function (s) { return cfCanEdit_(s, d); }); })) h += `<button type="button" class="pf-btn" ${ch.length && !cf_.busy ? '' : 'disabled'} onclick="cfSave_()">${cf_.busy ? '저장 중...' : '저장'}</button>`;
   if (mine.length && !d.final && !d.twoStep) {
     h += d.myDone ? `<button type="button" class="pf-btn" ${busy} onclick="cfCancel_('')">확정 취소</button><span class="pf-mut">✓ 내 고객사 확정함 · 팀장 최종 확정 전까지 [확정 취소]로 다시 고칠 수 있어요</span>`
-      : `<button type="button" class="btn-primary" ${short.length || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfConfirm_()">확정</button><span class="pf-mut">${short.length ? '비고 ' + d.minNote + '자 미만 묶음 ' + short.length + '곳 — 모두 쓰면 [확정]할 수 있어요' : '묶음 비고 ' + myGroups.length + '곳 모두 ' + d.minNote + '자 이상 ✓ · 확정 뒤에도 팀장 최종 확정 전까지 [확정 취소]로 다시 고칠 수 있어요'}${ch.length ? ' · [확정]하면 고친 값도 같이 저장돼요' : ''}</span>`;
+      : `<button type="button" class="btn-primary" ${short.length || noWhy.length || cf_.busy ? 'disabled style="opacity:.5"' : ''} onclick="cfConfirm_()">확정</button><span class="pf-mut">${noWhy.length ? '이익을 고친 ' + noWhy.length + '곳의 시스템 불일치 사유를 ' + d.minNote + '자 이상 써야 [확정]할 수 있어요' + (short.length ? ' · 비고 ' + d.minNote + '자 미만 묶음 ' + short.length + '곳' : '') : short.length ? '비고 ' + d.minNote + '자 미만 묶음 ' + short.length + '곳 — 모두 쓰면 [확정]할 수 있어요' : '묶음 비고 ' + myGroups.length + '곳 모두 ' + d.minNote + '자 이상 ✓ · 확정 뒤에도 팀장 최종 확정 전까지 [확정 취소]로 다시 고칠 수 있어요'}${ch.length ? ' · [확정]하면 고친 값도 같이 저장돼요' : ''}</span>`;
   }
   if (ch.length) h += `<span class="pf-mut"><span class="csp-chg">바뀐 곳 ${ch.length}곳</span></span>`;
   el.innerHTML = h;
@@ -8888,11 +8909,15 @@ function cfFinalBox_(r, d, nCh) {
   let why = '';
   if (d.twoStep) { // 2026-12-01 2단계 팀: 담당 확정 없이 연결 + 묶음 비고만 보고 바로
     const sh = d.groups.filter(function (g) { return !g.unlinked && cfLen_(cfNoteVal_(g)) < d.minNote; }).length;
-    why = loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' : sh ? '비고 ' + d.minNote + '자 미만 묶음 ' + sh + '곳 — 모두 쓰면 누를 수 있어요' : nCh ? '먼저 아래 [저장]을 눌러 주세요' : '';
+    const nw = cfReasonMissing_([].concat.apply([], d.groups.map(function (g) { return g.subs; })), d).length; // 2026-12-14 시스템 불일치 사유
+    why = loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' : nw ? '이익을 고친 ' + nw + '곳의 시스템 불일치 사유를 ' + d.minNote + '자 이상 써야 누를 수 있어요' : sh ? '비고 ' + d.minNote + '자 미만 묶음 ' + sh + '곳 — 모두 쓰면 누를 수 있어요' : nCh ? '먼저 아래 [저장]을 눌러 주세요' : '';
     if (!why) return `<div class="sp-final ready"><span>✓ 묶음 비고 모두 ${d.minNote}자 이상이에요. 숫자를 확인하고 [최종 확정]을 눌러 주세요 <small>· 누르면 임원 화면에 보여요</small></span><button type="button" class="btn-primary" style="margin-left:auto" ${busy} onclick="cfFinal_()">최종 확정</button></div>`;
   } else {
     const M = d.managers || [], left = M.filter(function (m) { return !m.done; }).map(function (m) { return m.name; });
+    const nw3 = cfReasonMissing_([].concat.apply([], d.groups.map(function (g) { return g.subs; })), d).length; // 2026-12-14 재홍님: 3단계도 최종 확정 전 시스템 불일치 사유 검사(서버 REASON_SHORT와 같은 기준)
     why = (loose ? '연결 안 된 고객사 ' + loose + '곳을 연결해야 누를 수 있어요' + (left.length ? ' · ' : '') : '') + (left.length ? escapeHtml(left.join('·')) + ' 담당 확정 뒤 누를 수 있어요 (' + (M.length - left.length) + ' / ' + M.length + '명)' : '');
+    if (!why && nw3) why = '이익을 고친 ' + nw3 + '곳의 시스템 불일치 사유를 ' + d.minNote + '자 이상 써야 누를 수 있어요';
+    else if (!why && nCh) why = '먼저 아래 [저장]을 눌러 주세요';
     if (!why) return `<div class="sp-final ready"><span>✓ 담당 모두 [확정]했어요. 숫자를 확인하고 [최종 확정]을 눌러 주세요 <small>· 누르면 임원 화면에 보여요</small></span><button type="button" class="btn-primary" style="margin-left:auto" ${busy} onclick="cfFinal_()">최종 확정</button></div>`;
   }
   return `<div class="sp-final"><button type="button" class="btn-primary" disabled style="opacity:.45">최종 확정</button><span class="pf-mut">${why}</span></div>`;
