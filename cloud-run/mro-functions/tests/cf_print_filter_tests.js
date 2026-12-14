@@ -52,5 +52,12 @@ const off = (h) => /disabled/.test(h) && !/onclick="cfFinal_\(\)"/.test(h);
 const h1 = fb(D3('짧음')), h2 = fb(D3('거래처 단가 정정 반영분입니다')), h3 = fb(D3('거래처 단가 정정 반영분입니다'), 1);
 ctx.cf_.reasons = { '가산1': '거래처 단가 정정 반영분' }; const h4 = fb(D3('짧음'), 1); ctx.cf_.reasons = {};
 t('F5 3단계 [최종 확정]: 사유 10자 미만이면 꺼짐 + 안내 · 10자 이상이면 켜짐 · 저장 안 한 값 있으면 꺼짐 · 화면에 쓴 사유는 사유로 세되 저장 전이면 [저장] 안내', off(h1) && /이익을 고친 1곳의 MP 불일치 사유를 10자 이상 써야 누를 수 있어요/.test(h1) && /onclick="cfFinal_\(\)"/.test(h2) && !/disabled/.test(h2) && off(h3) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h3) && off(h4) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h4) && !/불일치 사유/.test(h4), [h1, h2, h3, h4]);
+// 2026-12-14 재홍님: [저장] 누를 때 이익을 고친 줄의 MP 불일치 사유가 짧으면 팝업(버튼은 그대로) — 저장할 줄만 봄
+['cfChanges_', 'cfSaveWhy_'].forEach((f) => vm.runInContext(grab(f), ctx));
+ctx.cf_ = { only: '', edits: { '가산1': { profit: '11' } }, notes: {}, reasons: {}, res: { isAdmin: true, data: Object.assign(D3(''), { groups: [{ name: '가산', subs: [S('가산1', 10, 10), Object.assign(S('가산2', 12, 10), { reason: '' })] }] }) } };
+const w1 = ctx.cfSaveWhy_().map((x) => x.name).join();
+ctx.cf_.reasons = { '가산1': '거래처 단가 정정분 반영' }; const w2 = ctx.cfSaveWhy_().length;
+ctx.cf_.edits = {}; ctx.cf_.reasons = {}; const w3 = ctx.cfSaveWhy_().length;
+t('F6 [저장] 팝업 대상: 이번에 이익 고친 줄만(사유 없으면 걸림) · 사유 10자 이상이면 통과 · 안 건드린 옛 줄(가산2)은 안 걸림', w1 === '가산1' && w2 === 0 && w3 === 0, [w1, w2, w3]);
 console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

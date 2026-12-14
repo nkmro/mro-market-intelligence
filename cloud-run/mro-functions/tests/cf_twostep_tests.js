@@ -38,8 +38,9 @@ t('C2 3단계(그대로): 담당 [확정] 됨', r.ok && r.write.values[3] === cs
 const E = (o) => cs.planEdit(Object.assign({}, base, { twoStep: true, noteRows: [], edits: [{ name: '가산정밀', profit: 12 }], notes: [] }, o));
 r = E({ me: '박담당', isAdmin: false, isLead: false });
 t('E1 2단계: 담당 역할 계정은 보기만 → MODE_2STEP', !r.ok && r.error === 'MODE_2STEP', r);
-r = E({ me: '다른팀장', isAdmin: false, isLead: true, confRows: [conf('가산정밀', '가산정밀', '누군가')] });
-t('E2 2단계: 팀장은 담당 칸이 다른 사람이어도 팀 전체 이익을 고침', r.ok && r.writes.length === 2, r);
+r = E({ me: '다른팀장', isAdmin: false, isLead: true, confRows: [conf('가산정밀', '가산정밀', '누군가')], edits: [{ name: '가산정밀', profit: 12, note: '매입 단가 정정분 반영' }] }); // 2026-12-14 이익 고쳐 저장 = MP 불일치 사유 필수
+const r2 = E({ me: '다른팀장', isAdmin: false, isLead: true, confRows: [conf('가산정밀', '가산정밀', '누군가')] });
+t('E2 2단계: 팀장은 담당 칸이 다른 사람이어도 팀 전체 이익을 고침(사유 10자 이상 — 없으면 REASON_SHORT)', r.ok && r.writes.length === 2 && r2.error === 'REASON_SHORT', [r, r2]);
 r = E({ me: '박담당', isAdmin: false, isLead: false, edits: [], notes: [{ group: '가산정밀', note: longNote }] });
 t('E3 2단계: 담당 역할 계정은 비고도 못 고침 → MODE_2STEP', !r.ok && r.error === 'MODE_2STEP', r);
 r = E({ me: '한팀장', isAdmin: false, isLead: true, progRows: [P(cs.ST_UPLOAD), P(cs.ST_CONFIRM, '한팀장')], edits: [], notes: [{ group: '가산정밀', note: longNote }] });

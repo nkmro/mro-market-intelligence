@@ -8929,7 +8929,28 @@ async function cfSaveEdits_() {
   for (const c of nch) { if (c.note.length > 200) return { ok: false, error: 'NOTE_TOO_LONG', field: c.group }; }
   return cfPost_({ action: 'cfSave', edits: ch, notes: nch });
 }
+// 2026-12-14 재홍님: 이익을 고쳐 저장하는 줄은 MP 불일치 사유를 써야 [저장](서버 planEdit REASON_SHORT와 같은 기준) — 누르면 팝업으로 알려 주고 첫 사유 칸으로 이동
+function cfSaveWhy_() {
+  const d = cf_.res && cf_.res.data; if (!d) return [];
+  const chN = {}; cfChanges_().forEach(function (c) { chN[c.name] = true; });
+  return cfReasonMissing_([].concat.apply([], d.groups.map(function (g) { return g.subs.filter(function (s) { return chN[s.name]; }); })), d);
+}
+function cfWhyPop_(miss) {
+  const old = document.getElementById('cf-why-pop'); if (old) old.remove();
+  const d = cf_.res.data, o = document.createElement('div');
+  o.className = 'item-form-overlay'; o.id = 'cf-why-pop';
+  o.innerHTML = `<div class="item-form-card wk-gmg"><div class="ic">✍️</div><div class="t">MP 불일치 사유를 써 주세요</div><div class="m">이익을 MP 시스템 값과 다르게 고친 곳은<br><b>MP 불일치 사유를 ${d.minNote}자 이상</b> 써야 저장돼요.<div class="pf-mut" style="margin-top:8px">${miss.map(function (s) { return escapeHtml(s.name); }).join('<br>')}</div></div><button class="pf-btn pri" onclick="cfWhyGo_()">사유 쓰러 가기</button></div>`;
+  o.onclick = function (ev) { if (ev.target === o) o.remove(); };
+  document.body.appendChild(o);
+}
+function cfWhyGo_() {
+  const o = document.getElementById('cf-why-pop'); if (o) o.remove();
+  const miss = cfSaveWhy_(); if (!miss.length) return;
+  const el = [...document.querySelectorAll('#confirmed-view .cf-reason textarea')].find(function (t) { return t.getAttribute('aria-label') === miss[0].name + ' MP 불일치 사유'; });
+  if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); }
+}
 async function cfSave_() {
+  const miss = cfSaveWhy_(); if (miss.length) { cfWhyPop_(miss); return; }
   const res = await cfSaveEdits_();
   cf_.msg = res && res.ok ? { ok: true, text: '저장했어요' + (res.rows ? ' · 이익 ' + res.rows + '곳' : '') + (res.notes ? ' · 묶음 비고 ' + res.notes + '곳' : '') + '.' } : { text: cfErr_(res) };
   if (res && res.ok) loadConfirmedPage(true); else cfRender_();
