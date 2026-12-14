@@ -51,6 +51,6 @@ const fb = (dd, nCh) => ctx.cfFinalBox_({ canFinal: true }, dd, nCh || 0);
 const off = (h) => /disabled/.test(h) && !/onclick="cfFinal_\(\)"/.test(h);
 const h1 = fb(D3('짧음')), h2 = fb(D3('거래처 단가 정정 반영분입니다')), h3 = fb(D3('거래처 단가 정정 반영분입니다'), 1);
 ctx.cf_.reasons = { '가산1': '거래처 단가 정정 반영분' }; const h4 = fb(D3('짧음'), 1); ctx.cf_.reasons = {};
-t('F5 3단계 [최종 확정]: 사유 10자 미만이면 꺼짐 + 안내 · 10자 이상이면 켜짐 · 저장 안 한 값 있으면 꺼짐 · 화면에 쓴 사유는 사유로 세되 저장 전이면 [저장] 안내', off(h1) && /이익을 고친 1곳의 시스템 불일치 사유를 10자 이상 써야 누를 수 있어요/.test(h1) && /onclick="cfFinal_\(\)"/.test(h2) && !/disabled/.test(h2) && off(h3) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h3) && off(h4) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h4) && !/불일치 사유/.test(h4), [h1, h2, h3, h4]);
+t('F5 3단계 [최종 확정]: 사유 10자 미만이면 꺼짐 + 안내 · 10자 이상이면 켜짐 · 저장 안 한 값 있으면 꺼짐 · 화면에 쓴 사유는 사유로 세되 저장 전이면 [저장] 안내', off(h1) && /이익을 고친 1곳의 MP 불일치 사유를 10자 이상 써야 누를 수 있어요/.test(h1) && /onclick="cfFinal_\(\)"/.test(h2) && !/disabled/.test(h2) && off(h3) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h3) && off(h4) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h4) && !/불일치 사유/.test(h4), [h1, h2, h3, h4]);
 console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

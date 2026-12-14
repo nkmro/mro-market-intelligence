@@ -213,7 +213,7 @@ const CONFr = CONF.map(function (r) { return r.slice(); }); CONFr[1][14] = '매�
 const n3 = ed({ progRows: P0, confRows: CONFr, notes: [{ group: '다온계열', note: '다시 확인 뒤 비고 저장' }], edits: [{ name: '다온스틸(주)', profit: '9100' }] });
 t('N6 이익+묶음 비고 같이 저장, 묶음 비고 저장 = 그 묶음 "다시확인" 지움(O3)', n3.ok && n3.writes.some(function (w) { return w.range === 'J2:K2' && w.values[0] === 9100 && w.values[1] === CONF[0][10]; }) && n3.writes.some(function (w) { return w.range === 'O3' && w.values[0] === ''; }) && n3.noteWrites.length === 1 && n3.rows === 2);
 
-// 2026-12-14 재홍님: 이익을 고친 고객사 줄 = 시스템 불일치 사유(실적-확정 K칸, 묶음 비고처럼 minNote자 이상, ※ 표시는 화면·출력에서만 붙임)
+// 2026-12-14 재홍님: 이익을 고친 고객사 줄 = MP 불일치 사유(실적-확정 K칸, 묶음 비고처럼 minNote자 이상, ※ 표시는 화면·출력에서만 붙임)
 {
 const r1 = ed({ progRows: P0, edits: [{ name: '다온강판(주)', profit: '5,210', note: '매입 단가 정정분 반영(시스템 전)' }] });
 t('R1 이익+사유 저장 → J3:K3 = [5210, 사유]', r1.ok && r1.writes[0].range === 'J3:K3' && r1.writes[0].values.join('|') === '5210|매입 단가 정정분 반영(시스템 전)');
@@ -231,7 +231,7 @@ t('R3b 3단계 [최종 확정]도 사유 검사(관리자가 담당 확정 뒤 �
 const vr = cs.buildView({ year: 2026, month: 10, team: '동부', customers: CUST, planRows: PLAN, confRows: CONF, progRows: PROG, noteRows: NOTES, minNote: 10, me: '가담당', scope: 'all' });
 const subsAll = [].concat.apply([], vr.groups.map(function (g) { return g.subs; }));
 t('R7 화면 자료: 고친 줄만 reason(K칸), 안 고친 줄은 빈칸(옛 K칸 글이 있어도)', subsAll.find(function (x) { return x.name === '다온스틸(주)'; }).reason === '신규 설비 교체 수요로 증가' && subsAll.find(function (x) { return x.name === '다온강판(주)'; }).reason === '');
-t('R8 화면: 사유 칸·글자 수·확정 막기·출력 비고', uiGrab('cfReasonHtml_').includes('※ 시스템 불일치 사유 -') && uiGrab('cfReasonMissing_').includes('d.minNote') && uiGrab('cfBar_').includes('noWhy') && uiGrab('cfChanges_').includes('o.note =') && uiGrab('cfOutRows_').includes("'※ 시스템 불일치 사유 - ' + s.reason"));
+t('R8 화면: 사유 칸·글자 수·확정 막기·출력 비고', uiGrab('cfReasonHtml_').includes('※ MP 불일치 사유 -') && uiGrab('cfReasonMissing_').includes('d.minNote') && uiGrab('cfBar_').includes('noWhy') && uiGrab('cfChanges_').includes('o.note =') && uiGrab('cfOutRows_').includes("'※ MP 불일치 사유 - ' + s.reason"));
 }t('N7 다시 올리기·연결 고치기는 묶음 비고를 안 건드림(묶음 이름으로 붙어 있음) — 연결 고치면 옮겨 간 묶음 비고를 따름', !('noteWrites' in up({})) && (function () { const x = cs.planLink({ year: 2026, month: 10, team: '동부', confRows: CONF, linkRows: LINKS, progRows: P0, customers: CUST, links: { '세온테크(주)': '가람정밀(주)' }, who: 'x', nowMs: NOW }); return x.ok && x.writes.length === 1 && x.writes[0].range === 'E5'; })() &&
   cs.buildView({ year: 2026, month: 10, team: '동부', customers: CUST, planRows: PLAN, confRows: CONF.map(function (r, i) { const x = r.slice(); if (i === 3) x[4] = '가람정밀(주)'; return x; }), progRows: P0, noteRows: NOTES, minNote: 10, me: '', scope: 'all' }).groups[1].note === '공구류 단가 인하 영향 반영');
 t('N8 index: 실적-확정비고 A2:G 읽기·planEdit에 notes·noteRows·isLead(팀장), 확정에 noteRows, 쓰기는 같은 batch 1번', IX.includes("q(confirmedSales.TAB_NOTE) + '!A2:G'") && IX.includes('noteRows: v(7)') && IX.includes("notes: b.notes, noteRows: f.noteRows, me: myName, isAdmin: isAdmin, isLead: !isAdmin && me.role === '팀장'") &&
