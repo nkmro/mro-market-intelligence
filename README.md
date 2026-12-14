@@ -25,7 +25,7 @@ mro-market-intelligence/
   - `apps-script/Code.gs`·`appsscript.json` → **편집기가 원본, 저장소는 미러**입니다. 저장소 `Code.gs`의 맨 위 미러 안내(13줄)는 편집기에는 `// [DELIVERY]` 1줄로 들어갑니다. 편집기 저장(Ctrl+S)은 재홍님이 합니다.
   - `cloud-run/mro-functions/` → 소스 1개에 함수 45개(`exports.*`, 2026-11-19). 고친 코드를 쓰는 함수만 각각 `gcloud functions deploy`합니다(재홍님이 Cloud Shell에 붙여넣기).
 - **보안 금지(재홍님 규칙)**: 비밀값(키·비밀번호) 출력, 스크립트 속성 화면 열기, 비밀값이 보이는 Cloud Shell 화면 보기, 브라우저로 운영 시트 값 수정(읽기는 가능), 비밀번호가 입력된 로그인 폼 제출은 하지 않습니다. 시험 기록을 운영 데이터에 쓰지 않고, 다른 사용자로 로그인하지 않습니다. 비밀값은 이름만 문서에 적습니다.
-- **시험**: `cloud-run/mro-functions/tests/`(`*_tests.js` 39개 + parity 폴더, 2026-11-19). `cd cloud-run/mro-functions && npm ci && node tests/<파일>.js`로 돌리고, 마지막 줄 `pass N / fail 0`을 봅니다. 최근 시험(예: `competency_*`)은 Google·Firestore를 가짜로 바꿔 실제 접속 0건이며 파일 첫 줄 주석에 범위가 적혀 있습니다. 화면(`feed.html`)은 Playwright로 가짜 응답을 넣어 시험해 왔습니다. 알려진 예외: `competency_create_tests.js`의 BC6은 실행 날짜에 따라 실패합니다(코드 문제 아님).
+- **시험**: `cloud-run/mro-functions/tests/`(`*_tests.js` 60개 + `*-parity/run_tests.js` 14개 = 전체 74개, `tools/run_all_tests.sh`가 한 번에 돌림 · 2026-12-14 기준 날짜 의존 `year_rollover_tests.js` 1개 빼고 통과). `cd cloud-run/mro-functions && npm ci && node tests/<파일>.js`로 돌리고, 마지막 줄 `pass N / fail 0`을 봅니다. 최근 시험(예: `competency_*`)은 Google·Firestore를 가짜로 바꿔 실제 접속 0건이며 파일 첫 줄 주석에 범위가 적혀 있습니다. 화면(`feed.html`)은 Playwright로 가짜 응답을 넣어 시험해 왔습니다. 알려진 예외: `competency_create_tests.js`의 BC6은 실행 날짜에 따라 실패합니다(코드 문제 아님).
 - **비용**: 2026-11에 요금 절감 작업(Cloud Scheduler 작업 4개 → 1개 등)을 했습니다. 호출·읽기를 늘리는 변경은 diff에 "예상 요금 영향"을 적습니다. Google Sheets API는 사용자(서비스 계정 1개 = 1명)당 분당 읽기 60회 한도가 있어 메모리 저장(TTL)을 씁니다.
 
 ## 업데이트 기록 (날짜순)
@@ -59,6 +59,8 @@ mro-market-intelligence/
 > **2026-11-23~25 업데이트**: ① **실적 관리 › 확정 실적** 신규(아래 "실적 관리(확정 실적) 구조" 절) — 회사 시스템 매출마감 엑셀 올리기(관리자, 여러 팀 한 번에)·시스템 고객사 → 주간 고객사 연결·담당 정하기·묶음(취합 고객사) 비고·담당 [확정] → 팀장/관리자 [최종 확정](커밋 `9d7a802`·`ae05920`·`f601503`), 알림 메일(올림·모두 확정, 커밋 `761148f`), PDF·엑셀 출력(커밋 `9c5c87c`), 자동 연도 전환 때 확정 탭 3개 비움(커밋 `bfe4eb6`), 표 머리글 고정(커밋 `f8bbbb5`). ② **실적 관리 › 실적 설정**(관리자, `실적-설정` 탭 보기·고치기 — 시트 우선). ③ 주간 실적·확정 실적 화면 폭 1240px로 통일(`main-wide`, 커밋 `ccadbc3`). ④ 사이드바를 회사 인트라넷처럼: 소메뉴는 연보라 판 #dedaec·지금 화면은 본문 바탕색 + 왼쪽 보라 막대(커밋 `766830a`), 대메뉴 높이 42px 통일·글자 세로 가운데(커밋 `58b1f2b`).
 
 > **2026-12-01 업데이트**: ① **서버 CPU·요금 분석** — 최근 7일 기준 무료 CPU 대비 45%, 11월 청구 ₩420. 3배·5배 예상과 줄이는 방안(A+B′+C)을 [`COST_CPU_REDUCTION_DESIGN_v1.md`](./COST_CPU_REDUCTION_DESIGN_v1.md)에 정리하고 **구현은 보류**했습니다(아래 "서버 CPU 및 요금 분석" 절). ② **서버 이미지 자동 정리 규칙** — Artifact Registry `gcf-artifacts` 저장소에 `keep-latest-2`(함수마다 최근 2개 남김)·`delete-older-than-7d`(그 밖에 7일 지난 이미지 삭제)를 넣었습니다(실제 삭제, 시험 모드 아님). 넣기 직전 크기 1,711MB(같은 날 앞서 센 이미지 294개 · 함수 종류 99개), 무료 0.5GB 초과로 월 약 ₩190.
+
+> **2026-12-07~14 업데이트**: ① **재고·선매출 2~5단계 완성**(아래 "실적 관리(재고·선매출) 구조" 절) — 담당 답변·입력 완료·답변 방식·팀장 몫 넘기기(2단계), 알림 메일·팀장 최종 확정·메뉴 NEW(3단계), 지난 약속 🔒·미리 채우기·[예정월 지남](4단계), 최종 확정 뒤 PDF·엑셀 출력(5단계), 엑셀 받기·올리기(고르기 목록·시트 보호)·붙여넣기 검사, 일반 직원 읽기 전용. 2026-12-09 전사 배포 결재. ② **품목 관리**: 담당은 자기 품목만(`getItemsTest`, 커밋 `81b8cda`). ③ **확정 실적**: 이익률 칸·출력 버튼 자리 통일. ④ **화면 공통**: 새로고침해도 같은 탭에서 보던 메뉴 유지(`saveLastView_`, sessionStorage `mro_last_view`), 천원 단위 입력 칸 안에 '천원' 표시(`.in-k`, 커밋 `92f821d`). ⑤ 아래 "매일 백업" 절 신설(2026-12-14 점검 결과 포함).
 
 **왜 프론트엔드 파일이 `frontend/` 폴더가 아니라 저장소 최상위에 있나요?**
 GitHub Pages가 이 저장소를 "main 브랜치 / 루트(`/`) 폴더" 설정으로 서비스하고 있습니다 (Settings → Pages에서 확인). 즉 `index.html`이 반드시 루트에 있어야만 `https://nkmro.github.io/mro-market-intelligence/`가 정상 동작합니다. 만약 이 파일들을 `frontend/`로 옮기면 실제 서비스 URL이 전부 깨집니다. 그래서 구조 정리 단계에서는 **실제 파일을 옮기지 않고, 문서로만 "프론트엔드 영역"을 표시**했습니다 (`frontend/README.md` 참고). 나중에 GitHub Actions 기반 Pages 배포로 전환하면 실제로 옮길 수 있습니다 — 이건 별도의, 더 큰 작업입니다.
@@ -197,16 +199,25 @@ GitHub Pages가 이 저장소를 "main 브랜치 / 루트(`/`) 폴더" 설정으
 - **해 넘김**: 12월 `yearRolloverDaily`가 새해 파일에서 `실적-확정`·`실적-확정진행`·`실적-확정비고`를 비우고 `실적-고객사연결`·`실적-담당지정`은 그대로 둠(위 "실적 관리(주간 실적) 구조" 절 해 넘김). 12월 확정 실적(1월에 올림)은 올해 파일로 들어감.
 - **시험**: `tests/confirmed_sales_tests.js`(90개), `tests/confirmed_mail_tests.js`(27개). 실제 실적 숫자·고객사명은 저장소에 넣지 않습니다(가짜 이름·숫자만).
 
-## 실적 관리(재고·선매출) 구조 (2026-12-05~, 1단계)
+## 실적 관리(재고·선매출) 구조 (2026-12-05~09, 1~5단계 완료 · 2026-12-09 전사 배포 결재)
 
-본사 회계 파일 `실적자료_회계_YYYYMM.xlsx`를 올리면 4팀 재고·선매출 목록을 만들고(답변 받기·최종 확정은 2~3단계), 구매사-통합별 보고서로 보여 주는 메뉴입니다. 설계서 [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md) v1.1, 시안 `docs/mockups/stock_presales/`(7장). 서버 `lib/stockPresales.js`(순수 함수) + `index.js` `getWeeklySalesTest` view `stock` · `saveWeeklySalesTest` action `stockUpload`(새 Cloud Run 함수 없음), 화면 `feed.html` `sp*` 함수(`loadStockPage`·`spRender_`·`spReport_`·`spList_`·`spParse_`).
+본사 회계 파일 `실적자료_회계_YYYYMM.xlsx`(그 달 자료가 다음 달 20일 전후에 옴)를 올리면 4팀 재고·선매출 목록을 만들고, 품목마다 답변할 사람(담당)이 **처리 예정월·처리 방법·미처리 원인**을 넣고 팀장이 최종 확정하는 메뉴입니다. 지난달 약속을 못 지킨 품목은 다음 달에 🔒로 남아 쌓입니다. 설계서 [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md)(9장 단계표에 단계별 "만든 대로" 기록), 시안 `docs/mockups/stock_presales/`, 사용 설명서는 저장소 밖(PDF, 2026-12-10). 서버 `lib/stockPresales.js`(순수 함수: 고르기·배정·약속 비교·집계) + `lib/stockMail.js` + `index.js` `getWeeklySalesTest` view `stock` · `saveWeeklySalesTest` action `stockUpload`/`stockAnswer`/`stockDone`/`stockMode`/`stockAssign`/`stockFinal`(index.js 5693줄 `STOCK_ACTIONS`, 새 Cloud Run 함수 없음). 화면 `feed.html` `sp*` 함수.
 
 - **올리기**: 브라우저가 파일을 읽어(확정 실적과 같은 `cfUnzip_`) 실적 시트(머리글 줄 = 아이템키·구분이 있는 줄)에서 재고(실적부서 = 4팀 · 시트구분 `재고` · 구분 `매출없는매입`)·선매출(구분 `매입없는매출`) 줄 원본 29칸과, 재고·선매출 시트의 팀별 요약(`YYMM월 재고/정산/신규`)만 보냄. 연월 = 파일 이름 YYYYMM(없으면 재고 시트 마지막 달). 원본 파일은 저장하지 않음. 서버가 고르는 규칙을 다시 확인(`classify`).
-- **권한**: 올리기 = 관리자 + 사용자팀마스터 **M열 `재고선매출올리기`**가 TRUE인 활성 사용자(관리 › 사용자 현황 체크칸, `updateUserTest` `stockUpload`). 보기 = 관리자·활성 임원·팀장(맡은 팀) + 올리기 권한자. 메뉴는 관리자·임원·팀장에게 보임(담당 입력 화면은 2단계).
-- **시트**: 그해 실적관리 파일(연월의 해)에 탭 3개 — `재고선매출`(연월·팀·분류 + 원본 29칸 + 답변 7칸, A:AM) · `재고선매출-요약`(A:H) · `재고선매출-진행`(A:E). 처음 올릴 때 없으면 서버가 `spreadsheets.batchUpdate` addSheet로 머리글과 함께 만들고, 줄이 모자라면 appendDimension. 머리줄이 다르면 쓰지 않음(`STOCK_HEADER`). 잠금 `writeLocks/stockPresales`.
+- **권한**: 올리기 = 관리자 + 사용자팀마스터 **M열 `재고선매출올리기`**가 TRUE인 활성 사용자(관리 › 사용자 현황 체크칸, `updateUserTest` `stockUpload`). 보기 = 관리자·활성 임원·팀장(맡은 팀) + 올리기 권한자(보고서), 담당 = 내가 답할 품목, 일반 = 내가 구매사담당인 줄 읽기 전용(아래). 메뉴는 관리자·임원·팀장·담당·일반 모두에게 보임(`feed.html` 2147줄).
+- **시트**: 그해 실적관리 파일(연월의 해)에 탭 4개 — `재고선매출`(연월·팀·분류 + 원본 29칸 + 답변 칸, A:AM) · `재고선매출-요약`(A:H) · `재고선매출-진행`(A:E, 올림·입력 완료·최종 확정 기록) · `재고선매출-답변자지정`(A:E, 2단계 — 팀장이 구매사담당 이름별로 넘긴 답변자, 다음 달부터 자동). 처음 올릴 때 없으면 서버가 `spreadsheets.batchUpdate` addSheet로 머리글과 함께 만들고, 줄이 모자라면 appendDimension. 머리줄이 다르면 쓰지 않음(`STOCK_HEADER`). 잠금 `writeLocks/stockPresales`.
 - **다시 올리기**: 같은 연월·파일에 든 팀 줄만 바뀜(답변은 분류+아이템키로 이어 붙임, 새 파일에 없는 품목은 지움). 진행 탭에 `올림`/`다시 올림`.
-- **연도 전환**: 3단계 이후 Apps Script `YR_SALES_CLEAR_TABS_`에 탭 3개를 넣어야 함(2027-12 전환 전까지 — 설계서 2-1절).
-- **시험**: `tests/stock_presales_tests.js`(51개, 가짜 숫자만). 화면 확인: `tools/mockups/make_fake_accounting_xlsx.py` → `tools/mockups/stock_presales_stage1.js`(실제 feed.html + 가짜 시트로 끝까지).
+- **답변할 사람(2단계)**: 원본 I열 구매사담당 기준. 팀별 답변 방식(실적-설정 `재고선매출답변방식_{팀}`) — 사무소 소장 방식(동부: 구매사담당이 `일반`이면 그 사무소 담당)·고객사 담당 방식(본인). 앱 미가입·사무소 못 찾음 → **그 팀 팀장**의 [✎ 내 입력]으로 감. 팀장은 구매사담당 이름별로 팀 담당에게 [넘기기](`stockAssign`, 최종 확정 전만, `재고선매출-답변자지정` 탭에 기억 → 다음 달 자동, × = 지정 지움).
+- **답변(2단계)**: 처리 방법 = 보관 중 / 마감 예정 / 반품 / 잡손실(재고)·잡이익(선매출) / 상계 / 기타(`lib/stockPresales.js` 47줄). 미처리 원인 필수 = 보관 중(어디에)·상계(상계 아이템키)·기타(무슨 내용)(50줄). 처리 예정월 형식 `26년12월`(붙여넣은 `2026-12`·`12월`은 바꿔 넣고, 없는 달·목록에 없는 방법은 넣지 않고 안내). 빨간 칸을 다 채워야 [입력 완료](`stockDone`, done:false = 취소).
+- **편하게 넣기**: 한 번에 넣기(고른 줄에 같은 값) · 엑셀 2칸 붙여넣기 · **엑셀 받기/올리기**(`spXlBtn_`·`spXlUpBtn_`·`spXlUp_` — 재고·선매출 2장, 숨긴 '목록' 시트로 고르기 목록, 시트 보호로 노란 3칸만 고칠 수 있음, 빈칸·잘못된 값은 안 넣음, 다른 달 파일은 막음).
+- **기한·메일(3단계)**: 답변 기한 = 마지막 올린 날 + 실적-설정 `재고선매출답변기한일`(토·일·`재고선매출쉬는날` 빼고 셈). 메일 = ① 올림 → 답할 품목 있는 사람 + 팀장 ② 기한 직전 근무일·당일 → 아직 입력 완료 전인 답변자 ③ 모두 입력 완료 → 팀장. 금액 없음. 예약 Firestore `stockPresalesMails`, 발송은 `issueMailBatchTest`의 `runStockMail_`.
+- **최종 확정(3단계)**: 팀장·관리자, 답변자 모두 입력 완료 뒤만(`stockFinal`). 취소는 관리자만. 확정 뒤 답변·입력 완료·넘기기 잠금, 다시 올리면 풀림. 임원 메뉴 NEW = Firestore `stockPresalesState/finals`.
+- **지난 약속(4단계)**: 지난달 **최종 확정** 답변을 아이템키로 찾아, 처리 예정월 ≤ 이번 달인데 아직 목록에 있으면 🔒(지난 약속 예정월·밀린 횟수, 담당은 못 고침, 미처리 원인 필수). 안 된 품목은 지난달 답을 미리 채움. 계산 시점 = 이번 달 올릴 때(지난달 확정 끝) + 지난달 확정할 때(이번 달 이미 올라옴). 1월은 지난해 파일 12월과 비교. 팀장·임원 [예정월 지남] 탭 = 담당별 건수·남은 금액.
+- **출력(5단계)**: **최종 확정된 달만** · 관리 줄 맨 오른쪽 [📄 PDF·엑셀 출력](확정 전엔 흐리게). 팀장 = 자기 팀, 관리자·임원 = 팀만/전사(확정된 팀만, 빠진 팀 표시). PDF = A4 가로 재고·선매출 보고서, 엑셀 4장 = 재고 보고서·선매출 보고서·품목·예정월 지남(`spOut*`·`spXlsx_`).
+- **일반 직원 읽기 전용(2026-12-09)**: 답할 품목이 없는 사람에게는 내가 구매사담당인 줄만 `viewOnly`로(`index.js` 구매사담당 칸 비교, 답변은 소장이 함).
+- **보고서 펼침**: 처리 예정월 금액을 누르면 그 구매사·그 달 품목이 아래로 펼쳐짐(숫자 칸 오른쪽 정렬, 커밋 `6d2f8f3`).
+- **연도 전환 — 남은 일**: ① Apps Script `YR_SALES_CLEAR_TABS_`(Code.gs 5437줄)에 아직 재고선매출 탭이 없음 — 2027-12 전환 전에 `재고선매출`·`-요약`·`-진행`을 넣어야 함(`-답변자지정`은 비우지 않는 편이 맞음 — 다음 해에도 기억 유지). ② 2027 실적관리 파일은 2026-12-01에 이 탭들이 생기기 전 복사됨 → 2027년 1월 자료를 처음 올릴 때 탭은 서버가 만들지만 **`재고선매출-답변자지정`은 비어 있음**(답변자 계산은 그 달 파일의 탭만 읽음: `index.js` 5814·5827줄 [확인]). 2027-01 자료 올리기(2027-02 20일 전후) 전에 2026 파일의 답변자지정 줄을 2027 파일로 옮기거나, 서버가 지난해 파일을 함께 읽게 고쳐야 함.
+- **시험**: `tests/stock_presales_tests.js`(64) · `stock_presales_stage2_tests.js`(45) · `stock_presales_stage3_tests.js`(22) · `stock_presales_stage4_tests.js`(17), 가짜 숫자만(2026-12-14 전부 통과). 화면 확인: `tools/mockups/make_fake_accounting_xlsx.py` → `tools/mockups/stock_presales_stage1~5.js`·`stock_presales_viewonly.js`(실제 feed.html + 가짜 시트).
 
 ## 팀장 겸임 (2026-11-18~19)
 
@@ -240,6 +251,7 @@ GitHub Pages가 이 저장소를 "main 브랜치 / 루트(`/`) 폴더" 설정으
 | 인사평가 › 성과평가·성과평가 기준·인사평가 설정 성과 구역 (`feed.html`) | `getPerformanceTest`(view `ping`/`mine`/`team`/`criteria`/`input`/`settings`), `savePerformanceTest`(action `saveMonth`/`saveNote`/`close`/`reopen`/`saveOffices`/`saveSettings`) | ✅ Cloud Run 전용 신규 (`CLOUD_RUN_GET_PERFORMANCE_URL`/`CLOUD_RUN_SAVE_PERFORMANCE_URL`, feed.html 1226·1228행) | 없음 | 2026-11-11~13 신규. 위 "인사평가(성과평가) 구조" 절 참고 |
 | 실적 관리 › 주간 실적 (`feed.html` `wk*`) | `getWeeklySalesTest`(view `ping`/`report`/`input`/`badge`), `saveWeeklySalesTest`(action `save`/`complete`/`reopen`/`proxyComplete`/`addCustomer`/`updateCustomers`/`setMode`) | ✅ Cloud Run 전용 신규(2026-11-17~) | — | 위 "실적 관리(주간 실적) 구조" 절 |
 | 실적 관리 › 확정 실적·실적 설정 (`feed.html` `cf*`·실적 설정) | `getWeeklySalesTest`(view `confirmed`/`settings`), `saveWeeklySalesTest`(action `cfPreview`/`cfUpload`/`cfSave`/`cfConfirm`/`cfCancel`/`cfFinal`/`cfLink`/`cfAssign`) | ✅ Cloud Run 전용 신규(2026-11-23~) | — | 위 "실적 관리(확정 실적) 구조" 절 |
+| 실적 관리 › 재고·선매출 (`feed.html` `sp*`) | `getWeeklySalesTest`(view `stock`), `saveWeeklySalesTest`(action `stockUpload`/`stockAnswer`/`stockDone`/`stockMode`/`stockAssign`/`stockFinal`) | ✅ Cloud Run 전용 신규(2026-12-05~) | — | 위 "실적 관리(재고·선매출) 구조" 절 |
 | 품목 등록 화면 AI 원자재 추천 + 품목마스터 F열 자동 채움 | `suggestMaterials` | ✅ Cloud Run 우선 (`CLOUD_RUN_SUGGEST_MATERIALS_URL` → `suggestMaterialsTest`, 2026-10-14~) — `AI_FAILED`·`LOCK_TIMEOUT`·5xx·연결 실패일 때만 Apps Script로 넘김 | `handleSuggestMaterials_`, `suggestRawMaterials` | 시트에서 품목명을 고치면 Apps Script `onEditInstallable`이 Cloud Run에 보내 처리(스크립트 속성 `SUGGEST_PROXY_URL`·`SUGGEST_PROXY_TOKEN`이 스위치). 빈 F열은 15분 점검 `materialSweepTest`가 채움. `MATERIAL_SUGGEST_CLOUDRUN_DESIGN_v2.md` |
 | 회원가입·비밀번호 찾기 (`index.html`) | `requestSignup`/`verifySignup`/`requestPasswordReset`/`confirmPasswordReset` | ✅ Cloud Run 우선 (`CLOUD_RUN_AUTH_CODE_URL` → `authCodeTest`, 2026-10-08~) — 1단계(인증코드 받기)에서 응답이 없거나 메일 발송이 실패하면 Apps Script로 자동 전환 | Code.gs 같은 이름의 처리 | 판단 규칙 `lib/authCodes.js`(Code.gs와 같은 순서·오류 코드), 회사 메일 서버로 발송 |
 | 그 외 나머지 action (`markChecked`, `getAttentionPosts`, `clientDebugLog`) | 다수 | ⏳ 미착수 | `Code.gs`의 각 `handle*_` 함수 | 아직 전부 Apps Script 경로만 사용. 각각 별도 분석·설계 필요 |
@@ -338,7 +350,7 @@ Code.gs(Apps Script)에는 대응 기능이 전혀 없는 완전 신규 기능�
 
 ## Firestore 컬렉션 전체 목록
 
-Cloud Run 함수들이 쓰는 Firestore 컬렉션 19개입니다(2026-11-13 `perfCloseMails`, 2026-11-17 `weeklySalesState`·`weeklySalesMails`, 2026-11-25 `confirmedSalesMails` 추가)(전부 `mro-market-intelligence` 프로젝트, 기본 데이터베이스. 진단용 `firestoreTest`가 쓰는 `sessions_test`는 제외). **2026-11-10**: `cloud-run/mro-functions/index.js`·`lib/*.js`의 컬렉션 이름을 직접 대조해, 그동안 빠져 있던 7개(`issueMailRuns`·`issueMailDeliveries`·`authCodes`·`authRateLimits`·`materialRowClaims`·`sweepRuns`·`materialSweepFails`)를 추가하고 `writeLocks`·`writeIdempotency` 사용 함수를 갱신했습니다. 각 컬렉션의 문서 ID/필드 상세는 [`cloud-run/README.md`](./cloud-run/README.md)의 "Firestore 구조" 절 참고 — 여기서는 전체 목록과 용도만 한눈에 볼 수 있게 정리합니다.
+Cloud Run 함수들이 쓰는 Firestore 컬렉션 21개입니다(2026-11-13 `perfCloseMails`, 2026-11-17 `weeklySalesState`·`weeklySalesMails`, 2026-11-25 `confirmedSalesMails`, 2026-12-07 `stockPresalesMails`·`stockPresalesState` 추가)(전부 `mro-market-intelligence` 프로젝트, 기본 데이터베이스. 진단용 `firestoreTest`가 쓰는 `sessions_test`는 제외). **2026-11-10**: `cloud-run/mro-functions/index.js`·`lib/*.js`의 컬렉션 이름을 직접 대조해, 그동안 빠져 있던 7개(`issueMailRuns`·`issueMailDeliveries`·`authCodes`·`authRateLimits`·`materialRowClaims`·`sweepRuns`·`materialSweepFails`)를 추가하고 `writeLocks`·`writeIdempotency` 사용 함수를 갱신했습니다. 각 컬렉션의 문서 ID/필드 상세는 [`cloud-run/README.md`](./cloud-run/README.md)의 "Firestore 구조" 절 참고 — 여기서는 전체 목록과 용도만 한눈에 볼 수 있게 정리합니다.
 
 | 컬렉션 | 문서 ID | 쓰는 함수 | 용도 |
 |---|---|---|---|
@@ -361,6 +373,8 @@ Cloud Run 함수들이 쓰는 Firestore 컬렉션 19개입니다(2026-11-13 `per
 | `weeklySalesMails` | `result_{주차키}`, 알림 job 키(`remind_…`·`mremind_…`·`confirm_…`) | `issueMailBatchTest`(`runWeeklySalesMail_`) | 주간 실적 메일 발송 기록(같은 메일 두 번 안 보냄, 파일 없음 알림 1번) |
 | `materialSweepFails` | `{날짜}_{행키}` | `materialSweepTest` | 같은 품목 행의 하루 실패 횟수(설정 `원자재추천일일실패한도`, 기본 3 — 넘으면 그날 건너뜀) |
 | `confirmedSalesMails` | `upload_{연도}_{월}_{팀}`·`done_{연도}_{월}_{팀}` | `saveWeeklySalesTest`(올림·모두 확정 때 예약), `issueMailBatchTest`(`runConfirmedMail_`) | 확정 실적 알림 메일 예약·발송 기록(위 "실적 관리(확정 실적) 구조" 절) |
+| `stockPresalesMails` | `lib/stockMail.js` `docId(kind, ym, team)` | `saveWeeklySalesTest`(올림 때 올림·재촉 예약, 모두 입력 완료 때 완료 예약), `issueMailBatchTest`(`runStockMail_`) | 재고·선매출 알림 메일(올림·기한 재촉·모두 완료) 예약·발송 기록 |
+| `stockPresalesState` | `finals` | `saveWeeklySalesTest`(`stockFinal`), `getWeeklySalesTest`(view=stock) | 팀별 마지막 최종 확정(임원 메뉴 NEW) |
 
 > `loginLocks`/`writeLocks`/`writeIdempotency` 3개는 2026-09-02 이 문서 정리 작업 중 코드(`cloud-run/mro-functions/index.js`, `lib/writeLock.js`, `lib/writeIdempotency.js`)를 직접 확인해 처음으로 문서화했습니다 — 이전까지는 `cloud-run/README.md`의 "Firestore 구조" 절에도 빠져 있었습니다. 상세 필드 구성 등은 `cloud-run/README.md`도 함께 갱신해 두었습니다.
 
@@ -447,6 +461,13 @@ Web Push/알림 관련 버그 4건(중복 표시 3건 + 구조 재설계 1건)�
 
 **보류 사유와 다시 볼 시점**: 지금 사용량이 무료 한도 안(45%)이라 구현하지 않음. 사용량이 3배 가까이 늘면 1단계(A+B′, 배포 `dispatchBatchTest`·`pushBatchTest`) → 2단계(C1+C2, `feed.html`만) → 3단계(C3) 순으로 적용. 측정은 설계서 0장의 방법(함수별 과금 시간 × CPU)으로 다시 하면 됨.
 
+## 매일 백업 (Apps Script, 2026-12-14 점검)
+
+- **언제·어디**: 매시 8분 `dailyBackupCheck_`(Code.gs 4808줄)가 `백업시각`(설정, 없으면 23시)이 되면 `runDailyBackup_`(4972줄)을 하루 1번 실행. 저장 = Google Drive `MRO_백업/YYYY-MM-DD/` 폴더(소유 joojhong@gmail.com), `BACKUP_RETENTION_DAYS`(15일)보다 오래된 날짜 폴더는 휴지통으로.
+- **담는 것**: ① MRO 본 시트 사본 `DB_날짜` ② 인사평가 파일 `인사평가_연도_날짜`(올해·작년, 설정 `인사평가파일_{연도}`) ③ 실적관리 파일 `실적관리_연도_날짜`(올해·작년, 설정 `실적관리파일_{연도}` — 주간·확정·재고·선매출 전부 이 파일) ④ Apps Script 프로젝트 사본 `백엔드_날짜` ⑤ 프론트 4개(`index.html`·`feed.html`·`manifest.json`·`sw.js`) ⑥ Apps Script 소스 미러(`apps-script/Code.gs`·`appsscript.json`) ⑦ Cloud Run `index.js`·`package.json` + `lib/*.js` 전부(GitHub 목록에서 읽음) ⑧ 일요일만 Firestore `pushSubscriptions` JSON.
+- **2026-12-14 점검 결과** [확인 — Drive 폴더 목록]: 11/29~12/13 15일치 폴더가 매일 23:08쯤 생김. 12/13 폴더에 ①②③⑤⑥⑦⑧과 `lib` 25개가 저장소와 같은 개수로 다 있음. **④ `백엔드_날짜`는 남아 있는 15일치 어디에도 없음** — 2026-09-07부터 알려진 문제: 백업을 도는 joojhong@gmail.com이 Apps Script 프로젝트의 Drive 파일 자체엔 권한이 없어 `No item with the given ID` 오류(복구 안내서 5절, 원본 소유 계정이 공유하거나 소유권을 넘겨야 풀림). 대신 ⑥ 소스 미러가 있고, 편집기 `Code.gs`·`appsscript.json`이 저장소 미러와 같음(Code.gs는 맨 끝 줄바꿈 1개 차이뿐). 편집기에는 미러에 없는 `일회성_추가매출드롭다운.gs`(58줄, `setupAddSalesDropdown`) 파일이 하나 더 있음.
+- **복구 안내서**: Drive `MRO_백업/RECOVERY_MANUAL.md`(Google 문서)는 2026-09-07 것 — Cloud Run 소스를 "9개 파일"로, 시트 복구(Case D)를 MRO 본 시트만으로 적고 있어 인사평가·실적관리 파일 복구 방법이 빠져 있음 → 갱신 필요(이 두 파일은 설정 `인사평가파일_{연도}`·`실적관리파일_{연도}`로 찾고 Cloud Run 서비스 계정이 읽으므로, 사본으로 바꿀 때 서비스 계정 공유까지 확인해야 함 [추정]).
+
 ## 배포/롤백 방법
 
 세 영역(프론트엔드/Apps Script/Cloud Run)이 배포 방식이 전부 다릅니다 — 무엇을 고쳤는지에 따라 아래 중 해당하는 방법만 따르면 됩니다. 상세 절차·롤백 방법은 각 하위 문서에 있습니다.
@@ -488,5 +509,5 @@ Web Push/알림 관련 버그 4건(중복 표시 3건 + 구조 재설계 1건)�
 - [`PERFORMANCE_EVAL_DESIGN_v1.md`](./PERFORMANCE_EVAL_DESIGN_v1.md) — 인사평가(성과평가) 설계서 v0.7: 계산 규칙(엑셀 수식)·권한·월 마감·실적 공개 기간·비고(4-3b)·설정 구역(4-6)·데이터 구조
 - [`MATERIAL_SUGGEST_CLOUDRUN_DESIGN_v2.md`](./MATERIAL_SUGGEST_CLOUDRUN_DESIGN_v2.md) — AI 원자재 추천 Cloud Run 이전 설계 v2(감지는 Apps Script, 처리는 Cloud Run, 2026-10-12 승인)
 - [`OPENAI_PROVIDER_DESIGN_v1.md`](./OPENAI_PROVIDER_DESIGN_v1.md) — AI 공급자 OpenAI 추가 설계·모델 비교 시험·전환 결과(2026-11-04~)
-- [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md) — 재고·선매출 처리 설계서 v1.1(결정 기록·시안 설명, 2026-12-05) · [`HANDOFF_2026-12-05.md`](./HANDOFF_2026-12-05.md) — 대화 인계서
+- [`STOCK_PRESALES_DESIGN_v1.md`](./STOCK_PRESALES_DESIGN_v1.md) — 재고·선매출 처리 설계서 v1.1(결정 기록·시안 설명, 2026-12-05 · 9장에 1~5단계 만든 대로 2026-12-09까지) · [`HANDOFF_2026-12-05.md`](./HANDOFF_2026-12-05.md) — 대화 인계서
 - [`COST_CPU_REDUCTION_DESIGN_v1.md`](./COST_CPU_REDUCTION_DESIGN_v1.md) — 서버 CPU 줄이기 통합 설계서(A+B′+C, 3배·5배 예상, 보류 — 2026-12-01)
