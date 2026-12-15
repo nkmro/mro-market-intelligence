@@ -919,6 +919,7 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .cf-t td.cf-notecell { white-space: normal; min-width: 240px; }
 .cf-note { width: 100%; min-width: 220px; box-sizing: border-box; font: inherit; font-size: 12.5px; line-height: 1.5; padding: 5px 8px; border: 1px solid #c9c5d8; border-radius: 6px; resize: none; overflow: hidden; display: block; } /* 2026-11-25 묶음 비고: 글이 길면 칸이 아래로 늘어남 */ .cf-note.bad { border-color: #b3413a; background: #fdf3f1; }
 .cf-reason { color: #77708f; font-size: 12px; font-weight: 400; } .cf-reason .cf-rlab { display: block; font-size: 11.5px; margin-bottom: 2px; } .cf-reason.ro .cf-rlab { display: inline; } .cf-reason .cf-note { color: #5f5878; font-size: 12px; } /* 2026-12-14 재홍님: 이익을 고친 고객사 줄 비고 = MP 불일치 사유(필수), 묶음 비고보다 옅게 */
+.cf-rbox .cf-reason.ro { display: inline; } .cf-fix { font-size: 11px; padding: 0 7px; line-height: 18px; border: 1px solid #cfc8e6; border-radius: 6px; background: #fff; color: #5b4fa0; cursor: pointer; vertical-align: middle; } .cf-fix:hover { background: #f3f0fb; } /* 2026-12-15 팀장·관리자 [수정] */
 .cf-cnt { display: block; font-size: 10.5px; color: #1d6b43; text-align: right; } .cf-cnt.bad { color: #b3413a; } .cf-cnt.cf-left { text-align: left; margin-top: 3px; }
 .cf-unfinal-ask { font-size: 12.5px; font-weight: 700; color: #9a5b00; background: #fff1d6; border-radius: 8px; padding: 5px 10px; } .pf-btn.cf-unfinal-yes { color: var(--danger); border-color: #e8b4b0; } /* 2026-11-30 최종 확정 취소 묻기 */
 /* 2026-11-30 재홍님: 달성률은 주간 실적처럼 보통 글자(초록·빨강 굵게 없앰) — cfRate_의 up/dn 표시는 남겨 둠 */
@@ -8639,15 +8640,24 @@ async function loadConfirmedPage(keepMsg) {
   const res = await wkFetch_({ view: 'confirmed', year: cf_.year || undefined, month: cf_.month || undefined, team: cf_.team || undefined });
   if (reqNo !== cfReq_) return;
   if (!res || !res.ok) { cf_.res = null; cf_.loading = false; root.innerHTML = `<div class="feed-empty">${escapeHtml(res && res.error === 'FORBIDDEN' ? '확정 실적은 임원·팀장·담당만 볼 수 있어요.' : cfErr_(res))}</div>`; return; }
-  cf_.res = res; cf_.year = res.year; cf_.month = res.month; cf_.team = res.team; cf_.edits = {}; cf_.notes = {}; cf_.reasons = {}; cf_.out = null; cf_.links = {}; cf_.picks = {}; cf_.busy = false; cf_.loading = false;
+  cf_.res = res; cf_.year = res.year; cf_.month = res.month; cf_.team = res.team; cf_.edits = {}; cf_.notes = {}; cf_.reasons = {}; cf_.fix = {}; cf_.out = null; cf_.links = {}; cf_.picks = {}; cf_.busy = false; cf_.loading = false;
   cfRender_();
 }
 function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
 function cfMe_() { return session ? session.email === ADMIN_EMAIL : false; }
 // 이 줄을 지금 고칠 수 있나: 최종 확정 전, 그 줄 담당이 확정 전, (내 줄 또는 관리자)
-function cfCanEdit_(s, d) { if (d.twoStep) return !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && !s.done && (s.mine || cf_.res.isAdmin); } // 2026-12-01 2단계 팀: 팀장·관리자가 팀 전체
+function cfCanEdit_(s, d) { if (d.twoStep) return !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && ((s.mine && !s.done) || (cfRowFixable_(s, d) && cfFixOn_('s:' + s.name))); } // 2026-12-01 2단계 팀: 팀장·관리자가 팀 전체 · 2026-12-15 3단계 팀장·관리자 화면은 [수정]을 눌러야 열림
+// 2026-12-15 재홍님: 담당이 [확정]한 줄·묶음 비고 — 최종 확정 전이면 그 팀 팀장·관리자 화면에만 작은 [수정] 버튼. 누르면 그 줄(이익·MP 불일치 사유)/그 묶음 비고만 입력 칸으로 열림(담당 확정은 그대로)
+function cfFixer_(d) { return !d.twoStep && !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); }
+// 줄 [수정]: 담당이 확정한 줄(팀장·관리자) 또는 확정 전 남의 줄(관리자만 — 서버 planEdit와 같은 기준). 내 줄이 확정 전이면 버튼 없이 바로 열림
+function cfRowFixable_(s, d) { return cfFixer_(d) && !(s.mine && !s.done) && (s.done || !!cf_.res.isAdmin); }
+// 2026-12-15 재홍님: 줄 [수정]은 이익 칸이 아니라 비고 칸(MP 불일치 사유 끝)에. 사유 줄이 없으면(이익 안 고친 줄) [입력]만
+function cfRowFixBtn_(s, d) { const b = cfFixBtn_('s:' + s.name, d, s.edited ? '수정' : '입력'); return s.edited ? b : b.trim(); }
+function cfFixOn_(k) { return !!(cf_.fix && cf_.fix[k]); }
+function cfFixBtn_(k, d, label) { return cfFixer_(d) && !cfFixOn_(k) ? ` <button type="button" class="cf-fix" onclick="cfFix_('${cfAttr_(k)}')">${label || '수정'}</button>` : ''; } // label: 비어 있으면 '입력'
+function cfFix_(k) { cf_.fix = cf_.fix || {}; cf_.fix[k] = true; cfRender_(); const el = document.querySelector(`#confirmed-view [data-fix="${CSS.escape(k)}"]`); if (el) el.focus(); }
 // 묶음 비고(2026-11-25 재홍님): 그 묶음에 내 고객사가 있거나 팀장·관리자, 최종 확정 전, 그 묶음 담당이 아무도 확정 전. 연결 안 된 묶음은 비고 없음
-function cfCanNote_(g, d) { if (d.twoStep) return !d.final && !g.unlinked && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && !g.unlinked && (cf_.res.isAdmin || (session && session.role === '팀장') || g.subs.some(function (s) { return s.mine; })) && !g.subs.some(function (s) { return s.done; }); }
+function cfCanNote_(g, d) { if (d.twoStep) return !d.final && !g.unlinked && (cf_.res.isAdmin || (session && session.role === '팀장')); if (d.final || g.unlinked) return false; if (cfFixer_(d)) return cfFixOn_('g:' + g.name); return g.subs.some(function (s) { return s.mine; }) && !g.subs.some(function (s) { return s.done; }); } // 2026-12-15 재홍님: 3단계 팀장·관리자 화면은 묶음 비고가 닫혀 있고 [수정]/[입력]을 눌러야 열림, 담당은 예전처럼(내 고객사 묶음·확정 전)
 function cfNoteVal_(g) { return g.name in cf_.notes ? cf_.notes[g.name] : (g.note || ''); }
 function cfNoteChanges_() { const d = cf_.res && cf_.res.data; if (!d) return []; return d.groups.filter(function (g) { return g.name in cf_.notes && String(cf_.notes[g.name]).trim() !== (g.note || ''); }).map(function (g) { return { group: g.name, note: String(cf_.notes[g.name]).trim() }; }); }
 function cfFit_(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; } // 글 길이만큼 칸 높이
@@ -8792,8 +8802,9 @@ ${cfSteps_(d)}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`
 function cfGroupNote_(g, gi, d) {
   if (cfCanNote_(g, d)) {
     const nt = cfNoteVal_(g), n = cfLen_(nt), bad = n < d.minNote;
-    return `<textarea class="cf-note ${bad ? 'bad' : ''}" rows="1" maxlength="200" placeholder="계획 대비 차이·특이사항·일시적인 매출" oninput="cfNoteEdit_(${gi}, this.value, this)" aria-label="${cfAttr_(g.name)} 비고">${escapeHtml(nt)}</textarea><span class="cf-cnt ${bad ? 'bad' : ''}">${n}/${d.minNote}자${bad ? ' — ' + d.minNote + '자 이상 써 주세요' : ''}</span>`;
+    return `<textarea class="cf-note ${bad ? 'bad' : ''}" rows="1" maxlength="200" placeholder="계획 대비 차이·특이사항·일시적인 매출" oninput="cfNoteEdit_(${gi}, this.value, this)" data-fix="g:${cfAttr_(g.name)}" aria-label="${cfAttr_(g.name)} 비고">${escapeHtml(nt)}</textarea><span class="cf-cnt ${bad ? 'bad' : ''}">${n}/${d.minNote}자${bad ? ' — ' + d.minNote + '자 이상 써 주세요' : ''}</span>`;
   }
+  if (!g.unlinked && cfFixer_(d)) return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` + cfFixBtn_('g:' + g.name, d) : cfFixBtn_('g:' + g.name, d, '입력').trim(); // 2026-12-15 비어 있으면 작게 [입력]
   return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` : '<span class="pf-mut">—</span>';
 }
 function cfTable_(d, totLabel) {
@@ -8811,11 +8822,11 @@ function cfTable_(d, totLabel) {
       let pv;
       if (ed) {
         const v = cfVal_(s, 'profit'), chg = String(v).replace(/,/g, '').trim() !== String(s.sysProfit);
-        pv = `<input class="cf-in in-k ${chg ? 'chg' : ''}" inputmode="numeric" value="${cfAttr_(v)}" oninput="cfEdit_('${k}', 'profit', this.value, this)" aria-label="${k} 이익"><span class="cf-orig ${chg ? 'chg' : ''}">시스템 ${cfN_(s.sysProfit)}</span>`;
+        pv = `<input class="cf-in in-k ${chg ? 'chg' : ''}" inputmode="numeric" value="${cfAttr_(v)}" oninput="cfEdit_('${k}', 'profit', this.value, this)" data-fix="s:${k}" aria-label="${k} 이익"><span class="cf-orig ${chg ? 'chg' : ''}">시스템 ${cfN_(s.sysProfit)}</span>`;
       } else {
         pv = cfN_(s.profit) + (s.edited ? `<span class="cf-orig chg">시스템 ${cfN_(s.sysProfit)}</span>` : '');
       }
-      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell"><div class="cf-rbox">${cfReasonHtml_(s, d, ed)}</div>${re}</td></tr>`;
+      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell"><div class="cf-rbox">${cfReasonHtml_(s, d, ed)}${!ed && cfRowFixable_(s, d) ? cfRowFixBtn_(s, d) : ''}</div>${re}</td></tr>`;
     });
   });
   const t = d.total;

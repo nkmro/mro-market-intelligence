@@ -81,9 +81,21 @@ t('C1 내 고객사가 든 묶음 비고가 10자 미만이면 NOTE_SHORT(묶음
 t('C2 최소 글자 0이면 확정 → 실적-확정진행 다음 줄(3행) "담당 확정"', cf('planConfirm', { manager: '가담당', minNote: 0 }).write.range === 'A3:G3' && cf('planConfirm', { manager: '가담당', minNote: 0 }).write.values[3] === '담당 확정');
 t('C3 줄 없는 사람 → NO_ROWS', cf('planConfirm', { manager: '모름' }).error === 'NO_ROWS');
 PROG = PROG.concat([[2026, 10, '동부', '담당 확정', '나담당', 'b@nkmro.com', '2026-11-03 11:00']]);
-t('C4 확정한 담당은 저장 불가(이익 MY_DONE·묶음 비고 GROUP_DONE — 팀장·관리자도)·다시 확정 불가', cs.planEdit({ year: 2026, month: 10, team: '동부', confRows: CONF, progRows: PROG, noteRows: NOTES, me: '나담당', edits: [{ name: '가람정밀(주)', profit: '7000' }] }).error === 'MY_DONE' &&
-  ed({ progRows: PROG, me: '나담당', notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인' }] }).error === 'GROUP_DONE' && ed({ progRows: PROG, me: '', isAdmin: true, notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인' }] }).error === 'GROUP_DONE' &&
-  cf('planConfirm', { manager: '나담당', progRows: PROG }).error === 'ALREADY_DONE');
+t('C4 확정한 담당은 저장 불가(이익 MY_DONE·묶음 비고 GROUP_DONE)·다시 확정 불가 — 2026-12-15부터 팀장·관리자는 가능(C4b)', cs.planEdit({ year: 2026, month: 10, team: '동부', confRows: CONF, progRows: PROG, noteRows: NOTES, me: '나담당', edits: [{ name: '가람정밀(주)', profit: '7000' }] }).error === 'MY_DONE' &&
+  ed({ progRows: PROG, me: '나담당', notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인' }] }).error === 'GROUP_DONE' && cf('planConfirm', { manager: '나담당', progRows: PROG }).error === 'ALREADY_DONE');
+// 2026-12-15 재홍님: 담당이 [확정]한 뒤에도 최종 확정 전이면 그 팀 팀장·관리자가 이익·MP 불일치 사유·묶음 비고를 고침(담당 확정은 그대로)
+(function () {
+  const lead = { progRows: PROG, me: '팀장갑', isLead: true, minNote: 10 }, adm = { progRows: PROG, me: '', isAdmin: true, minNote: 10 };
+  const n1 = ed(Object.assign({}, lead, { notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인 / 팀장: 1월 회복 예상' }] }));
+  const n2 = ed(Object.assign({}, adm, { notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인' }] }));
+  const p1 = ed(Object.assign({}, lead, { edits: [{ name: '가람정밀(주)', profit: '7000', note: '매입 단가 정정분 반영(팀장 확인)' }] }));
+  const p2 = ed(Object.assign({}, lead, { edits: [{ name: '가람정밀(주)', profit: '7000', note: '짧음' }] }));
+  t('C4b 담당 확정 뒤: 팀장·관리자 묶음 비고 저장 OK · 팀장 이익+사유 저장 OK(J·K + 수정자 M) · 사유 짧으면 REASON_SHORT · 담당 확정 기록은 그대로(진행 탭에 안 씀)',
+    n1.ok && n1.noteWrites.length === 1 && n2.ok && p1.ok && p1.writes.some(function (w) { return /^J\d+:K\d+$/.test(w.range) && w.values[0] === 7000; }) && p1.writes.some(function (w) { return /^M\d+:O\d+$/.test(w.range); }) && !p1.progWrites && p2.error === 'REASON_SHORT',
+    [n1, n2, p1, p2]);
+  t('C4d 팀장은 담당이 확정하기 전 남의 줄 이익은 못 고침(NOT_MY_CUSTOMER, 예전과 같음)', ed({ progRows: PROG, me: '팀장갑', isLead: true, minNote: 10, edits: [{ name: '다온스틸(주)', profit: '9000', note: '매입 단가 정정분 반영(팀장 확인)' }] }).error === 'NOT_MY_CUSTOMER');
+  t('C4c 최종 확정 뒤에는 팀장·관리자도 못 고침(FINAL_DONE)', ed(Object.assign({}, lead, { progRows: PROG.concat([[2026, 10, '동부', '최종 확정', '', 'a@nkmro.com', '2026-11-04 09:00']]), notes: [{ group: '가람정밀(주)', note: '공구류 단가 인하 영향 확인' }] })).error === 'FINAL_DONE');
+})();
 t('C5 최종 확정: 남은 담당 있으면 MANAGERS_NOT_DONE', cf('planFinal', { progRows: PROG }).error === 'MANAGERS_NOT_DONE' && cf('planFinal', { progRows: PROG }).names.join() === '가담당');
 t('C6 확정 취소: 확정 안 한 사람 NOT_DONE, 한 사람은 "확정 취소"', cf('planCancel', { manager: '가담당', progRows: PROG }).error === 'NOT_DONE' && cf('planCancel', { manager: '나담당', progRows: PROG }).write.values[3] === '확정 취소');
 PROG = PROG.concat([[2026, 10, '동부', '담당 확정', '가담당', 'a@nkmro.com', '2026-11-03 12:00']]);
@@ -268,7 +280,7 @@ t('O7 엑셀: zip 파일(Blob) 하나', O.cfOutXlsx_(info, rs) instanceof Blob);
 const H = function (role, isAdmin, final) { return mk({ role: role }, { out: null }, esc).cfOutHtml_({ isAdmin: isAdmin, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, final ? D1 : Object.assign({}, D1, { final: null })); };
 const OR_ = { isAdmin: false, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, osc = function (role) { return mk({ role: role }, { out: null }, esc).cfOutScope_(OR_); };
 t('O8 버튼: 관리 줄(cfTools_) 맨 오른쪽 · 최종 확정 전엔 흐리게(누를 수 없음 · 2026-12-09) · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (cfOutScope_(r) && !cf_.out) b.push(d.final ?") && uiGrab('cfTools_').includes('최종 확정 뒤에 뽑을 수 있어요') && uiGrab('cfTools_').indexOf('cfOutOpen_(true)') > uiGrab('cfTools_').indexOf('cfRemgr_(true)') && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
-t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.reasons = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
+t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.reasons = {}; cf_.fix = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
 }
 console.log(`confirmed_sales_tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

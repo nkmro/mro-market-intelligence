@@ -54,10 +54,29 @@ ctx.cf_.reasons = { '가산1': '거래처 단가 정정 반영분' }; const h4 =
 t('F5 3단계 [최종 확정]: 사유 10자 미만이면 꺼짐 + 안내 · 10자 이상이면 켜짐 · 저장 안 한 값 있으면 꺼짐 · 화면에 쓴 사유는 사유로 세되 저장 전이면 [저장] 안내', off(h1) && /이익을 고친 1곳의 MP 불일치 사유를 10자 이상 써야 누를 수 있어요/.test(h1) && /onclick="cfFinal_\(\)"/.test(h2) && !/disabled/.test(h2) && off(h3) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h3) && off(h4) && /먼저 아래 \[저장\]을 눌러 주세요/.test(h4) && !/불일치 사유/.test(h4), [h1, h2, h3, h4]);
 // 2026-12-14 재홍님: [저장] 누를 때 이익을 고친 줄의 MP 불일치 사유가 짧으면 팝업(버튼은 그대로) — 저장할 줄만 봄
 ['cfChanges_', 'cfSaveWhy_'].forEach((f) => vm.runInContext(grab(f), ctx));
-ctx.cf_ = { only: '', edits: { '가산1': { profit: '11' } }, notes: {}, reasons: {}, res: { isAdmin: true, data: Object.assign(D3(''), { groups: [{ name: '가산', subs: [S('가산1', 10, 10), Object.assign(S('가산2', 12, 10), { reason: '' })] }] }) } };
+ctx.cf_ = { only: '', fix: { 's:가산1': true, 's:가산2': true }, edits: { '가산1': { profit: '11' } }, notes: {}, reasons: {}, res: { isAdmin: true, data: Object.assign(D3(''), { groups: [{ name: '가산', subs: [S('가산1', 10, 10), Object.assign(S('가산2', 12, 10), { reason: '' })] }] }) } };
 const w1 = ctx.cfSaveWhy_().map((x) => x.name).join();
 ctx.cf_.reasons = { '가산1': '거래처 단가 정정분 반영' }; const w2 = ctx.cfSaveWhy_().length;
 ctx.cf_.edits = {}; ctx.cf_.reasons = {}; const w3 = ctx.cfSaveWhy_().length;
 t('F6 [저장] 팝업 대상: 이번에 이익 고친 줄만(사유 없으면 걸림) · 사유 10자 이상이면 통과 · 안 건드린 옛 줄(가산2)은 안 걸림', w1 === '가산1' && w2 === 0 && w3 === 0, [w1, w2, w3]);
+// 2026-12-15 재홍님: 3단계 팀장·관리자 화면은 칸이 닫혀 있고 작은 [수정](비고가 비면 [입력])을 눌러야 그 줄/묶음만 열림. 담당 확정은 그대로. 최종 확정 뒤엔 버튼 없음
+['cfFixer_', 'cfRowFixable_', 'cfRowFixBtn_', 'cfFixOn_', 'cfFixBtn_', 'cfGroupNote_'].forEach((f) => vm.runInContext(grab(f), ctx));
+(function () {
+  const sd = { name: 'x', mine: true, done: true }, sn = { name: 'y', mine: false, done: true }, so = { name: 'z', mine: false, done: false }, sm = { name: 'w', mine: true, done: false };
+  const d3 = { twoStep: false, final: null, minNote: 10 }, df = { twoStep: false, final: { at: '1' }, minNote: 10 };
+  const gD = { name: 'gd', note: '원주공장 입찰 감소', subs: [sn] }, gE = { name: 'ge', note: '', subs: [so] }, gM = { name: 'gm', note: '', subs: [sm] };
+  const as = (role, admin, fix) => { ctx.session = { role: role }; ctx.cf_ = { res: { isAdmin: admin }, fix: fix || {}, notes: {} }; };
+  as('담당', false); const m = [ctx.cfCanEdit_(sd, d3), ctx.cfCanNote_(gD, d3), ctx.cfCanEdit_(sm, d3), ctx.cfCanNote_(gM, d3), ctx.cfRowFixable_(sn, d3), ctx.cfGroupNote_(gE, 0, d3)];
+  t('F7a 담당 화면: 내 줄·내 묶음(확정 전)은 예전처럼 바로 열림 · 확정하면 잠김 · 버튼 없음', !m[0] && !m[1] && m[2] && m[3] && !m[4] && !/cf-fix/.test(m[5]), m);
+  as('팀장', false); const l = [ctx.cfCanEdit_(sn, d3), ctx.cfRowFixable_(sn, d3), ctx.cfRowFixable_(so, d3), ctx.cfCanNote_(gE, d3), ctx.cfGroupNote_(gD, 0, d3), ctx.cfGroupNote_(gE, 1, d3)];
+  t('F7b 팀장 처음 화면: 확정 줄은 닫힘+[수정] · 확정 전 남의 줄은 버튼 없음(서버와 같음) · 확정 전 묶음도 닫힘 · 비고 있으면 글+[수정], 비면 [입력]만',
+    !l[0] && l[1] && !l[2] && !l[3] && /원주공장[\s\S]*>수정</.test(l[4]) && /^<button[^>]*cf-fix[^>]*>입력<\/button>$/.test(l[5]), l);
+  as('팀장', false, { 's:y': true, 'g:ge': true }); const l2 = [ctx.cfCanEdit_(sn, d3), ctx.cfCanNote_(gE, d3), ctx.cfFixBtn_('s:y', d3), ctx.cfCanEdit_(sn, df), ctx.cfCanNote_(gE, df), ctx.cfGroupNote_(gE, 1, df), ctx.cfFixBtn_('s:y', df)];
+  t('F7c 팀장 [수정]/[입력] 누른 뒤: 그 줄·묶음만 열림 · 최종 확정 뒤엔 잠김·버튼 없음(비고 없으면 —)', l2[0] && l2[1] && l2[2] === '' && !l2[3] && !l2[4] && !/cf-fix/.test(l2[5]) && /—/.test(l2[5]) && l2[6] === '', l2);
+  as('팀장', true); const a = [ctx.cfRowFixable_(so, d3), ctx.cfCanEdit_(so, d3)]; as('팀장', true, { 's:z': true }); a.push(ctx.cfCanEdit_(so, d3));
+  t('F7d 관리자: 확정 전 남의 줄도 [수정]으로 열림(예전엔 바로 열렸음)', a[0] && !a[1] && a[2], a);
+  as('팀장', false); const rb = [ctx.cfRowFixBtn_(Object.assign({}, sn, { edited: true }), d3), ctx.cfRowFixBtn_(Object.assign({}, sn, { edited: false }), d3)];
+  t('F7e 줄 버튼은 비고 칸에: 사유 있는 줄(이익 고침) = [수정], 이익 안 고친 줄 = [입력]', />수정</.test(rb[0]) && />입력</.test(rb[1]), rb);
+})();
 console.log('cf_print_filter_tests: ' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
