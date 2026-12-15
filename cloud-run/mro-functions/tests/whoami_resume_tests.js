@@ -1,0 +1,20 @@
+// 2026-12-15 CPU 줄이기 C2: feed.html 앱 복귀 때 로그인 확인(whoami)은 30분에 1번만, 앱 새로 열 때는 항상.
+const fs = require('fs'), path = require('path'), vm = require('vm');
+let pass = 0, fail = 0;
+const t = (n, ok, info) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (ok ? '' : '  → ' + JSON.stringify(info))); };
+const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
+const a = H.indexOf('const WHOAMI_RESUME_GAP_MS'), b = H.indexOf('async function refreshSessionViaWhoami_()');
+let now = 1e12, calls = 0;
+const ctx = vm.createContext({ Date: { now: () => now } });
+vm.runInContext(H.slice(a, b) + '\nfunction refreshSessionViaWhoami_() { lastWhoamiAt_ = Date.now(); __calls(); }', Object.assign(ctx, { __calls: () => calls++ }));
+const r1 = ctx.refreshSessionOnResume_();
+now += 10 * 60 * 1000; const r2 = ctx.refreshSessionOnResume_();
+now += 21 * 60 * 1000; const r3 = ctx.refreshSessionOnResume_();
+t('W1 복귀: 처음 → 함 · 10분 뒤 → 안 함 · 31분 뒤 → 함', r1 && !r2 && r3 && calls === 2, [r1, r2, r3, calls]);
+t('W2 간격 = 30분', vm.runInContext('WHOAMI_RESUME_GAP_MS', ctx) === 30 * 60 * 1000);
+const resume = H.slice(H.indexOf('function refreshOnResume'), H.indexOf("document.addEventListener('visibilitychange'"));
+const init = H.slice(H.indexOf('(async function init()'), H.indexOf('(async function init()') + 4000);
+t('W3 앱 복귀는 refreshSessionOnResume_(30분 제한) · 앱 새로 열 때(init)는 refreshSessionViaWhoami_ 그대로(항상)', /refreshSessionOnResume_\(\)/.test(resume) && !/refreshSessionViaWhoami_\(\)/.test(resume) && /refreshSessionViaWhoami_\(\); \/\/ fire-and-forget/.test(H) && H.indexOf('refreshSessionViaWhoami_(); // fire-and-forget') > H.indexOf('(async function init()'));
+t('W4 로그인 확인 함수 안에서 마지막 시각을 기록(앱 열 때 한 것도 30분 셈에 들어감)', /async function refreshSessionViaWhoami_\(\) \{\n  if \(!session \|\| !session\.sessionToken\) return;\n  lastWhoamiAt_ = Date\.now\(\);/.test(H));
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

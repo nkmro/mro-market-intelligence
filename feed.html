@@ -1975,8 +1975,18 @@ let notifFetchSeq = 0; // 알림 갱신 요청의 최신 순번 추적: 오래�
 let lastNotifCount = null; // proceedAfterAuth()에서 로그인 이메일을 알게 된 뒤 getLastNotifCount_()로 채운다
 let appActivating = true; // 로그인 직후/백그라운드 복귀 재동기화 중이면 true (beginAppActivating_/endAppActivating_ 참고)
 
+// [2026-12-15 CPU 줄이기 C2, 재홍님 승인] 앱으로 돌아올 때(refreshOnResume) 로그인 확인은 30분에 1번만.
+// 앱을 새로 열 때(init)는 예전처럼 항상 한다. 최종 접속(K열) 기록은 서버에서 원래 1시간에 1번이라 그대로 남는다.
+const WHOAMI_RESUME_GAP_MS = 30 * 60 * 1000;
+let lastWhoamiAt_ = 0;
+function refreshSessionOnResume_() {
+  if (Date.now() - lastWhoamiAt_ < WHOAMI_RESUME_GAP_MS) return false;
+  refreshSessionViaWhoami_();
+  return true;
+}
 async function refreshSessionViaWhoami_() {
   if (!session || !session.sessionToken) return;
+  lastWhoamiAt_ = Date.now();
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(function () { controller.abort(); }, 3000);
@@ -2384,7 +2394,7 @@ function refreshOnResume() {
     if (currentView === 'notif') { tasks.push(loadNotifNewPosts().then(function () { renderNotif(); updateNotifBadge(); })); }
     if (currentView === 'users') tasks.push(loadUsers());
     if (document.getElementById('nav-group-sales').style.display !== 'none') loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때 다시(Firestore만, 시트 안 읽음)
-    refreshSessionViaWhoami_(); // 2026-11-16 최종 접속(K열) 기록용 — fire-and-forget, 위 작업과 무관
+    refreshSessionOnResume_(); // 2026-11-16 최종 접속(K열) 기록용 — fire-and-forget, 위 작업과 무관 · 2026-12-15 C2: 30분에 1번만
     Promise.all(tasks).finally(endAppActivating_);
   }, 600);
 }

@@ -153,6 +153,31 @@ function fakeFs(sessions, opts) {
     t('R6 자정 00:02도 매시 작업 포함', r.slot === 0 && f.calls.length === 3, r); // 2026-11-27: reminder 뺌(push·sweep·issueMail)
   }
 
+  // 2026-12-15 CPU 줄이기 A: push는 HTTP 대신 같은 함수 안에서(local)
+  {
+    const f = fakeClients({});
+    let n = 0;
+    const r = await d.runDispatch({ getClient: f.getClient, firestore: fakeFs([]), local: { push: async () => { n++; return { ok: true, processed: 7, serverMs: 5, secretish: 'X' }; } } }, kstMs(10, 7));
+    const p = r.results.find(x => x.key === 'push');
+    t('L1 local push: HTTP로 push 안 부름 · 함수 1번 실행 · 결과 모양 같음(key·ok·ms·res, 작은 값만)', n === 1 && !f.calls.some(c => c.url === d.DISPATCH_TARGETS.push) && p.ok && p.local && p.res.processed === 7 && !('secretish' in p.res) && r.allOk, r);
+  }
+  {
+    const f = fakeClients({});
+    const r = await d.runDispatch({ getClient: f.getClient, firestore: fakeFs([]), local: { push: async () => { throw new Error('sheet down'); } } }, kstMs(10, 2));
+    const p = r.results.find(x => x.key === 'push');
+    t('L2 local push 실패해도 sweep·issueMail은 HTTP로 그대로 · allOk=false', !p.ok && /sheet down/.test(p.error) && f.calls.length === 2 && !r.allOk, r);
+  }
+  {
+    const r = await d.runLocal('push', () => new Promise(res => setTimeout(() => res({ ok: true }), 300)), 50);
+    t('L3 local도 시간 제한(HTTP 때와 같은 값)을 넘기면 실패로 기록', !r.ok && /LOCAL_TIMEOUT 50ms/.test(r.error), r);
+    const r2 = await d.runLocal('push', async () => ({ ok: false, error: 'x' }), 1000);
+    t('L4 함수가 ok:false를 돌려주면 실패로 기록', r2.ok === false, r2);
+  }
+  {
+    const IX = require('fs').readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    t('L5 index.js: dispatch가 local push로 runPushBatch_를 넘김 · pushBatchTest도 같은 runPushBatch_를 씀', IX.includes('local: { push: runPushBatch_ }') && /exports\.pushBatchTest = async[\s\S]{0,120}await runPushBatch_\(\)/.test(IX));
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
