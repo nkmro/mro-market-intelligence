@@ -229,7 +229,13 @@ t('N6 이익+묶음 비고 같이 저장, 묶음 비고 저장 = 그 묶음 "다
 {
 const r1 = ed({ progRows: P0, edits: [{ name: '다온강판(주)', profit: '5,210', note: '매입 단가 정정분 반영(시스템 전)' }] });
 t('R1 이익+사유 저장 → J3:K3 = [5210, 사유]', r1.ok && r1.writes[0].range === 'J3:K3' && r1.writes[0].values.join('|') === '5210|매입 단가 정정분 반영(시스템 전)');
-t('R2 이익을 안 고친 줄(시스템 값 그대로)에 사유 → NOTE_NOT_EDITED · 201자 → NOTE_TOO_LONG', ed({ progRows: P0, edits: [{ name: '다온강판(주)', note: '고친 적 없는데 사유' }] }).error === 'NOTE_NOT_EDITED' &&
+(function () { // 2026-12-15 줄 비고: 이익 안 고친 줄의 K칸 = memo('※ 비고'), 고친 줄의 K칸 = reason('※ MP 불일치 사유')
+  const C = CONF.map(function (r) { const x = r.slice(); x[9] = ''; x[10] = '입찰 1건 다음 달로 넘어감'; return x; }); C[0][9] = 9999; C[0][10] = '매입 단가 정정분 반영';
+  const vv = cs.buildView({ year: 2026, month: 10, team: '동부', customers: CUST, planRows: PLAN, confRows: C, progRows: PROG, noteRows: NOTES, minNote: 10, me: '', scope: 'all' });
+  const subs = [].concat.apply([], vv.groups.map(function (g) { return g.subs; })), a = subs.find(function (x) { return x.name === C[0][3]; }), b = subs.find(function (x) { return x.name !== C[0][3]; });
+  t('R12 화면 자료: 이익 고친 줄 = reason만, 안 고친 줄 = memo만', a.reason === '매입 단가 정정분 반영' && a.memo === '' && b.reason === '' && b.memo === '입찰 1건 다음 달로 넘어감', [a, b]);
+})();
+t('R2 이익을 안 고친 줄도 비고 저장(2026-12-15 줄 비고, 글자 수 제한 없음 — K칸, 이익 J칸은 빈칸 그대로) · 201자 → NOTE_TOO_LONG', (function () { const x = ed({ progRows: P0, minNote: 10, confRows: CONF.map(function (r) { const x = r.slice(); x[9] = ''; x[10] = ''; return x; }), edits: [{ name: '다온강판(주)', note: '짧음' }] }); const w = x.ok && x.writes.find(function (q) { return /^J\d+:K\d+$/.test(q.range); }); return !!w && w.values[0] === '' && w.values[1] === '짧음'; })() &&
   ed({ progRows: P0, edits: [{ name: '다온강판(주)', profit: '5210', note: 'x'.repeat(201) }] }).error === 'NOTE_TOO_LONG');
 t('R3 이익을 시스템 값으로 되돌리면 J만 빈칸, K칸 글은 그대로(옛 비고 보호) · 화면 자료엔 안 보임', ed({ progRows: P0, edits: [{ name: '다온스틸(주)', profit: '' }] }).writes[0].values.join('|') === '|' + CONF[0][10]);
 t('R4 고친 줄의 사유만 바꿔도 저장(J는 그대로)', (function () { const x = ed({ progRows: P0, edits: [{ name: '다온스틸(주)', note: '설비 교체 수요 반영 이익 정정' }] }); return x.ok && x.writes[0].range === 'J2:K2' && x.writes[0].values[0] === 9000 && x.writes[0].values[1] === '설비 교체 수요 반영 이익 정정'; })());
@@ -280,7 +286,7 @@ t('O7 엑셀: zip 파일(Blob) 하나', O.cfOutXlsx_(info, rs) instanceof Blob);
 const H = function (role, isAdmin, final) { return mk({ role: role }, { out: null }, esc).cfOutHtml_({ isAdmin: isAdmin, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, final ? D1 : Object.assign({}, D1, { final: null })); };
 const OR_ = { isAdmin: false, year: 2026, month: 10, team: '동부', teams: ['서부', '동부'] }, osc = function (role) { return mk({ role: role }, { out: null }, esc).cfOutScope_(OR_); };
 t('O8 버튼: 관리 줄(cfTools_) 맨 오른쪽 · 최종 확정 전엔 흐리게(누를 수 없음 · 2026-12-09) · 담당에게는 없음 · 닫힌 동안 출력 칸은 빈칸(2026-12-08 재홍님)', uiGrab('cfTools_').includes("if (cfOutScope_(r) && !cf_.out) b.push(d.final ?") && uiGrab('cfTools_').includes('최종 확정 뒤에 뽑을 수 있어요') && uiGrab('cfTools_').indexOf('cfOutOpen_(true)') > uiGrab('cfTools_').indexOf('cfRemgr_(true)') && uiGrab('cfTools_').includes('cfOutOpen_(true)') && H('팀장', false, true) === '' && H('팀장', false, false) === '' && !!osc('팀장') && !osc('담당') && !!osc('임원'));
-t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += cfTools_(d, r) + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.reasons = {}; cf_.fix = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
+t('O9 배선: 화면에 출력 칸, 달·팀을 바꾸면 닫힘, 외부 라이브러리 없음', FH.includes('h += toolsH + cfOutHtml_(r, d) + cfLinkHtml_(d, r)') && FH.includes('cf_.notes = {}; cf_.reasons = {}; cf_.fix = {}; cf_.out = null;') && !FH.includes('jspdf') && !FH.includes('xlsx.full.min.js'));
 }
 console.log(`confirmed_sales_tests: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
