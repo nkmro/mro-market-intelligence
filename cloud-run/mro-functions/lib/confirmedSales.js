@@ -328,8 +328,10 @@ function planEdit(p) {
     if ('sales' in e) return { ok: false, error: 'SALES_LOCKED', field: name };
     if (p.twoStep) { if (!p.isAdmin && !p.isLead) return { ok: false, error: 'MODE_2STEP', field: name }; } // 2026-12-01 2단계 팀: 팀장·관리자만, 담당 확정 없음
     else {
-      if (!p.isAdmin && r.manager !== me) return { ok: false, error: 'NOT_MY_CUSTOMER', field: name };
-      if (st.confirmed[r.manager]) return { ok: false, error: 'MY_DONE', field: name };
+      // 2026-12-15 재홍님: 담당이 [확정]한 줄은 최종 확정 전이면 그 팀 팀장·관리자가 고칠 수 있음(화면 [수정] 버튼, 담당 확정은 그대로).
+      //   팀장이 남의 줄을 고칠 수 있는 건 그 담당이 확정한 뒤만(확정 전 줄은 예전처럼 담당·관리자만)
+      if (!p.isAdmin && r.manager !== me && !(p.isLead && st.confirmed[r.manager])) return { ok: false, error: 'NOT_MY_CUSTOMER', field: name };
+      if (st.confirmed[r.manager] && !p.isAdmin && !p.isLead) return { ok: false, error: 'MY_DONE', field: name };
     }
     let profit = r.profit;
     if ('profit' in e) {
@@ -357,7 +359,7 @@ function planEdit(p) {
     gseen[g] = true;
     if (p.twoStep && !p.isAdmin && !p.isLead) return { ok: false, error: 'MODE_2STEP', field: g };
     if (!p.isAdmin && !p.isLead && !gr.some(function (r) { return r.manager === me; })) return { ok: false, error: 'NOT_MY_CUSTOMER', field: g };
-    if (!p.twoStep && gr.some(function (r) { return st.confirmed[r.manager]; })) return { ok: false, error: 'GROUP_DONE', field: g };
+    if (!p.twoStep && !p.isAdmin && !p.isLead && gr.some(function (r) { return st.confirmed[r.manager]; })) return { ok: false, error: 'GROUP_DONE', field: g }; // 2026-12-15 팀장·관리자는 담당 확정 뒤에도
     const note = cell(e.note);
     if (note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG', field: g };
     const old = nm[g];
