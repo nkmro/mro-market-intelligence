@@ -772,6 +772,9 @@ font-size: 13px; padding: 2px 4px; display: none;
 .wk-title { font-size: 20px; font-weight: 800; color: var(--accent); line-height: 1.2; text-align: center; }
 .wk-title small { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .wk-sel { display: flex; gap: 6px; }
+/* 2026-12-15 재홍님: 확정 실적·재고·선매출 월 고르기 통일 — [📅 2026년 9월 ▾] 버튼 → 달력(연도 ‹ › + 1~12월, 처리 예정월 달력 .iv-mpick과 같은 모양) */
+.mcal-wrap { position: relative; display: inline-block; } .mcal-btn { cursor: pointer; white-space: nowrap; } .mcal-btn.on { border-color: var(--accent); color: var(--accent); } .mcal-car { font-size: 10px; color: var(--text-muted); }
+.iv-mpick.mcal-box { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 232px; } .mcal-note { margin-top: 6px; font-size: 11px; color: var(--text-muted); text-align: center; } .mcal-ex { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .wk-due { margin-left: auto; background: #fdecea; color: var(--danger); font-weight: 700; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; }
 .wk-due-ok { background: #eef8f2; color: #1d6b43; }
 .wk-due-late { background: #fff1d6; color: #9a5b00; }
@@ -8284,10 +8287,7 @@ const idx = st.findIndex(function (s) { return s.inputDate === res.inputDate && 
 const prev = idx > 0 ? st[idx - 1] : null, next = idx >= 0 && idx < st.length - 1 && st[idx + 1].open ? st[idx + 1] : null;
 const wkArg = function (s) { return s.gamagam ? "'가마감'" : String(s.week); };
 const ys = Array.isArray(res.years) ? res.years : [];
-const yearSel = ys.length >= 2 ? `<select class="cy-sel" aria-label="연도" onchange="wkSel_={};wkPick_({year:Number(this.value)})">${ys.map(function (y) { return `<option value="${y}" ${Number(y) === Number(res.year) ? 'selected' : ''}>${y}년</option>`; }).join('')}</select>` : '';
-let months = '';
-for (let m = 1; m <= Number(res.maxMonth || res.month); m++) months += `<option value="${m}" ${m === res.month ? 'selected' : ''}>${m}월</option>`;
-const monthSel = `<select class="cy-sel" aria-label="월" onchange="wkPick_({year:${res.year},month:Number(this.value),week:''})">${months}</select>`;
+const monthBtn = mcalBtn_('wk', res.year + '년 ' + res.month + '월', false); // 2026-12-15 재홍님: 연도·월 목록 → 확정 실적·재고·선매출과 같은 달력 버튼
 const steps = st.map(function (s) {
 const cls = s.inputDate === res.inputDate && s.label === res.label ? 'cur' : (s.open ? 'past' : 'fut');
 return `<button class="wk-step ${cls}" ${s.open ? `onclick="wkPick_({year:${res.year},month:${res.month},week:${wkArg(s)}})"` : 'disabled'}><i></i><b>${escapeHtml(s.label)}</b><span>${wkRange_(s.openDate || s.inputDate, s.inputDate)}</span><br><span>${s.gamagam ? '예상 마감' : '~' + wkMd2_(s.to) + ' 누적'}</span><br><span>${s.gamagam ? '<em class="wk-gm">가마감</em>' : (s.now ? '지금 보고' : (s.open ? '' : '예정'))}</span></button>`;
@@ -8302,7 +8302,7 @@ return `<div class="wk-card">
 <div class="wk-top"><button class="wk-nav" ${prev ? `onclick="wkPick_({year:${res.year},month:${res.month},week:${wkArg(prev)}})"` : 'disabled'} aria-label="이전 주차">‹</button>
 <div class="wk-title">${res.year}년 ${res.month}월 ${escapeHtml(res.label)} 주간 실적<small>${res.gamagam ? res.month + '월 예상 마감 실적' : wkMd2_(res.from) + ' ~ ' + wkMd2_(res.to) + ' 누적 실적'}</small></div>
 <button class="wk-nav" ${next ? `onclick="wkPick_({year:${res.year},month:${res.month},week:${wkArg(next)}})"` : 'disabled'} aria-label="다음 주차">›</button>
-<div class="wk-meta"><span class="wk-sel">${yearSel}${monthSel}</span>${wkDue_(res)}</div></div>
+<div class="wk-meta"><span class="wk-sel">${monthBtn}</span>${wkDue_(res)}</div></div>
 <div class="wk-steps">${steps}</div>
 <hr class="wk-hr">
 <div class="wk-ph"><span>팀 입력 현황</span><span style="color:var(--accent)">${done} / ${n}팀 완료</span><span class="bar"><i style="width:${n ? done / n * 100 : 0}%;background:#2e8b57"></i><i style="width:${n ? ing / n * 100 : 0}%;background:#d9a21b"></i></span>${foldBtn_('wk', n > 0 && done === n)}</div>
@@ -8645,6 +8645,46 @@ async function loadConfirmedPage(keepMsg) {
   cf_.res = res; cf_.year = res.year; cf_.month = res.month; cf_.team = res.team; cf_.edits = {}; cf_.notes = {}; cf_.reasons = {}; cf_.fix = {}; cf_.out = null; cf_.links = {}; cf_.picks = {}; cf_.busy = false; cf_.loading = false;
   cfRender_();
 }
+// 2026-12-15 재홍님: 확정 실적·재고·선매출의 달 고르기를 한 모양으로 — 연도·월 목록(어디는 '2026년 10월', 어디는 '10월') 대신 [📅 2026년 9월 ▾] 버튼 하나.
+// 누르면 달력: 연도 ‹ ›(그 해 자료를 불러온 뒤 달력을 다시 열어 둠) + 1~12월(자료가 있는 달만 누를 수 있음, 지금 보는 달은 보라). 머리줄 ‹ ›(가까운 달)는 그대로.
+let mcal_ = null; // 열린 달력: 'cf'(확정 실적) | 'sp'(재고·선매출) | 'wk'(주간 실적, 2026-12-15 재홍님 추가) | null
+function mcalBtn_(kind, label, dis) {
+  return `<span class="mcal-wrap"><button type="button" class="cy-sel mcal-btn${mcal_ === kind ? ' on' : ''}" ${dis ? 'disabled' : ''} aria-haspopup="true" aria-expanded="${mcal_ === kind}" aria-label="달 고르기" onclick="mcalToggle_('${kind}')">📅 ${escapeHtml(label)} <span class="mcal-car">▾</span></button>${mcal_ === kind && !dis ? mcalBox_(kind) : ''}</span>`;
+}
+function mcalRender_(kind) { if (kind === 'cf') cfRender_(); else if (kind === 'wk') { if (wkRes_) wkRender_(wkRes_); } else spRender_(); }
+function mcalToggle_(kind) { mcal_ = mcal_ === kind ? null : kind; mcalRender_(kind); }
+function mcalBox_(kind) {
+  const two = function (m) { return String(m).padStart(2, '0'); };
+  let year, minY, maxY, has, sel, extra = [], busy;
+  if (kind === 'wk') {
+    const r = wkRes_, ys = (Array.isArray(r.years) ? r.years : []).map(Number);
+    year = Number(r.year); minY = Math.min.apply(null, ys.concat([year])); maxY = Math.max.apply(null, ys.concat([year])); busy = false;
+    has = function (m) { return m <= Number(r.maxMonth || r.month); }; sel = Number(r.month); // 주간 실적: 1월 ~ 지금까지 열린 달(원래 월 목록과 같음)
+  } else if (kind === 'cf') {
+    const r = cf_.res, ny = new Date().getFullYear();
+    year = r.year; minY = CF_FIRST_YEAR_; maxY = Math.max(ny, r.year); busy = cf_.loading;
+    has = function (m) { return (r.months || []).indexOf(m) >= 0; }; sel = r.month;
+  } else {
+    const r = sp_.res, ys = (r.years || []).filter(function (y) { return y >= 2026; }), yms = r.months || [];
+    year = r.year; busy = sp_.loading;
+    minY = r.leadView || r.isAdmin ? Math.min.apply(null, ys.concat([year])) : year; maxY = r.leadView || r.isAdmin ? Math.max.apply(null, ys.concat([year])) : year; // 담당 화면은 원래처럼 그 해만
+    has = function (m) { return yms.indexOf(year + '-' + two(m)) >= 0; };
+    sel = r.ym && Number(r.ym.slice(0, 4)) === year ? spMon_(r.ym) : null;
+    extra = yms.filter(function (ym) { return Number(ym.slice(0, 4)) !== year; }); // 그 해 파일에 다른 해 달이 들어 있으면 아래에 따로
+  }
+  let h = `<div class="iv-mpick mcal-box" role="dialog" aria-label="달 고르기"><div class="iv-mph"><button type="button" ${year <= minY || busy ? 'disabled' : ''} onclick="mcalYear_('${kind}',${year - 1})" aria-label="이전 해">‹</button><b>${busy ? '<span class="mro-spinner"></span> ' : ''}${year}년</b><button type="button" ${year >= maxY || busy ? 'disabled' : ''} onclick="mcalYear_('${kind}',${year + 1})" aria-label="다음 해">›</button></div><div class="iv-mpg">`;
+  for (let m = 1; m <= 12; m++) {
+    const ok = !busy && has(m), v = kind === 'sp' ? year + '-' + two(m) : m;
+    h += `<button type="button" class="${m === sel ? 'on' : ''}" ${ok ? `onclick="mcalPick_('${kind}','${v}')"` : 'disabled'}>${m}월</button>`;
+  }
+  h += '</div>';
+  if (extra.length) h += `<div class="mcal-ex">${extra.map(function (ym) { return `<button type="button" class="cy-sel${ym === sp_.res.ym ? ' on' : ''}" onclick="mcalPick_('sp','${ym}')">${escapeHtml(spYmLabel_(ym))}</button>`; }).join('')}</div>`;
+  return h + '<div class="mcal-note">흐린 달은 아직 자료가 없어요</div></div>';
+}
+function mcalPick_(kind, v) { mcal_ = null; if (kind === 'wk') wkPick_({ year: Number(wkRes_.year), month: Number(v), week: '' }); else if (kind === 'cf') cfPick_({ month: Number(v) }); else spPick_({ ym: v }); }
+function mcalYear_(kind, y) { mcal_ = kind; if (kind === 'wk') { wkSel_ = {}; wkPick_({ year: y }); } else if (kind === 'cf') cfPick_({ year: y }); else spPick_({ year: y }); } // 그 해를 불러온 뒤에도 달력은 열어 둠
+document.addEventListener('mousedown', function (e) { if (mcal_ && !e.target.closest('.mcal-wrap')) { mcal_ = null; document.querySelectorAll('.mcal-box').forEach(function (b) { b.remove(); }); document.querySelectorAll('.mcal-btn.on').forEach(function (b) { b.classList.remove('on'); }); } }, true); // 밖을 누르면 닫음(다시 그리지 않아 누른 버튼은 그대로 눌림)
+document.addEventListener('keydown', function (e) { if (mcal_ && e.key === 'Escape') { const k = mcal_; mcal_ = null; mcalRender_(k); } });
 function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
 function cfMe_() { return session ? session.email === ADMIN_EMAIL : false; }
 // 이 줄을 지금 고칠 수 있나: 최종 확정 전, 그 줄 담당이 확정 전, (내 줄 또는 관리자)
@@ -8777,14 +8817,13 @@ function cfRender_() {
   const prev = mi > 0 ? '{ month: ' + ms[mi - 1] + ' }' : (r.year > CF_FIRST_YEAR_ ? '{ year: ' + (r.year - 1) + ' }' : '');
   const next = mi >= 0 && mi < ms.length - 1 ? '{ month: ' + ms[mi + 1] + ' }' : (r.year < ny ? '{ year: ' + (r.year + 1) + ' }' : '');
   const years = []; for (let y = Math.min(r.year, ny); y <= ny; y++) if (y >= CF_FIRST_YEAR_) years.push(y);
-  const yearSel = years.length >= 2 ? `<select class="cy-sel" aria-label="연도" onchange="cfPick_({ year: Number(this.value) })">${years.map(function (y) { return `<option value="${y}" ${y === r.year ? 'selected' : ''}>${y}년</option>`; }).join('')}</select>` : '';
-  const monthSel = ms.length ? `<select class="cy-sel" aria-label="월" onchange="cfPick_({ month: Number(this.value) })">${ms.map(function (m) { return `<option value="${m}" ${m === r.month ? 'selected' : ''}>${m}월</option>`; }).join('')}</select>` : '';
+  const monthBtn = mcalBtn_('cf', r.month ? r.year + '년 ' + r.month + '월' : r.year + '년', !ms.length && years.length < 2); // 2026-12-15 연도·월 목록 → 달력 버튼 하나
   const teamSel = (r.teams || []).length > 1 ? `<select class="cy-sel" aria-label="팀" onchange="cfPick_({ team: this.value })">${r.teams.map(function (t) { return `<option value="${cfAttr_(t)}" ${t === r.team ? 'selected' : ''}>${escapeHtml(t)}</option>`; }).join('')}</select>` : '';
   let h = `<div class="pf-wrap cf-wrap${cf_.loading ? ' cf-busy' : ''}"><div class="wk-card"><div class="wk-top">
 <button class="wk-nav" ${prev ? `onclick="cfPick_(${prev})"` : 'disabled'} aria-label="이전 달">‹</button>
 <div class="wk-title">${cf_.loading ? '<span class="mro-spinner"></span> 불러오는 중…' : escapeHtml(d ? r.year + '년 ' + r.month + '월 확정 실적' : r.year + '년 확정 실적')}<small>매출마감월 기준 · ${escapeHtml(r.team)}${me2 ? ' · 👤 ' + escapeHtml(me) + ' 담당' : ''} · 단위 천원</small></div>
 <button class="wk-nav" ${next ? `onclick="cfPick_(${next})"` : 'disabled'} aria-label="다음 달">›</button>
-<div class="wk-meta"><span class="wk-sel">${yearSel}${monthSel}${teamSel}</span>${cfBadge_(d)}</div></div>
+<div class="wk-meta"><span class="wk-sel">${monthBtn}${teamSel}</span>${cfBadge_(d)}</div></div>
 ${cfSteps_(d)}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`; // 2026-12-08 재홍님: [최종 확정]·[최종 확정 취소]를 아래 버튼 줄에서 담당 현황 밑으로(재고·선매출처럼) — 내용은 cfBar_가 채움
   if (r.isAdmin && (!d || cf_.up)) h += cfUpHtml_(d); // 2026-12-01 올린 뒤에는 [엑셀 다시 올리기]가 아래 관리 도구 줄로
   if (!d) {
@@ -9291,8 +9330,7 @@ function spRender_() {
   const d = r.data, wide = document.body.classList.contains('sp-wide');
   const months = (r.months || []).slice().reverse(), shown = r.ym || spGuessYm_();
   const years = (r.years || []).filter(function (y) { return y >= 2026; });
-  const yearSel = years.length >= 2 ? `<select class="cy-sel" aria-label="연도" onchange="spPick_({ year: Number(this.value) })">${years.map(function (y) { return `<option value="${y}" ${y === r.year ? 'selected' : ''}>${y}년 파일</option>`; }).join('')}</select>` : '';
-  const monthSel = `<select class="cy-sel" aria-label="월" ${months.length ? '' : 'disabled'} onchange="spPick_({ ym: this.value })">${(months.length ? months : [shown]).map(function (m) { return `<option value="${m}" ${m === shown ? 'selected' : ''}>${spYmLabel_(m)}</option>`; }).join('')}</select>`;
+  const monthBtn = mcalBtn_('sp', spYmLabel_(shown), !months.length && years.length < 2); // 2026-12-15 연도·월 목록 → 달력 버튼 하나
   const teamSel = (r.teams || []).length > 1 ? `<select class="cy-sel" aria-label="팀" onchange="spPick_({ team: this.value })">${r.teams.map(function (t) { return `<option value="${cfAttr_(t)}" ${t === r.team ? 'selected' : ''}>${escapeHtml(t)}</option>`; }).join('')}</select>` : '';
   // 2026-12-07 재홍님: 확정 실적처럼 — 올리기 버튼은 맨 위가 아니라 담당 답변 현황 아래 '관리' 줄(입체 버튼) + 파일 받는 곳
   const upBtn = r.canUpload ? `<label class="pf-btn pri cf-up3d sp-upbtn" title="본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 받은 그대로">📤 재고/선매출 올리기<input type="file" accept=".xlsx" style="display:none" onchange="spFile_(this)"></label>` : '', modeLine = spModeLine_(r);
@@ -9301,7 +9339,7 @@ function spRender_() {
   const upTools = sp_.up || !(upBtn || modeLine || outBtn || sp_.out) ? '' : `<div class="cf-tools"><span class="cf-tools-k">관리</span>${upBtn}${modeLine}${outBtn}${spWideIn}</div>${r.canUpload ? `<div class="cf-src">📄 파일 받는 곳: 매월 <b>회계 담당 팀장</b>에게 메일로 받아요 · 실적자료_회계_YYYYMM.xlsx</div>` : ''}${spModeHtml_(r)}${spOutHtml_(r)}`; // 2026-12-07 재홍님: 답변 받는 사람도 확정 실적 [고객사 연결 고치기]처럼 관리 줄 버튼 + 작은 설명
   const myCard = d ? (r.cards || []).find(function (c) { return c.team === r.team; }) : null;
   const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? '<span class="wk-due-x"> (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')</span>' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
-  let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, yearSel + monthSel + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
+  let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, monthBtn + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
 ${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFinalHtml_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
   if (!r.leadView) { spMyRender_(root, r); return; } // 2026-12-07 2단계: 담당·일반 = 내 품목 입력 화면
   if (sp_.up) { root.innerHTML = h + spUpHtml_() + '</div>'; return; } // 올리기 확인 중에는 보고서를 숨김(헷갈리지 않게 — 확정 실적과 같음)
@@ -9833,9 +9871,9 @@ async function spDone_(done) {
 function spMyRender_(root, r) {
   spMonthClose_();
   const d = r.data, months = (r.months || []).slice().reverse(), shown = r.ym || spGuessYm_();
-  const monthSel = `<select class="cy-sel" aria-label="월" ${months.length ? '' : 'disabled'} onchange="spPick_({ ym: this.value })">${(months.length ? months : [shown]).map(function (m) { return `<option value="${m}" ${m === shown ? 'selected' : ''}>${spYmLabel_(m)}</option>`; }).join('')}</select>`;
+  const monthBtn = mcalBtn_('sp', spYmLabel_(shown), !months.length); // 2026-12-15 달력 버튼(담당 화면은 그 해만)
   const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 팀장 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (r.mine && r.mine.done ? `<span class="wk-due wk-due-ok">✓ 입력 완료${r.mine.doneAt ? ' (' + cfMd_(r.mine.doneAt) + ')' : ''}</span>` : (r.mine && r.mine.n ? `<span class="wk-due wk-due-late">${spDueText_(r)}까지 답변</span>` : r.viewOnly && r.data && r.data.items.length ? `<span class="wk-due" style="background:#ece8f6;color:var(--accent)">👁 읽기 전용 · 답변은 소장</span>` : ''));
-  let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, monthSel, badge, (r.viewOnly ? '내 고객사 품목(읽기)' : '내 품목') + (r.team ? ' · ' + escapeHtml(r.team) : '') + ' · 단위 원')}${spSteps_(r)}</div>`;
+  let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, monthBtn, badge, (r.viewOnly ? '내 고객사 품목(읽기)' : '내 품목') + (r.team ? ' · ' + escapeHtml(r.team) : '') + ' · 단위 원')}${spSteps_(r)}</div>`;
   h += sp_.msg ? `<div class="cy-band ${sp_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(sp_.msg.text)}</div>` : '';
   if (!d) { root.innerHTML = h + `<div class="feed-empty">${!r.ym ? '아직 올린 재고·선매출 자료가 없어요.' : '자료가 없어요.'}</div></div>`; return; }
   const items = d.items, ym = r.ym, amt = items.reduce(function (a, it) { return a + (Number(String(it.v[SP_COLS_.indexOf(it.kind === '재고' ? '매입금액' : '매출금액')]).replace(/,/g, '')) || 0); }, 0);
