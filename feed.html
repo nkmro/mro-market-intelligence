@@ -8303,7 +8303,7 @@ return `<div class="wk-card">
 <div class="wk-title">${res.year}년 ${res.month}월 ${escapeHtml(res.label)} 주간 실적<small>${res.gamagam ? res.month + '월 예상 마감 실적' : wkMd2_(res.from) + ' ~ ' + wkMd2_(res.to) + ' 누적 실적'}</small></div>
 <button class="wk-nav" ${next ? `onclick="wkPick_({year:${res.year},month:${res.month},week:${wkArg(next)}})"` : 'disabled'} aria-label="다음 주차">›</button>
 <div class="wk-meta"><span class="wk-sel">${monthBtn}</span>${wkDue_(res)}</div></div>
-<div class="wk-steps">${steps}</div>
+${foldSteps_('wk', n > 0 && done === n, `<div class="wk-steps">${steps}</div>`)}
 <hr class="wk-hr">
 <div class="wk-ph"><span>팀 입력 현황</span><span style="color:var(--accent)">${done} / ${n}팀 완료</span><span class="bar"><i style="width:${n ? done / n * 100 : 0}%;background:#2e8b57"></i><i style="width:${n ? ing / n * 100 : 0}%;background:#d9a21b"></i></span>${foldBtn_('wk', n > 0 && done === n)}</div>
 <div class="wk-teams"${foldHide_('wk', n > 0 && done === n)}>${cards}</div></div>`;
@@ -8824,7 +8824,7 @@ function cfRender_() {
 <div class="wk-title">${cf_.loading ? '<span class="mro-spinner"></span> 불러오는 중…' : escapeHtml(d ? r.year + '년 ' + r.month + '월 확정 실적' : r.year + '년 확정 실적')}<small>매출마감월 기준 · ${escapeHtml(r.team)}${me2 ? ' · 👤 ' + escapeHtml(me) + ' 담당' : ''} · 단위 천원</small></div>
 <button class="wk-nav" ${next ? `onclick="cfPick_(${next})"` : 'disabled'} aria-label="다음 달">›</button>
 <div class="wk-meta"><span class="wk-sel">${monthBtn}${teamSel}</span>${cfBadge_(d)}</div></div>
-${cfSteps_(d)}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`; // 2026-12-08 재홍님: [최종 확정]·[최종 확정 취소]를 아래 버튼 줄에서 담당 현황 밑으로(재고·선매출처럼) — 내용은 cfBar_가 채움
+${foldSteps_('cf', !!(d && d.final) && cfHasMgrCards_(d, r) && d.managers.every(function (m) { return m.done; }), cfSteps_(d))}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`; // 2026-12-08 재홍님: [최종 확정]·[최종 확정 취소]를 아래 버튼 줄에서 담당 현황 밑으로(재고·선매출처럼) — 내용은 cfBar_가 채움
   if (r.isAdmin && (!d || cf_.up)) h += cfUpHtml_(d); // 2026-12-01 올린 뒤에는 [엑셀 다시 올리기]가 아래 관리 도구 줄로
   if (!d) {
     h += cf_.up ? '' : `<div class="feed-empty">${r.hidden2step ? '우리 팀은 2단계(팀장이 직접 입력) 팀이라 확정 실적은 팀장이 관리해요.' : r.isAdmin ? '아직 올린 확정 실적이 없어요. 위에서 MP 매출마감 엑셀을 올려 주세요.' : (r.months && !r.months.length && session && session.role === '임원' ? '아직 최종 확정된 달이 없어요.' : '아직 올린 확정 실적이 없어요.')}</div>`;
@@ -9288,7 +9288,9 @@ function spWide_() { document.body.classList.toggle('sp-wide', !document.body.cl
 const foldOpen_ = {};
 function foldBtn_(key, all) { return all ? `<button type="button" class="wk-fold" onclick="foldClick_(this,'${key}')">${foldOpen_[key] ? '접기 ▴' : '펼치기 ▾'}</button>` : ''; }
 function foldHide_(key, all) { return all && !foldOpen_[key] ? ' style="display:none"' : ''; }
-function foldClick_(btn, key) { foldOpen_[key] = !foldOpen_[key]; const box = btn.closest('.wk-ph').nextElementSibling; if (box) box.style.display = foldOpen_[key] ? '' : 'none'; btn.textContent = foldOpen_[key] ? '접기 ▴' : '펼치기 ▾'; }
+function foldClick_(btn, key) { foldOpen_[key] = !foldOpen_[key]; const box = btn.closest('.wk-ph').nextElementSibling; if (box) box.style.display = foldOpen_[key] ? '' : 'none'; const card = btn.closest('.wk-card'); if (card) card.querySelectorAll('.fold-steps[data-fold="' + key + '"]').forEach(function (e) { e.style.display = foldOpen_[key] ? '' : 'none'; }); btn.textContent = foldOpen_[key] ? '접기 ▴' : '펼치기 ▾'; }
+// 2026-12-15 재홍님: 끝난 달·주차는 진행 단계 줄(①②③ / 1~4주차)도 필요 없음 — 현황 [펼치기]와 함께 접고 펼침(확정 실적·재고·선매출 = 최종 확정 뒤, 주간 실적 = 모든 팀 입력 완료 뒤)
+function foldSteps_(key, on, html) { return on ? `<div class="fold-steps" data-fold="${key}"${foldHide_(key, true)}>${html}</div>` : html; }
 // 2026-12-07 재홍님: 넓게 보기 중엔 [원래 크기] 아래에 작게 'Esc 키를 누르면 원래 크기'
 function spWideBtn_(wide, style) { return `<span class="sp-widebox" style="${style}"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>`; }
 // 2026-12-07 재홍님: Esc = 원래 보기. 한 번에 하나씩 — ① 처리 예정월 달력이 열려 있으면 달력만 닫음(달력 쪽 듣기가 닫음)
@@ -9340,7 +9342,7 @@ function spRender_() {
   const myCard = d ? (r.cards || []).find(function (c) { return c.team === r.team; }) : null;
   const badge = r.final ? `<span class="wk-due wk-due-ok">✓ 최종 확정 (${cfMd_(r.final.at)})</span>` : !r.ym ? `<span class="wk-due wk-due-late">${spMon_(shown)}월 자료 올리기 전</span>` : (myCard && myCard.uploaded ? `<span class="wk-due wk-due-ok">✓ ${escapeHtml(r.team)} 목록 생성${r.lastUpload ? '<span class="wk-due-x"> (' + cfMd_(r.lastUpload.at) + ' · ' + escapeHtml(r.lastUpload.name) + ')</span>' : ''} · ${spDueText_(r)}까지 답변</span>` : `<span class="wk-due wk-due-late">${r.team ? escapeHtml(r.team) + ' 이 달 자료 없음' : '올리기 권한만 있어요'}</span>`);
   let h = `<div class="pf-wrap cf-wrap${sp_.loading ? ' cf-busy' : ''}"><div class="wk-card">${spTop_(r, monthBtn + teamSel, badge, '회계 실적자료 기준 · ' + escapeHtml(r.team || '올리기 전용') + ' · 단위 원')}
-${spSteps_(r)}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFinalHtml_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
+${foldSteps_('sp', !!r.final && !sp_.up && !!r.ym && (r.status || []).length > 0 && r.status.every(function (m) { return m.done; }), spSteps_(r))}${sp_.up ? '' : (r.team ? '' : spCards_(r)) + spStatus_(r) + spFinalHtml_(r)}</div>${upTools}`; // 2026-12-07 재홍님: 4팀 진행 카드는 빼고 자기 팀만(확정 실적처럼) — 팀 없는 올리기 전용 사람만 4팀 카드
   if (!r.leadView) { spMyRender_(root, r); return; } // 2026-12-07 2단계: 담당·일반 = 내 품목 입력 화면
   if (sp_.up) { root.innerHTML = h + spUpHtml_() + '</div>'; return; } // 올리기 확인 중에는 보고서를 숨김(헷갈리지 않게 — 확정 실적과 같음)
   h += sp_.msg ? `<div class="cy-band ${sp_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(sp_.msg.text)}</div>` : '';
