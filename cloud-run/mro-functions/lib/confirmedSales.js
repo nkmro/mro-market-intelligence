@@ -266,7 +266,7 @@ function buildView(p) {
     const g = r.weekly ? group(r.weekly, true) : loose;
     const profit = r.profit === null ? r.sysProfit : r.profit;
     g.subs.push({ name: r.name, office: r.office, sales: r.sales, sysProfit: r.sysProfit, profit: profit, edited: r.profit !== null && r.profit !== r.sysProfit,
-      unclosed: r.unclosed, recheck: r.recheck, reason: r.profit !== null && r.profit !== r.sysProfit ? r.note : '', mine: !!me && r.manager === me, done: !p.twoStep && !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
+      unclosed: r.unclosed, recheck: r.recheck, reason: r.profit !== null && r.profit !== r.sysProfit ? r.note : '', memo: r.profit !== null && r.profit !== r.sysProfit ? '' : r.note, /* memo = 이익 안 고친 줄의 비고(2026-12-15) */ mine: !!me && r.manager === me, done: !p.twoStep && !!st.confirmed[r.manager], manager: p.withNames ? r.manager : undefined }); // 담당 이름은 팀장·관리자 화면(담당 정하기)에만
     g.sales += r.sales; g.profit += profit;
   });
   if (loose.subs.length) groups.push(loose);
@@ -308,7 +308,7 @@ function monthsOf(confRows, year, team) {
 // profit: 빈칸 = 시스템 값으로 되돌림(고친 값 지움), 시스템 값과 같아도 지움. 매출 칸을 보내면 거절(SALES_LOCKED)
 // 비고(2026-11-25 재홍님 — 묶음마다 1줄, 탭 실적-확정비고): 그 묶음에 고객사가 있는 담당·그 팀 팀장(isLead)·관리자.
 //   그 묶음 담당 중 [확정]한 사람이 있으면 거절(GROUP_DONE). 있던 줄은 고치고 없으면 새 줄.
-// 2026-12-14 재홍님: 고객사별 edits[].note = '시스템 불일치 사유'(실적-확정 K열) — 이익을 시스템 값과 다르게 고친 줄만 받음(NOTE_NOT_EDITED).
+// 2026-12-14 재홍님: 고객사별 edits[].note = 'MP 불일치 사유'(실적-확정 K열) — 2026-12-15부터 이익 안 고친 줄도 '비고'로 받음
 //   이익을 시스템 값으로 되돌려도 K칸 글은 지우지 않음(11/25 전 옛 고객사별 비고 보호 — 화면·출력엔 고친 줄일 때만 보임). 글자 수(minNote 이상)는 [확정]·[최종 확정]에서 봄(REASON_SHORT)
 function planEdit(p) {
   const year = Number(p.year), month = Number(p.month), team = cfTeam(p.team);
@@ -343,7 +343,7 @@ function planEdit(p) {
     if ('note' in e) {
       note = cell(e.note);
       if (note.length > NOTE_MAX) return { ok: false, error: 'NOTE_TOO_LONG', field: name };
-      if (note && profit === null) return { ok: false, error: 'NOTE_NOT_EDITED', field: name };
+      // 2026-12-15 재홍님: 이익을 안 고친 줄도 비고를 쓸 수 있음(팀장·관리자 [입력]) — 이익을 고친 줄이면 그 글이 'MP 불일치 사유'(10자 이상), 아니면 그냥 '비고'(글자 수 제한 없음)
     }
     if (profit === r.profit && note === r.note && !r.recheck) continue;
     if (profit !== null && noteLen(note) < minNote) { shortWhy.push(name); continue; } // 2026-12-14 재홍님: 이익을 고쳐 저장하는 줄은 MP 불일치 사유 minNote자 이상이어야 저장(확정 전에만 막던 것을 저장부터)
