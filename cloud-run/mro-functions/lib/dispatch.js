@@ -68,6 +68,21 @@ async function callTarget(getClient, key, url, timeoutMs) {
   }
 }
 
+// [2026-12-15 CPU 줄이기 A] 같은 함수 안에서 바로 실행하는 작업(지금은 push). 결과 모양은 callTarget과 같게
+// (key·ok·ms·res) 맞춰 로그·allOk 판단이 그대로 되게 한다. 시간 제한도 HTTP 때와 같은 값으로 둔다.
+async function runLocal(key, fn, timeoutMs) {
+  const t0 = Date.now();
+  let timer = null;
+  try {
+    const data = await Promise.race([fn(), new Promise(function (_, rej) { timer = setTimeout(function () { rej(new Error('LOCAL_TIMEOUT ' + timeoutMs + 'ms')); }, timeoutMs); })]);
+    return { key: key, ok: !!(data && data.ok), local: true, ms: Date.now() - t0, res: pickSummary_(data) };
+  } catch (e) {
+    return { key: key, ok: false, local: true, ms: Date.now() - t0, error: String((e && e.message) || e).slice(0, 200) };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function purgeExpiredSessions(firestore, nowMs) {
   const t0 = Date.now();
   try {
@@ -83,7 +98,7 @@ async function purgeExpiredSessions(firestore, nowMs) {
   }
 }
 
-// deps: { getClient(url) -> IdTokenClient, firestore, targets?, timeouts? }
+// deps: { getClient(url) -> IdTokenClient, firestore, targets?, timeouts?, local? }  local = { 키: async 함수 } → HTTP 대신 같은 함수 안에서 실행(2026-12-15 A)
 // 모든 호출을 동시에 시작하고 전부 끝날 때까지 기다린다(Promise.allSettled). 하나가 실패해도
 // 나머지는 그대로 진행된다.
 async function runDispatch(deps, nowMs) {
@@ -93,6 +108,7 @@ async function runDispatch(deps, nowMs) {
   const plan = planTargets(minute);
   const jobs = plan.keys.map(function (k) {
     if (k === 'cleanup') return purgeExpiredSessions(deps.firestore, nowMs);
+    if (deps.local && typeof deps.local[k] === 'function') return runLocal(k, deps.local[k], timeouts[k]); // 2026-12-15 A
     return callTarget(deps.getClient, k, targets[k], timeouts[k]);
   });
   const settled = await Promise.allSettled(jobs);
@@ -104,5 +120,5 @@ async function runDispatch(deps, nowMs) {
 
 module.exports = {
   DISPATCH_TARGETS, DISPATCH_TIMEOUT_MS, SESSION_PURGE_GRACE_MS, SESSION_PURGE_LIMIT,
-  kstMinute, planTargets, audienceOf_, callTarget, purgeExpiredSessions, runDispatch
+  kstMinute, planTargets, audienceOf_, callTarget, runLocal, purgeExpiredSessions, runDispatch
 };

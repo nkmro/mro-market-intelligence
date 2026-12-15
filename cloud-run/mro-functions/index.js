@@ -2801,50 +2801,83 @@ async function invalidateSessionOnLogout_(sessionRef) {
 //
 // 사용자 1명 계산에서 예외가 나도 나머지 사용자 발송이 막히지 않도록 사용자별 try/catch로
 // 감쌌다(설계 문서 4절에서 남겨둔 결정 사항 — 코드 구현 시점에 확정).
-exports.pushBatchTest = async (req, res) => {
+// [2026-12-15 CPU 줄이기 1단계, 재홍님 승인] 알림 보내기 본체를 함수로 뺌.
+//  A : dispatchBatchTest가 이 함수를 HTTP로 부르지 않고 같은 함수 안에서 바로 실행한다(lib/dispatch.js local).
+//      예전에는 dispatch가 pushBatchTest를 부르고 끝날 때까지 기다리는 동안 두 함수가 같이 과금됐다.
+//      pushBatchTest 주소는 그대로 남겨 둔다(직접 부르기·되돌리기용 — 둘 다 같은 이 함수를 쓴다).
+//  B′: 사람별로 차례로(읽기 → 계산 → 보내기) 하던 것을, 계산은 먼저 전원 끝내고 pushNotifyState는
+//      getAll로 한꺼번에 읽은 뒤, 보내기는 PUSH_PARALLEL명씩 동시에. 읽기 수·보내는 내용은 같다.
+const PUSH_PARALLEL = 4;
+async function runPushBatch_() {
   const t0 = Date.now();
+  const client = await getSheetsClient();
+  const valueRanges = await batchGetValues(client, SPREADSHEET_ID,
+    FEED_BATCH_RANGES.concat([THREAD_SEEN_RANGE]), { unformatted: true });
+
+  const allUsers = rowsToUsers((valueRanges[0] && valueRanges[0].values) || []);
+  const allPosts = rowsToPosts((valueRanges[1] && valueRanges[1].values) || []);
+  const allItems = rowsToItems((valueRanges[2] && valueRanges[2].values) || []);
+  const allComments = rowsToComments((valueRanges[3] && valueRanges[3].values) || []);
+  const settings = parseSettings((valueRanges[4] && valueRanges[4].values) || []);
+  const threadSeenRows = (valueRanges[5] && valueRanges[5].values) || [];
+
+  const leadScope = settings['팀장_열람범위'] || null;
+  const teamByEmail = feedEngine.buildTeamByEmail(allUsers);
+  const threadSeenIndex = feedEngine.buildThreadSeenIndex_(threadSeenRows);
+
+  const authClient = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/firebase.messaging'] }).getClient();
+  const fcmProjectId = 'mro-market-intelligence';
+
+  const eligibleUsers = allUsers.filter(function (u) { return u.role !== '일반'; });
+  let failed = 0;
+  // 1) 계산(사람별 건수) — 예전과 같은 함수, 사람별 try/catch도 같다
+  const jobs = [];
+  for (const userRow of eligibleUsers) {
+    try {
+      const viewer = feedEngine.findViewer(allUsers, userRow.email);
+      if (!viewer) continue;
+      const entries = feedEngine.buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail);
+      const threadSeenMap = threadSeenIndex[String(viewer.email).toLowerCase()] || {};
+      jobs.push({ email: viewer.email, counts: feedEngine.countNotificationsForViewer(viewer, entries, threadSeenMap, ADMIN_EMAIL) });
+    } catch (userErr) {
+      failed++;
+      console.error('[pushBatchTest] 사용자 처리 실패(무시하고 계속): ' + userRow.email + ' - ' + userErr);
+    }
+  }
+  // 2) pushNotifyState 전원분 한꺼번에 읽기(Firestore getAll — 문서마다 읽기 1번, 예전과 같은 수). 실패하면 사람별로 읽음
+  //    공식 문서(Firestore.getAll)에 결과 순서 보장이 적혀 있지 않아, 순서가 아니라 문서 ID(=이메일)로 맞춘다. 못 찾으면 그 사람만 따로 읽는다.
+  const snapById = {};
   try {
-    const client = await getSheetsClient();
-    const valueRanges = await batchGetValues(client, SPREADSHEET_ID,
-      FEED_BATCH_RANGES.concat([THREAD_SEEN_RANGE]), { unformatted: true });
-
-    const allUsers = rowsToUsers((valueRanges[0] && valueRanges[0].values) || []);
-    const allPosts = rowsToPosts((valueRanges[1] && valueRanges[1].values) || []);
-    const allItems = rowsToItems((valueRanges[2] && valueRanges[2].values) || []);
-    const allComments = rowsToComments((valueRanges[3] && valueRanges[3].values) || []);
-    const settings = parseSettings((valueRanges[4] && valueRanges[4].values) || []);
-    const threadSeenRows = (valueRanges[5] && valueRanges[5].values) || [];
-
-    const leadScope = settings['팀장_열람범위'] || null;
-    const teamByEmail = feedEngine.buildTeamByEmail(allUsers);
-    const threadSeenIndex = feedEngine.buildThreadSeenIndex_(threadSeenRows);
-
-    const authClient = await new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/firebase.messaging'] }).getClient();
-    // [주의 — 실제 배포 전 필수 확인] Cloud Functions URL 패턴에서 추정한 값이다
-    // (PUSH_NOTIFICATION_STAGE5_DESIGN.md 2절에서 이미 남긴 메모와 동일) — GCP 콘솔에서
-    // 정확한 프로젝트 ID를 재확인 후 배포할 것.
-    const fcmProjectId = 'mro-market-intelligence';
-
-    const eligibleUsers = allUsers.filter(function (u) { return u.role !== '일반'; });
-    let processed = 0;
-    let failed = 0;
-    for (const userRow of eligibleUsers) {
+    if (jobs.length && typeof firestore.getAll === 'function') {
+      const got = await firestore.getAll.apply(firestore, jobs.map(function (j) { return firestore.collection('pushNotifyState').doc(j.email); }));
+      (got || []).forEach(function (sn) { if (sn && sn.id) snapById[sn.id] = sn; });
+    }
+  } catch (e) {
+    console.error('[pushBatchTest] 상태 한꺼번에 읽기 실패(사람별로 읽음): ' + e);
+  }
+  // 3) 보내기 — PUSH_PARALLEL명씩 동시에
+  let processed = 0, next = 0;
+  async function worker() {
+    while (next < jobs.length) {
+      const i = next++, j = jobs[i];
       try {
-        const viewer = feedEngine.findViewer(allUsers, userRow.email);
-        if (!viewer) continue;
-        const entries = feedEngine.buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail);
-        const threadSeenMap = threadSeenIndex[String(viewer.email).toLowerCase()] || {};
-        const counts = feedEngine.countNotificationsForViewer(viewer, entries, threadSeenMap, ADMIN_EMAIL);
-        await pushSender.sendConsolidatedPushForUser(firestore, authClient, fcmProjectId, viewer.email, counts);
+        await pushSender.sendConsolidatedPushForUser(firestore, authClient, fcmProjectId, j.email, j.counts, undefined, snapById[j.email]);
         processed++;
       } catch (userErr) {
         failed++;
-        console.error('[pushBatchTest] 사용자 처리 실패(무시하고 계속): ' + userRow.email + ' - ' + userErr);
+        console.error('[pushBatchTest] 사용자 처리 실패(무시하고 계속): ' + j.email + ' - ' + userErr);
       }
     }
-
-    const serverMs = Date.now() - t0;
-    res.status(200).json({ ok: true, serverMs, processed, failed, totalUsers: allUsers.length, eligibleCount: eligibleUsers.length });
+  }
+  const ws_ = [];
+  for (let k = 0; k < Math.min(PUSH_PARALLEL, jobs.length); k++) ws_.push(worker());
+  await Promise.all(ws_);
+  return { ok: true, serverMs: Date.now() - t0, processed: processed, failed: failed, totalUsers: allUsers.length, eligibleCount: eligibleUsers.length };
+}
+exports.pushBatchTest = async (req, res) => {
+  const t0 = Date.now();
+  try {
+    res.status(200).json(await runPushBatch_());
   } catch (err) {
     const serverMs = Date.now() - t0;
     res.status(500).json({ ok: false, serverMs, error: String((err && err.message) || err) });
@@ -4884,7 +4917,7 @@ function getDispatchIdClient_(audience) {
 exports.dispatchBatchTest = async (req, res) => {
   const t0 = Date.now();
   try {
-    const out = await dispatch.runDispatch({ getClient: getDispatchIdClient_, firestore: firestore }, t0);
+    const out = await dispatch.runDispatch({ getClient: getDispatchIdClient_, firestore: firestore, local: { push: runPushBatch_ } }, t0); // 2026-12-15 A: push는 HTTP 대신 같은 함수 안에서
     const sum = Object.assign({ totalMs: Date.now() - t0 }, out);
     console.log('[dispatch] ' + JSON.stringify(sum));
     res.status(out.allOk ? 200 : 500).json(Object.assign({ ok: out.allOk }, sum));

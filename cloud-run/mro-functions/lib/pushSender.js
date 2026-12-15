@@ -177,12 +177,14 @@ async function sendFcmMessage_(authClient, fcmProjectId, token, message) {
 // 되게 하기 위함(설계 문서 2절).
 // title: 선택 인자, buildConsolidatedMessage_로 그대로 전달(재홍님 보완 1번). 생략하면
 // 'MRO 워크허브' — 6단계(기존 3종 알림)는 이 인자를 아예 안 넘겨도 그대로 동작한다.
-async function sendConsolidatedPushForUser(firestore, authClient, fcmProjectId, email, counts, title) {
+// preSnap(선택, 2026-12-15 CPU 줄이기 B′): 배치가 pushNotifyState를 사람 전원분 한꺼번에(getAll) 미리 읽었으면
+// 그 문서를 넘겨받아 여기서 다시 읽지 않는다. 안 넘기면 예전처럼 여기서 1번 읽는다(읽기 수는 같음).
+async function sendConsolidatedPushForUser(firestore, authClient, fcmProjectId, email, counts, title, preSnap) {
   const message = buildConsolidatedMessage_(counts, title);
   const signature = buildStateSignature_(counts);
   const stateRef = firestore.collection('pushNotifyState').doc(email);
 
-  const stateSnap = await stateRef.get(); // 2026-11-25 요금 절감 C: 아래 '빈 상태' 판단 전에 먼저 읽음(읽기 1번이 쓰기 1번을 대신)
+  const stateSnap = preSnap || await stateRef.get(); // 2026-11-25 요금 절감 C: 아래 '빈 상태' 판단 전에 먼저 읽음(읽기 1번이 쓰기 1번을 대신)
 
   if (!message) {
     // 보낼 내용이 없다 — 상태만 "빈 상태"로 기록해두고 끝낸다(다음에 다시 건수가 생기면
