@@ -9633,7 +9633,7 @@ function spDirty_(items) {
   });
 }
 function spEdit_(k, f, val) { const e = sp_.edits[k] || {}; e[f] = val; sp_.edits[k] = e; sp_.msg = null; }
-function spEditIn_(el) { spEdit_(el.dataset.k, el.dataset.f, el.value); const td = el.closest('td'); if (td) td.classList.toggle('iv-bad', false); spMyBar_(); }
+function spEditIn_(el) { spEdit_(el.dataset.k, el.dataset.f, el.value); const td = el.closest('td'); if (td) td.classList.toggle('iv-bad', false); if (el.classList.contains('iv-rsn')) { el.title = el.value; if (td) td.title = el.value; } spMyBar_(); } // 2026-12-15 고치는 중에도 마우스 글 = 지금 쓴 글
 function spEditSel_(el) { spEdit_(el.dataset.k, 'method', el.value); spRender_(); if (SP_NEED_REASON_[el.value]) { const o = document.querySelector('#stock-view .iv-rsn[data-k="' + el.dataset.k.replace(/"/g, '\\"') + '"]'); if (o && !o.value) o.focus(); } } // 기타를 고르면 미처리 원인 칸으로(내용은 거기에)
 // 2026-12-07 재홍님: 처리 예정월 칸을 누르면 달 고르기 창(연도 ‹ › + 1~12월). 자료 달까지·36개월 넘게 뒤는 흐리게(못 고름). 손으로 쓰기·붙여넣기도 그대로 됨
 let spMp_ = null;
@@ -9698,7 +9698,7 @@ function spMyTable_(list, ro) {
     h += `<tr data-k="${ka}"${v.lock ? ' class="iv-lockrow"' : ''}>${ck ? `<td class="iv-ck"><input type="checkbox" class="iv-chk" data-k="${ka}" ${sp_.sel[k] ? 'checked' : ''} onchange="spSel_(this)"></td>` : ''}<td class="l sticky iv-key">${escapeHtml(spCell_(it.v[0]))}</td><td class="l iv-ans">${spLockHtml_(it.ans)}</td>`
       + `<td class="l iv-ans${!ro && bad.month ? ' iv-bad' : ''}"><input class="iv-in iv-mon" placeholder="${ro ? '' : spNextMonthEx_(ym)}" title="예: ${spNextMonthEx_(ym)} (2612·12월도 돼요)" data-k="${ka}" data-f="month" value="${cfAttr_(v.month)}" ${dis} autocomplete="off" oninput="spEditIn_(this)" onblur="spMonthBlur_(this)" onpaste="spPaste_(event,this)" onfocus="spMonthPick_(this)" onclick="spMonthPick_(this)"></td>`
       + `<td class="l iv-ans${!ro && bad.method ? ' iv-bad' : ''}">${sel}</td>`
-      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"><input class="iv-in iv-rsn" maxlength="100" placeholder="${ro ? '' : SP_NEED_REASON_[v.method] || (v.lock ? '미처리 원인(필수)' : '미처리 원인')}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}" ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>`
+      + `<td class="l iv-ans${!ro && bad.reason ? ' iv-bad' : ''}"${v.reason ? ` title="${cfAttr_(v.reason)}"` : ''}><input class="iv-in iv-rsn" maxlength="100" placeholder="${ro ? '' : SP_NEED_REASON_[v.method] || (v.lock ? '미처리 원인(필수)' : '미처리 원인')}" data-k="${ka}" data-f="reason" value="${cfAttr_(v.reason)}"${v.reason ? ` title="${cfAttr_(v.reason)}"` : ''} ${dis} oninput="spEditIn_(this)" onpaste="spPaste_(event,this)"></td>` // 2026-12-15 재홍님: 칸이 좁아 잘리는 미처리 원인 — 마우스를 올리면 전체 글(팀장 화면 .sp-rsn처럼). 잠긴 칸(읽기·확정 후)은 칸 자체에도 같은 글
       + cols.map(function (c) { const x = it.v[SP_COLS_.indexOf(c)]; return SP_CLIP_[c] ? spClipTd_(c, x) : `<td class="${SP_NUM_.indexOf(c) >= 0 || c === '이익율' ? '' : 'l'}">${spFmt_(c, x)}</td>`; }).join('') + '</tr>';
   });
   if (!list.length) h += `<tr><td class="l" colspan="${cols.length + (ck ? 6 : 5)}"><span class="pf-mut">이 분류에는 내 품목이 없어요.</span></td></tr>`;
