@@ -344,7 +344,8 @@
       ${o.sp ? `<div class="sp"><small>${o.spl}</small>${sp4(o.sp, 96, 30)}</div>` : ''}</div>${ext}`; }
   function rpost4() {
     const th = rqCmt('박', '담당', '박도윤', '12/14 10:12', '○○화학 영업 담당 통화 — 1월 출하분부터 kg당 50원 인상 검토 중. 한빛정밀 1월 발주분 이번 주 확정 권유 예정.', 0, '', true);
-    function r4(cu, it, m, root, mgr, ok, t) { return `<div><div class="item-row rq ${ok ? 'checked' : 'unchecked'}"><div class="customer">${cu}</div><div class="rq-it"><div class="rq-nm">${it}</div><div class="rq-ch"><span>주원자재</span><span class="m">${m}</span><span class="ar">←</span><span>기초 원료</span><span class="r rk cur">${root} ›</span></div></div><div class="status ${ok ? 'checked' : 'unchecked'}"><span class="status-dot">${ok ? '✓' : '○'}</span><span>${mgr}</span></div></div>${t ? `<div class="comment-thread open">${t}</div>` : ''}</div>`; }
+    function r4(cu, it, m, root, mgr, ok, t) { const ch = Array.isArray(root) ? (m ? `<span>주원자재</span><span class="m">${m}</span><span class="ar">←</span><span>기초 원료</span>${root.map(function (r, i) { return `<span class="r rk ${i === 0 ? 'cur' : ''}">${r} ›</span>`; }).join('')}` : `<span>기초 원료</span><span class="r rk cur">${root[0]} ›</span>`) : `<span>기초 원료 2순위</span><span class="r rk cur">${root.b} ›</span>`;
+      return `<div><div class="item-row rq ${ok ? 'checked' : 'unchecked'}"><div class="customer">${cu}</div><div class="rq-it"><div class="rq-nm">${it}</div><div class="rq-ch">${ch}</div></div><div class="status ${ok ? 'checked' : 'unchecked'}"><span class="status-dot">${ok ? '✓' : '○'}</span><span>${mgr}</span></div></div>${t ? `<div class="comment-thread open">${t}</div>` : ''}</div>`; }
     function card(o) { return `<div class="post-card" style="margin-top:16px"><div class="post-head"><div class="bot-icon"><img src="bot-icon.png" alt=""></div><div class="bot-name">AI 시황봇</div><span class="post-time">${o.day}</span></div>
       ${t4(Object.assign({ nm: o.nm, kind: o.kind }, o.tk))}<div class="t4-src">${o.src}</div><div class="post-title">${o.title}</div>
       <button type="button" class="report-prompt-btn">📝 AI 보고서 프롬프트 생성</button>
@@ -357,15 +358,15 @@
       ai: '기초 원료 나프타는 한 주 새 1.4% 내렸지만, 동북아 설비 정기보수로 공급이 줄며 중국 내수 LDPE가 2.3% 올랐습니다. PE 필름·포대류는 보통 2~4주 뒤 공급사 단가에 반영되니 1월 발주분 단가 확인을 권합니다.',
       refs: ['SunSirs 시황 기사 12/11', '업계 보도 1건 (웹 검색)', '시세 기록 (우리 시트)'],
       head: '📊 이 원자재를 쓰는 품목 5건 · 확인 4/5',
-      rows: r4('한빛정밀', '방청 청비닐 봉투', '폴리에틸렌', '나프타', '박도윤', true, th) + r4('한빛정밀', 'PE 포대 25kg용', '폴리에틸렌', '나프타', '박도윤', true) + r4('가온테크', 'PE 지퍼백 대형', '폴리에틸렌', '나프타', '김하늘', false) });
-    const c2 = card({ nm: '고철', kind: '기초 원료', day: '12/14(월) 08:00',
+      rows: r4('한빛정밀', '방청 청비닐 봉투', '폴리에틸렌', ['나프타', '에틸렌'], '박도윤', true, th) + r4('한빛정밀', 'PE 포대 25kg용', '폴리에틸렌', ['나프타', '에틸렌'], '박도윤', true) + r4('가온테크', 'PE 지퍼백 대형', '폴리에틸렌', ['나프타', '에틸렌'], '김하늘', false) });
+    const c2 = card({ nm: '고철', kind: '기초 원료 · 1순위', day: '12/14(월) 08:00',
       tk: { cls: 'kr', lb: '국내 · 한국환경공단', sub: '11월분 · 12/10 발표', now: '418', unit: '원/kg', raw: '철스크랩 중량A', cells: [['전월 대비', 2.4], ['2개월', 3.7], ['3개월', null]], ext: null, sp: [398, 402, 404, 408, 418], spl: '최근 5개월' },
       src: '출처: <a>한국환경공단</a> 재활용가능자원 가격조사 (월간) · 공공누리 1유형',
       title: '고철, 11월 국내 매입가 전월보다 2.4% 올라',
       ai: '겨울철 수집량이 줄면서 11월 국내 철스크랩 매입가가 kg당 418원으로 전월보다 2.4% 올랐습니다. 드럼·앵글 등 철강 소모품 단가에는 보통 1~2개월 늦게 반영됩니다.',
       refs: ['한국환경공단 11월 조사', '업계 보도 1건 (웹 검색)'],
       head: '📊 이 원자재를 쓰는 품목 2건 · 확인 1/2',
-      rows: r4('세화산업', '스틸 드럼 200L', '철강', '고철', '곽민수', true) + r4('대성기공', '앵글 50×50 6m', '철강', '고철', '박도윤', false) });
+      rows: r4('세화산업', '스틸 드럼 200L', '', { b: '철광석' }, '곽민수', true) + r4('대성기공', '앵글 50×50 6m', '', { b: '철광석' }, '박도윤', false) });
     const strip = `<div class="rp-card rp-strip"><span class="lb">기초 원료 1주</span>${[['원유', -2.1], ['나프타', -1.4], ['프로필렌', 0.6], ['파라자일렌', -2.6], ['메탄올', 3.6]].map(function (r) { return `<span class="it"><b>${r[0]}</b>${pct(r[1])}</span>`; }).join('')}<span class="sr">출처: SunSirs · 12/11</span><span class="mo">자세히 ›</span></div>`;
     return `<div class="rp">${head()}${strip}</div>${c1}${c2}`;
   }
