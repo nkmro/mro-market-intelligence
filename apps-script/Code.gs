@@ -5756,3 +5756,284 @@ return { ok: false, step: step, error: msg, report: report };
 lock.releaseLock();
 }
 }
+
+// =====================================================================
+// [2026-12-17 신규] 시황 리포트 1단계 — SunSirs 시세 매일 수집 (설계서 MARKET_REPORT_DESIGN_v1.md 2-3·3장)
+// - 「시황-출처」: 무엇을 어디서 받을지(원자재별 1·2순위 출처). 처음 1번 mpSetupSheets()로 만들고 채운다.
+// - 「시황-시세」: 매일 받은 원래 값(위안·세금 포함)을 한 줄씩 쌓는다. 달러·부가세 제외는 화면에서 계산(5단계).
+// - 매일 2시(서울) collectMarketPrices 실행, 실패하면 1시간 뒤 다시(5시까지), 끝내 실패하면 관리자 메일.
+// - 기존 함수는 하나도 바꾸지 않는다(이 블록만 추가). 외부로 보내는 것은 없다(받기만 함).
+// =====================================================================
+const MP_SRC_SHEET_ = '시황-출처';
+const MP_PRICE_SHEET_ = '시황-시세';
+const MP_SECTORS_ = ['energy', 'chemical', 'rubber-plastics', 'textile', 'non-ferrous-metals', 'steel', 'building-materials'];
+const MP_LIST_URL_ = 'https://www.sunsirs.com/commodity-price/list-';
+// 환율: ECB 공식 API(키 없음)를 먼저, 안 되면 frankfurter.dev(같은 ECB 값을 옮겨 주는 서비스)로. SunSirs 환율은 로그인해야 보임(0단계 확인)
+const MP_FX_ECB_URL_ = 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD+CNY.EUR.SP00.A?lastNObservations=1&format=csvdata';
+const MP_FX_URL_ = 'https://api.frankfurter.dev/v1/latest?from=USD&to=CNY';
+const MP_RETRY_PROP_ = 'MP_RETRY_TRIGGER_ID';
+const MP_LAST_PROP_ = 'MP_LAST_RESULT';
+const MP_RUNNING_PROP_ = 'MP_RUNNING_SINCE'; // 시세 수집끼리만 겹치지 않게 하는 '소프트 락'(ensureAllItemRowsComplete와 같은 방식)
+const MP_LAST_RETRY_HOUR_ = 5; // 리포트 게시(6시) 전에 끝나도록 재시도는 5시까지
+const MP_SRC_HEAD_ = ['원자재명', '종류', '1순위 출처', '1순위 항목번호', '1순위 항목명', '1순위 규격', '1순위 단위', '2순위 출처', '2순위 항목번호', '2순위 항목명', '2순위 규격', '2순위 단위', '사용', '메모'];
+const MP_SRCLIST_HEAD_ = ['출처명', '구분', '주기', '받는 방법', '이용 조건', '마지막 수집'];
+const MP_PRICE_HEAD_ = ['날짜', '원자재명', '출처', '항목번호', '항목명', '원래 값', '통화', '단위', '부가세포함', '환율(위안/달러)', '수집시각'];
+
+// 0단계(12/17)에 SunSirs 품목 페이지에서 확인한 항목: [원자재명(한글), 항목번호, 항목명, 규격, 단위, 사용, 메모]
+// 종류(주원자재/기초 원료)와 원자재마스터 이름 맞추기는 2단계에서 한다.
+const MP_SEED_ = [
+  ['LLDPE', 435, 'LLDPE', '7042 필름용', '위안/톤', 'Y', ''], ['LDPE', 334, 'LDPE', '2426H 필름용', '위안/톤', 'Y', ''],
+  ['HDPE', 295, 'HDPE', '5000S 연신용', '위안/톤', 'Y', ''], ['PP(섬유용)', 1311, 'PP', 'Z30S 섬유용', '위안/톤', 'Y', ''],
+  ['PP(연신용)', 718, 'PP', 'L5E89 연신용', '위안/톤', 'Y', ''], ['PVC', 107, 'PVC', 'SG5', '위안/톤', 'Y', ''],
+  ['ABS', 713, 'ABS', '일반용', '위안/톤', 'Y', ''], ['PC', 172, 'PC', '일반용', '위안/톤', 'Y', ''],
+  ['PA6', 102, 'PA6', '중점도 2.75-2.85', '위안/톤', 'Y', ''], ['PA66', 1224, 'PA66', '중점도 사출용', '위안/톤', 'Y', ''],
+  ['PS', 465, 'PS', '525 사출용', '위안/톤', 'Y', ''], ['EPS', 929, 'EPS', '일반형 A급', '위안/톤', 'Y', ''],
+  ['PMMA', 1328, 'PMMA', '일반 투명', '위안/톤', 'Y', ''], ['EVA', 1326, 'EVA', '발포용', '위안/톤', 'Y', ''],
+  ['PET', 173, 'PET', '병용', '위안/톤', 'Y', ''], ['천연고무', 586, 'Natural rubber', 'SCRWF', '위안/톤', 'Y', ''],
+  ['SBR', 388, 'SBR', '1502', '위안/톤', 'Y', ''], ['BR', 358, 'BR', 'BR9000', '위안/톤', 'Y', ''],
+  ['NBR', 893, 'Acrylonitrile-butadiene rubber', '아크릴로니트릴 18-50%', '위안/톤', 'Y', ''],
+  ['나프타', 882, 'Naphtha', '경질', '위안/톤', 'Y', ''], ['프로필렌', 505, 'Propylene', '1급', '위안/톤', 'Y', ''],
+  ['파라자일렌(PX)', 968, 'PX', '99.7% 이상', '위안/톤', 'Y', ''], ['PTA', 356, 'PTA', '고급', '위안/톤', 'Y', ''],
+  ['메탄올', 817, 'Methanol', '공업용 99.9%', '위안/톤', 'Y', ''], ['카바이드', 640, 'Calcium carbide', '1급 280L/kg 이상', '위안/톤', 'Y', ''],
+  ['스티렌', 168, 'Styrene', '99.8% 이상', '위안/톤', 'Y', ''], ['부타디엔', 886, '1,3-butadiene', '99.5% 이상', '위안/톤', 'Y', ''],
+  ['에틸렌글리콜', 222, 'Ethylene glycol', '폴리에스터용 99%', '위안/톤', 'Y', ''], ['벤젠', 120, 'Benzene', '99.90% 이상', '위안/톤', 'Y', ''],
+  ['톨루엔', 177, 'Toluene', '고급', '위안/톤', 'Y', ''], ['자일렌', 1222, 'Xylene', '고급', '위안/톤', 'Y', ''],
+  ['아세톤', 582, 'Acetone', '99.8%', '위안/톤', 'Y', ''], ['IPA', 941, 'IPA', '공업용 99.9%', '위안/톤', 'Y', ''],
+  ['에탄올', 795, 'Ethyl alcohol', '95% 식품용', '위안/톤', 'Y', ''], ['초산에틸', 518, 'Ethyl Acetate', '99.7%', '위안/톤', 'Y', ''],
+  ['MEK', 942, 'MEK', '99.5% 이상', '위안/톤', 'Y', ''], ['염화메틸렌', 939, 'Dichloromethane', '99.90% 이상', '위안/톤', 'Y', ''],
+  ['가성소다', 368, 'Caustic soda', '32% 이온교환막', '위안/톤', 'Y', ''], ['황산', 236, 'Sulfuric acid', '98% 이상', '위안/톤', 'Y', ''],
+  ['염산', 355, 'Hydrochloric acid', '31% 이상 공업용', '위안/톤', 'Y', ''], ['아크릴산', 584, 'Acrylic acid', '99.5% 이상', '위안/톤', 'Y', ''],
+  ['에폭시수지', 1304, 'Epoxy resin', '액상 E-51', '위안/톤', 'Y', ''], ['카본블랙', 964, 'Carbon black', '고무용 N220', '위안/톤', 'Y', ''],
+  ['이산화티타늄', 645, 'Titanium Dioxide', '황산법 루틸', '위안/톤', 'Y', ''], ['실리콘(DMC)', 751, 'Silicone DMC', '1급 99.5%', '위안/톤', 'Y', ''],
+  ['MDI', 975, 'MDI', '폴리머릭 PM200', '위안/톤', 'Y', ''], ['TDI', 1095, 'TDI', '99.5%', '위안/톤', 'Y', ''],
+  ['DOP', 538, 'DOP', '99.0% 이상', '위안/톤', 'Y', ''],
+  ['구리', 524, 'Copper', '1# 전기동', '위안/톤', 'Y', ''], ['알루미늄', 482, 'Aluminum', 'A199.70 재용해 잉곳', '위안/톤', 'Y', ''],
+  ['아연', 431, 'Zinc ingot', '0# Zn99.995', '위안/톤', 'Y', ''], ['니켈', 432, 'Nickel', '1# Ni9990', '위안/톤', 'Y', ''],
+  ['주석', 492, 'Tin ingot', '1# Sn99.90', '위안/톤', 'Y', ''], ['납', 379, 'Lead ingot', '1# Pb99.994', '위안/톤', 'Y', ''],
+  ['열연강판', 195, 'Hot rolled coil', 'Q235B 5.5*1500*C', '위안/톤', 'Y', ''], ['냉연강판', 318, 'Cold rolled sheet', 'DC01 1.0mm', '위안/톤', 'Y', ''],
+  ['아연도강판', 301, 'Galvanized sheet', 'DX51D+Z 1.0*1250*C', '위안/톤', 'Y', ''], ['스테인리스판', 634, 'Stainless Steel Plate', '304/2B 1.0mm', '위안/톤', 'Y', ''],
+  ['스테인리스코일', 1570, 'Stainless steel coil', '', '위안/톤', 'Y', ''], ['선재', 740, 'Wire Rod', 'HPB235 Φ8', '위안/톤', 'Y', ''],
+  ['철근', 927, 'Rebar', 'HRB400 Φ16', '위안/톤', 'Y', ''], ['고철', 1307, 'Steel scrap', '중량 6mm 이상', '위안/톤', 'Y', ''],
+  ['철광석', 961, 'Iron ore', 'PB분광 62%', '위안/톤', 'Y', ''],
+  ['펄프(침엽수)', 1053, 'Wood pulp', '침엽수 표백', '위안/톤', 'Y', ''], ['펄프(활엽수)', 958, 'Wood pulp', '활엽수 표백', '위안/톤', 'Y', ''],
+  ['골판지원지', 1250, 'Corrugated paper', '140g/㎡', '위안/톤', 'Y', ''], ['폐지', 1254, 'Wastepaper', 'A급 황판지 95% 이상', '위안/톤', 'Y', ''],
+  ['백판지', 1319, 'White cardboard', '230-400g/㎡', '위안/톤', 'Y', ''],
+  ['폴리에스터 단섬유', 976, 'Polyester staple fiber', '1.4D 38mm', '위안/톤', 'Y', ''], ['면화', 344, 'Cotton Lint', '3218B', '위안/톤', 'Y', ''],
+  ['경유', 490, 'Diesel', '0#', '위안/톤', 'Y', ''], ['휘발유', 437, 'Gasoline', '92#', '위안/톤', 'Y', ''],
+  ['LPG', 158, 'LPG', '민수용', '위안/톤', 'Y', ''], ['연료유', 387, 'Fuel Oil', '180CST', '위안/톤', 'Y', ''],
+  ['아스팔트', 1022, 'Asphalt', '70# 중교통용', '위안/톤', 'Y', ''],
+  ['원유(A)', 1036, 'Crude oil', '', '확인 필요', 'N', '사이트 단위 표시(RMB/ton)와 값(76)이 맞지 않음 — 단위·유종 확인 전 사용 안 함'],
+  ['원유(B)', 1127, 'Crude oil', '', '확인 필요', 'N', '사이트 단위 표시(RMB/ton)와 값(83)이 맞지 않음 — 단위·유종 확인 전 사용 안 함'],
+  ['판유리', 959, 'Glass', '플로트 5mm', '확인 필요', 'N', '사이트 단위 표시(RMB/ton)와 값(12.25)이 맞지 않음 — 확인 전 사용 안 함']
+];
+const MP_SRCLIST_SEED_ = [
+  ['SunSirs(생의사)', '중국', '매일', '분야별 목록 페이지 7개(로그인 없음)', '출처 표시 조건 재게시 허용(사이트 저작권 안내)', ''],
+  ['한국환경공단', '국내', '매월(10일 기준·보통 26일 전후 공개)', '공공데이터포털 CSV(7단계에서 연결)', '공공누리 1유형(출처 표시)', ''],
+  ['환율(ECB 기준환율)', '환율', '영업일', 'ECB 공식 API(키 없음) · 안 되면 api.frankfurter.dev', '무료', '']
+];
+
+// 처음 1번: 두 시트를 만들고 첫 목록을 채운다. 이미 있으면 아무것도 덮어쓰지 않는다(다시 실행해도 안전).
+function mpSetupSheets() {
+  const ss = getSS_();
+  let src = ss.getSheetByName(MP_SRC_SHEET_);
+  if (!src) {
+    src = ss.insertSheet(MP_SRC_SHEET_);
+    const rows = MP_SEED_.map(function (r) { return [r[0], '', 'SunSirs(생의사)', r[1], r[2], r[3], r[4], '', '', '', '', '', r[5], r[6]]; });
+    src.getRange(1, 1, 1, MP_SRC_HEAD_.length).setValues([MP_SRC_HEAD_]).setFontWeight('bold');
+    src.getRange(2, 1, rows.length, MP_SRC_HEAD_.length).setValues(rows);
+    src.getRange(1, 16, 1, MP_SRCLIST_HEAD_.length).setValues([MP_SRCLIST_HEAD_]).setFontWeight('bold');
+    src.getRange(2, 16, MP_SRCLIST_SEED_.length, MP_SRCLIST_HEAD_.length).setValues(MP_SRCLIST_SEED_);
+    src.setFrozenRows(1);
+    Logger.log('「' + MP_SRC_SHEET_ + '」 만듦: 원자재 ' + rows.length + '줄, 출처 ' + MP_SRCLIST_SEED_.length + '줄');
+  } else {
+    Logger.log('「' + MP_SRC_SHEET_ + '」 이미 있음 — 그대로 둠');
+  }
+  let pr = ss.getSheetByName(MP_PRICE_SHEET_);
+  if (!pr) {
+    pr = ss.insertSheet(MP_PRICE_SHEET_);
+    pr.getRange(1, 1, 1, MP_PRICE_HEAD_.length).setValues([MP_PRICE_HEAD_]).setFontWeight('bold');
+    pr.setFrozenRows(1);
+    Logger.log('「' + MP_PRICE_SHEET_ + '」 만듦');
+  } else {
+    Logger.log('「' + MP_PRICE_SHEET_ + '」 이미 있음 — 그대로 둠');
+  }
+  // 시트 한도 확인용(읽기만): 이 파일 전체 칸 수
+  let cells = 0;
+  ss.getSheets().forEach(function (sh) { cells += sh.getMaxRows() * sh.getMaxColumns(); });
+  Logger.log('이 스프레드시트 전체 칸 수: ' + cells.toLocaleString() + ' (한도 2,000만 칸)');
+}
+
+// '6,057.50' → 6057.5 / 빈칸·'-' 등 숫자가 아니면 null(엉뚱한 값을 넣지 않음)
+function mpNum_(s) {
+  const t = String(s || '').replace(/,/g, '').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
+  return Number(t);
+}
+
+// 목록 페이지 머리의 'MM-DD' → 'yyyy-MM-dd'. 연도는 오늘(서울) 기준, 1월에 12월 값이 오면 작년.
+function mpDate_(mmdd, now) {
+  const m = String(mmdd).match(/^(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const y0 = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+  const mo0 = Number(Utilities.formatDate(now, 'Asia/Seoul', 'M'));
+  const y = Number(m[1]) > mo0 + 1 ? y0 - 1 : y0;
+  return y + '-' + m[1] + '-' + m[2];
+}
+
+// 목록 페이지 1개 → { dates:[d1,d2], rows:{항목번호:[v1,v2]} }. 모양이 다르거나 표가 비었거나 날짜가 오래됐으면 null.
+// (12/17 확인) SunSirs는 갱신 중일 때 표를 비우고, 주석(<!-- -->) 안에 옛 예시(03-31·04-01)를 남겨 둔다 → 주석을 먼저 지운다.
+function mpParseList_(html, now) {
+  html = String(html).replace(/<!--[\s\S]*?-->/g, '');
+  const head = html.match(/<li>\s*<p>\s*Commodity\s*<\/p>\s*<p>\s*Sectors\s*<\/p>\s*<p>\s*(\d{2}-\d{2})\s*<\/p>\s*<p>\s*(\d{2}-\d{2})\s*<\/p>/);
+  if (!head) return null;
+  const dates = [mpDate_(head[1], now), mpDate_(head[2], now)];
+  if (!dates[0] || !dates[1]) return null;
+  const ageDays = (now.getTime() - new Date(dates[1] + 'T00:00:00+09:00').getTime()) / 86400000;
+  if (ageDays > 10 || ageDays < -2) return null; // 최신 날짜가 10일보다 오래됐거나 미래면 믿지 않음
+  const rows = {};
+  const re = /<li data_id="(\d+)"[^>]*>\s*<a [^>]*>\s*<p>[^<]*<\/p>\s*<p>[^<]*<\/p>\s*<p>([^<]*)<\/p>\s*<p>([^<]*)<\/p>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    if (!rows[m[1]]) rows[m[1]] = [mpNum_(m[2]), mpNum_(m[3])];
+  }
+  if (!Object.keys(rows).length) return null; // 표가 비어 있음(사이트 갱신 중 등)
+  return { dates: dates, rows: rows };
+}
+
+// 달러당 위안(CNY/USD). ECB 응답(CSV)은 유로 기준이라 CNY/EUR ÷ USD/EUR로 계산(같은 날짜끼리만). 둘 다 안 되면 '' + 문제 기록.
+function mpFx_(problems) {
+  try {
+    const r = UrlFetchApp.fetch(MP_FX_ECB_URL_, { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+    const rows = Utilities.parseCsv(r.getContentText()), h = rows[0], v = {};
+    const ci = h.indexOf('CURRENCY'), ti = h.indexOf('TIME_PERIOD'), oi = h.indexOf('OBS_VALUE');
+    rows.slice(1).forEach(function (x) { v[x[ci]] = { d: x[ti], n: Number(x[oi]) }; });
+    if (!v.CNY || !v.USD || v.CNY.d !== v.USD.d || !(v.CNY.n > 0) || !(v.USD.n > 0)) throw new Error('응답 모양이 다름');
+    return Math.round(v.CNY.n / v.USD.n * 10000) / 10000;
+  } catch (e) { Logger.log('ECB 환율 실패, frankfurter로: ' + e); }
+  try {
+    const fr = UrlFetchApp.fetch(MP_FX_URL_, { muteHttpExceptions: true });
+    const fj = fr.getResponseCode() === 200 ? JSON.parse(fr.getContentText()) : null;
+    if (fj && fj.rates && typeof fj.rates.CNY === 'number') return fj.rates.CNY;
+    problems.push('환율: ECB·frankfurter 모두 실패(frankfurter HTTP ' + fr.getResponseCode() + ')');
+  } catch (e2) { problems.push('환율: ECB·frankfurter 모두 실패(' + e2 + ')'); }
+  return '';
+}
+
+// 매일 2시 실행(installPriceCollectionTrigger로 예약). 편집기에서 직접 실행해도 됨(같은 날 다시 해도 중복 없음).
+function collectMarketPrices() {
+  // 스크립트 전체 잠금(LockService)은 쓰지 않는다 — 화면 저장·연도 전환(4시) 등 다른 작업과 서로 막지 않게.
+  // 시세 수집이 이미 도는 중(6분 이내)일 때만 건너뛴다. 그 실행이 재시도·메일을 맡으므로 그날 값이 비지 않는다.
+  const props = PropertiesService.getScriptProperties();
+  const runningSince = Number(props.getProperty(MP_RUNNING_PROP_) || 0);
+  if (runningSince && Date.now() - runningSince < 6 * 60 * 1000) { Logger.log('시세 수집이 이미 진행 중이라 건너뜀'); return; }
+  props.setProperty(MP_RUNNING_PROP_, String(Date.now()));
+  const now = new Date();
+  const problems = [];
+  let added = 0;
+  try {
+    const ss = getSS_();
+    const src = ss.getSheetByName(MP_SRC_SHEET_), pr = ss.getSheetByName(MP_PRICE_SHEET_);
+    if (!src || !pr) throw new Error('「' + MP_SRC_SHEET_ + '」 또는 「' + MP_PRICE_SHEET_ + '」 시트가 없음 — mpSetupSheets()를 먼저 1번 실행');
+
+    // 받을 항목: 사용=Y 이고 1순위(또는 2순위) 출처가 SunSirs인 항목번호
+    const want = []; // {name, id, item, unit}
+    src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), MP_SRC_HEAD_.length).getValues().forEach(function (r) {
+      if (!r[0] || String(r[12]).trim().toUpperCase() !== 'Y') return;
+      [[2, 3, 4, 6], [7, 8, 9, 11]].forEach(function (c) {
+        if (/SunSirs/i.test(String(r[c[0]])) && r[c[1]]) want.push({ name: String(r[0]).trim(), id: String(r[c[1]]).trim(), item: r[c[2]], unit: r[c[3]] });
+      });
+    });
+
+    // 환율(실패해도 시세는 저장 — 환율 칸만 비움)
+    const fx = mpFx_(problems);
+
+    // SunSirs 목록 7개를 한 번에(병렬) 받기
+    const resps = UrlFetchApp.fetchAll(MP_SECTORS_.map(function (s) { return { url: MP_LIST_URL_ + s + '.html', muteHttpExceptions: true }; }));
+    const found = {}; // 항목번호 -> {dates, vals}
+    resps.forEach(function (r, i) {
+      if (r.getResponseCode() !== 200) { problems.push(MP_SECTORS_[i] + ': HTTP ' + r.getResponseCode()); return; }
+      const p = mpParseList_(r.getContentText(), now);
+      if (!p) { problems.push(MP_SECTORS_[i] + ': 표가 비었거나 모양이 바뀌어 읽지 못함(사이트 갱신 중일 수 있음)'); return; }
+      Object.keys(p.rows).forEach(function (id) { if (!found[id]) found[id] = { dates: p.dates, vals: p.rows[id] }; });
+    });
+
+    // 이미 있는 (날짜|항목번호)는 건너뜀
+    const have = {};
+    if (pr.getLastRow() > 1) {
+      pr.getRange(2, 1, pr.getLastRow() - 1, 4).getValues().forEach(function (r) {
+        const d = r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd') : String(r[0]);
+        have[d + '|' + r[3]] = true;
+      });
+    }
+    const stamp = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+    const out = [], missing = [];
+    want.forEach(function (w) {
+      const f = found[w.id];
+      if (!f) { missing.push(w.name + '(' + w.id + ')'); return; }
+      [0, 1].forEach(function (k) {
+        const v = f.vals[k], d = f.dates[k];
+        if (v === null || have[d + '|' + w.id]) return; // 못 읽은 값은 넣지 않음
+        have[d + '|' + w.id] = true;
+        out.push([d, w.name, 'SunSirs', w.id, w.item, v, 'CNY', w.unit, 'Y', k === 1 ? fx : '', stamp]);
+      });
+    });
+    if (out.length) {
+      const r0 = pr.getLastRow() + 1;
+      pr.getRange(r0, 1, out.length, 1).setNumberFormat('@'); // 날짜는 글자 그대로(시트가 날짜로 바꾸지 않게) — 쓰기 전에 지정
+      pr.getRange(r0, 1, out.length, MP_PRICE_HEAD_.length).setValues(out);
+    }
+    added = out.length;
+    if (missing.length) problems.push((missing.length === want.length ? '모든 항목을 목록에서 못 찾음' : '목록에서 못 찾은 항목 ' + missing.length + '개') + ': ' + missing.join(', '));
+
+    // 출처 목록의 '마지막 수집' 칸 갱신(SunSirs·환율)
+    const sl = src.getRange(2, 16, Math.max(src.getLastRow() - 1, 1), 6).getValues();
+    sl.forEach(function (r, i) {
+      if (/SunSirs/i.test(r[0]) && resps.some(function (x) { return x.getResponseCode() === 200; })) src.getRange(i + 2, 21).setValue(stamp);
+      if (/환율/.test(r[0]) && fx) src.getRange(i + 2, 21).setValue(stamp);
+    });
+  } catch (e) {
+    problems.push('실행 오류: ' + e);
+  } finally {
+    props.deleteProperty(MP_RUNNING_PROP_);
+  }
+
+  // 결과 기록 + 실패 시 다시 하기/메일
+  // 다시 시도할 실패: 사이트 접속 실패·표가 비거나 모양이 바뀜·모든 항목 못 찾음·실행 오류 (환율만 실패한 것은 제외)
+  const hardFail = problems.some(function (p) { return /HTTP|모양|모든 항목|실행 오류/.test(p) && !/^환율/.test(p); });
+  const result = Utilities.formatDate(now, 'Asia/Seoul', 'MM-dd HH:mm') + ' 저장 ' + added + '줄' + (problems.length ? ' / 문제: ' + problems.join(' / ') : '');
+  props.setProperty(MP_LAST_PROP_, result.slice(0, 900));
+  Logger.log(result);
+  mpClearRetry_();
+  const hour = Number(Utilities.formatDate(new Date(), 'Asia/Seoul', 'H'));
+  if (hardFail && hour < MP_LAST_RETRY_HOUR_) {
+    const t = ScriptApp.newTrigger('collectMarketPrices').timeBased().after(60 * 60 * 1000).create();
+    props.setProperty(MP_RETRY_PROP_, t.getUniqueId());
+    Logger.log('1시간 뒤 다시 실행 예약');
+  } else if (problems.length) {
+    try {
+      MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] 시세 수집 ' + (hardFail ? '실패' : '일부 문제'),
+        '오늘 시세 수집 결과입니다.\n\n' + result + '\n\n' + (hardFail ? '5시까지 다시 시도했지만 끝내 실패했습니다. 오늘 값은 비어 있고, 내일 2시에 다시 받습니다.' : '받은 값은 저장했습니다. 위 항목만 확인이 필요합니다.'),
+        { name: 'MRO 워크허브' });
+    } catch (e) { Logger.log('알림 메일 실패: ' + e); }
+  }
+}
+
+function mpClearRetry_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(MP_RETRY_PROP_);
+  if (!id) return;
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getUniqueId() === id) ScriptApp.deleteTrigger(t); });
+  props.deleteProperty(MP_RETRY_PROP_);
+}
+
+// 예약 등록 — 재홍님이 편집기에서 1번 실행. 다시 실행해도 기존 것을 지우고 1개만 남긴다.
+function installPriceCollectionTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'collectMarketPrices') ScriptApp.deleteTrigger(t);
+  });
+  PropertiesService.getScriptProperties().deleteProperty(MP_RETRY_PROP_);
+  ScriptApp.newTrigger('collectMarketPrices').timeBased().atHour(2).everyDays(1).inTimezone('Asia/Seoul').create();
+  const all = ScriptApp.getProjectTriggers().length;
+  Logger.log('시세 수집 예약 등록 완료: 매일 2시(서울). 이 프로젝트 예약 수 ' + all + '개 (한도 20개)');
+}

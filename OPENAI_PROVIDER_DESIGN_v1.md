@@ -201,3 +201,11 @@
 - Apps Script: 재홍님이 스크립트 속성 `AI_PROVIDER=OPENAI`·`OPENAI_API_KEY` 입력. `testExportNewsRule` 3회 실행 5/6·6/6·6/6 — 3번(수출 통계만 있는 기사)이 한 번 3점. 결정: 프롬프트는 그대로 두고 실제 뉴스 수집에서 잘못 게시되는지 지켜봄(B안). [확인]
 - DeepSeek 키(Secret `ai-deepseek-api-key`, 스크립트 속성)와 DeepSeek·Gemini 코드 갈래는 남겨 둠 — 되돌릴 때는 `AI_PROVIDER=DEEPSEEK`만 바꾸면 됨.
 - 남은 확인: 첫 OpenAI 뉴스 수집 결과(11/11 아침 실행 기록 확인 예정).
+
+## 12. AWS Bedrock 전환 (2026-12-17)
+
+- 회사 키가 OpenAI 키에서 **AWS Bedrock API 키**로 바뀜(예전 OpenAI 키 없음). Bedrock은 OpenAI와 같은 Chat Completions 방식이라 코드는 주소만 설정값으로 바꿀 수 있게 함(커밋 `f402eab`: Code.gs `openAIUrl_`, materialSuggest.js `makeAiCaller`의 `OPENAI_CHAT_URL`).
+- 운영 설정: `OPENAI_CHAT_URL=https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions`, `OPENAI_MODEL=us.openai.gpt-6-luna`(전산 담당자 안내 모델 `openai.gpt-6-luna` — 직접 호출은 거절, 미국 지역 묶음 이름 `us.`를 붙여야 됨). Apps Script 스크립트 속성 + Cloud Run 두 함수 환경변수. [확인: 12/17 운영 `testNewsRule1111b` AI 3/3 처리]
+- **정리 거리(지금은 그대로 둠):** Secret Manager 이름 `ai-openai-api-key`와 스크립트 속성 `OPENAI_API_KEY`에 실제로는 Bedrock 키가 들어 있음. 기능은 문제없음. 나중에 이름을 바꿀 때는 Cloud Run 두 함수의 비밀 연결(`OPENAI_API_KEY → ai-openai-api-key:latest`)도 함께 바꿔야 함.
+- 남은 확인: gpt-6-luna 단가·사용 한도(전산 담당자), Cloud Run에서 Bedrock으로 실제 추천 1건(품목 등록 때).
+
