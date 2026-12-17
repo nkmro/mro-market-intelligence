@@ -170,13 +170,13 @@ async function callDeepSeek(fetchFn, apiKey, prompt, timeoutMs) {
 }
 
 // [2026-11-04] OpenAI Chat Completions. callDeepSeek와 같은 반환 모양 + usage(모델·토큰 수, 효율 기록용).
-async function callOpenAI(fetchFn, apiKey, model, effort, prompt, timeoutMs) {
+async function callOpenAI(fetchFn, apiKey, model, effort, prompt, timeoutMs, url) {
   const t0 = Date.now();
   if (!apiKey) return { text: null, httpStatus: 0, ms: 0, error: 'NO_API_KEY' };
   const controller = new AbortController();
   const timer = setTimeout(function () { controller.abort(); }, timeoutMs);
   try {
-    const res = await fetchFn(OPENAI_URL, {
+    const res = await fetchFn(url || OPENAI_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
       body: JSON.stringify({ model: model, messages: [{ role: 'user', content: prompt }], reasoning_effort: effort }),
@@ -212,7 +212,9 @@ function makeAiCaller(provider, fetchFn, env) {
   if (p === 'OPENAI') {
     const model = String(env.OPENAI_MODEL || '').trim() || OPENAI_DEFAULT_MODEL;
     const effort = String(env.OPENAI_REASONING_EFFORT || '').trim().toLowerCase() || OPENAI_DEFAULT_EFFORT;
-    return function (prompt, timeoutMs) { return callOpenAI(fetchFn, env.OPENAI_API_KEY, model, effort, prompt, timeoutMs); };
+    // [2026-12-17] 주소도 환경변수 OPENAI_CHAT_URL로 바꿀 수 있게(없으면 OpenAI 기본 주소). AWS Bedrock은 같은 Chat Completions 방식.
+    const url = String(env.OPENAI_CHAT_URL || '').trim() || OPENAI_URL;
+    return function (prompt, timeoutMs) { return callOpenAI(fetchFn, env.OPENAI_API_KEY, model, effort, prompt, timeoutMs, url); };
   }
   return async function () { return { text: null, httpStatus: 0, ms: 0, error: 'PROVIDER_NOT_SUPPORTED:' + p }; };
 }

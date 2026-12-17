@@ -87,7 +87,7 @@ function fakeFetch(behavior) {
   }
   const consts = (code.match(/^const OPENAI_[A-Z_]+_ = '[^']*';$/gm) || []).join('\n');
   check('G0 Code.gs 상수 3개(OPENAI_URL_/DEFAULT_MODEL_/DEFAULT_EFFORT_)', (consts.match(/const /g) || []).length === 3, consts);
-  const SRC = consts + '\n' + ['callAI_', 'buildAIRequest_', 'parseAIResponse_', 'openAIPayload_', 'callOpenAI_', 'callDeepSeek_', 'callGemini_'].map(extractFn).join('\n');
+  const SRC = consts + '\n' + ['callAI_', 'buildAIRequest_', 'parseAIResponse_', 'openAIUrl_', 'openAIPayload_', 'callOpenAI_', 'callDeepSeek_', 'callGemini_'].map(extractFn).join('\n');
   function env(props, resp) {
     const st = { fetches: [], errors: [] };
     const res = (r) => ({ getResponseCode: () => r.code || 200, getContentText: () => JSON.stringify(r.body || OK_BODY) });
@@ -139,6 +139,25 @@ function fakeFetch(behavior) {
     check('G9 Code.gs 기본값 = Cloud Run 기본값(모델·강도)', tm === ms.OPENAI_DEFAULT_MODEL && te === ms.OPENAI_DEFAULT_EFFORT, { tm, te });
   }
 
+  // ───── B: 2026-12-17 주소 바꾸기(OPENAI_CHAT_URL) — AWS Bedrock ─────
+  {
+    const BR = 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions';
+    const f = fakeFetch({});
+    const call = ms.makeAiCaller('OPENAI', f.fn, { OPENAI_API_KEY: 'ABSK-TEST', OPENAI_CHAT_URL: BR, OPENAI_MODEL: 'us.openai.gpt-5.4' });
+    const r = await call('P', 5000);
+    check('B1 Cloud Run: OPENAI_CHAT_URL 있으면 그 주소·모델로 보냄', f.calls[0].url === BR && f.calls[0].body.model === 'us.openai.gpt-5.4' && f.calls[0].init.headers.Authorization === 'Bearer ABSK-TEST' && r.text, f.calls[0] && f.calls[0].url);
+    const f2 = fakeFetch({});
+    await ms.makeAiCaller('OPENAI', f2.fn, { OPENAI_API_KEY: 'k', OPENAI_CHAT_URL: '  ' })('P', 5000);
+    check('B2 Cloud Run: OPENAI_CHAT_URL 비었으면 OpenAI 기본 주소', f2.calls[0].url === 'https://api.openai.com/v1/chat/completions', f2.calls[0].url);
+    const e = env({ AI_PROVIDER: 'OPENAI', OPENAI_API_KEY: 'ABSK-TEST', OPENAI_CHAT_URL: BR, OPENAI_MODEL: 'us.openai.gpt-5.4' });
+    e.t.callAI_('P');
+    check('B3 Apps Script 한 건 호출: OPENAI_CHAT_URL 주소·모델 사용', e.st.fetches[0].url === BR && e.st.fetches[0].body.model === 'us.openai.gpt-5.4', e.st.fetches[0] && e.st.fetches[0].url);
+    const req = e.t.buildAIRequest_('P', 'OPENAI', { getProperty: k => ({ OPENAI_API_KEY: 'ABSK-TEST', OPENAI_CHAT_URL: BR }[k] || null) });
+    check('B4 Apps Script 묶음 호출(buildAIRequest_): OPENAI_CHAT_URL 주소 사용', req.url === BR, req.url);
+    const e2 = env({ AI_PROVIDER: 'OPENAI', OPENAI_API_KEY: 'k' });
+    e2.t.callAI_('P');
+    check('B5 Apps Script: OPENAI_CHAT_URL 없으면 OpenAI 기본 주소(지금과 같음)', e2.st.fetches[0].url === 'https://api.openai.com/v1/chat/completions');
+  }
   console.log('\n결과: PASS ' + passes + ' / FAIL ' + failures);
   process.exit(failures ? 1 : 0);
 })();

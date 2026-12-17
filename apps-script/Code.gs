@@ -2149,7 +2149,7 @@ return null;
 function buildAIRequest_(prompt, provider, props) {
 if (provider === 'OPENAI') {
 return {
-url: OPENAI_URL_,
+url: openAIUrl_(props),
 method: 'post',
 contentType: 'application/json',
 headers: { 'Authorization': 'Bearer ' + props.getProperty('OPENAI_API_KEY') },
@@ -2271,6 +2271,12 @@ const OPENAI_URL_ = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_DEFAULT_MODEL_ = 'gpt-5.4-mini';
 const OPENAI_DEFAULT_EFFORT_ = 'low';
 
+// [2026-12-17] 주소도 스크립트 속성 OPENAI_CHAT_URL로 바꿀 수 있게(없으면 OpenAI 기본 주소).
+// AWS Bedrock(같은 Chat Completions 방식, Bedrock API 키)을 쓸 때: https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions
+function openAIUrl_(props) {
+return String(props.getProperty('OPENAI_CHAT_URL') || '').trim() || OPENAI_URL_;
+}
+
 function openAIPayload_(prompt, props) {
 const model = String(props.getProperty('OPENAI_MODEL') || '').trim() || OPENAI_DEFAULT_MODEL_;
 const effort = String(props.getProperty('OPENAI_REASONING_EFFORT') || '').trim().toLowerCase() || OPENAI_DEFAULT_EFFORT_;
@@ -2279,7 +2285,7 @@ return { model: model, messages: [{ role: 'user', content: prompt }], reasoning_
 
 function callOpenAI_(prompt) {
 const props = PropertiesService.getScriptProperties();
-const res = UrlFetchApp.fetch(OPENAI_URL_, {
+const res = UrlFetchApp.fetch(openAIUrl_(props), {
 method: 'post',
 contentType: 'application/json',
 headers: { 'Authorization': 'Bearer ' + props.getProperty('OPENAI_API_KEY') },
