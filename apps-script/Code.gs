@@ -6038,3 +6038,122 @@ function installPriceCollectionTrigger() {
   const all = ScriptApp.getProjectTriggers().length;
   Logger.log('시세 수집 예약 등록 완료: 매일 2시(서울). 이 프로젝트 예약 수 ' + all + '개 (한도 20개)');
 }
+
+// ===================== 시황 리포트 2-나: 품목 원자재 정리 검토 시트 (2026-12-18, 설계서 6장) =====================
+// - mpBuildTidyReview(): 활성 품목마다 「시황-정리검토」에 한 줄씩 적는다. 품목마스터는 바꾸지 않는다.
+//   F(제안)=지금 원자재 칸의 첫 번째, G(AI 판단)=그 칸 안에서 AI가 고른 1위, H(비교)=같음/다름/비교 안 함/AI 실패, I(최종)=처음엔 F.
+//   AI에게는 품목명과 원자재 이름만 보낸다(고객사·담당 안 보냄, 설계서 4-4). 원자재마스터에 아무것도 쓰지 않는 읽기 전용 질문.
+//   다시 실행하면: 이미 있는 줄(자재코드 기준)은 그대로 두고 새 품목만 덧붙인다. H가 "AI 실패"인 줄만 다시 묻고 G·H·K만 고친다(I·J 안 건드림).
+//   잠금은 잡지 않는다(이 시트에만 쓰고 품목마스터는 읽기만 함).
+// - mpApplyTidyReview(): [반영]. **8단계 직전에만 실행**(설계서 7장 8단계 ⓪). J=대기인 줄만, 자재코드로 품목을 찾아
+//   쓰기 직전에 품목마스터 F열을 다시 읽어 E(검토 때 값)와 다르면 건너뛴다. 반영하면 F열=I, I열(원자재수정일)=지금, J=반영됨.
+const MP_TIDY_SHEET_ = '시황-정리검토';
+const MP_TIDY_HEAD_ = ['품목마스터 행', '자재코드', '고객사', '품목명', '지금 원자재 칸', '제안 주원자재 (첫 번째)', 'AI 판단 1위', '비교', '최종 주원자재 (재홍님 확인)', '반영 상태', '메모'];
+
+function mpSplitMaterials_(s) {
+  return String(s || '').split(',').map(function (t) { return t.trim(); }).filter(function (t) { return t; });
+}
+
+function mpTidyPrompt_(itemName, mats) {
+  return '다음 품목의 원가에서 차지하는 비중이 가장 큰 원자재 1개를 아래 후보 중에서만 골라. 후보에 없는 이름은 쓰지 마.\n'
+    + '반드시 아래 JSON 형식으로만 응답해. 다른 설명 붙이지 마.\n{"first": "후보 이름 그대로"}\n\n'
+    + '품목명: ' + itemName + '\n후보: ' + mats.join(', ');
+}
+
+// AI 답에서 후보 중 하나를 골라 돌려준다. 못 읽거나 후보에 없으면 ''.
+function mpTidyParse_(text, mats) {
+  if (!text) return '';
+  let p = null;
+  try { p = JSON.parse(String(text).replace(/```json|```/g, '').trim()); } catch (e) { return ''; }
+  const got = String((p && p.first) || '').trim();
+  const hit = mats.filter(function (m) { return m.replace(/\s/g, '') === got.replace(/\s/g, ''); });
+  return hit.length ? hit[0] : '';
+}
+
+// 잠금 없음: 이 도구는 「시황-정리검토」 시트에만 쓰고 품목마스터는 읽기만 한다. AI 질문(최대 4분) 동안 스크립트 잠금을 잡으면
+// 같은 잠금을 쓰는 다른 작업(앱 품목 저장 대체 경로 등)을 막으므로 잡지 않는다.
+function mpBuildTidyReview() {
+  const ss = getSS_();
+  const items = ss.getSheetByName(SHEET_ITEM).getDataRange().getValues();
+  let sh = ss.getSheetByName(MP_TIDY_SHEET_);
+  if (!sh) {
+    sh = ss.insertSheet(MP_TIDY_SHEET_);
+    sh.getRange(1, 1, 1, MP_TIDY_HEAD_.length).setValues([MP_TIDY_HEAD_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const last = sh.getLastRow();
+  const old = last >= 2 ? sh.getRange(2, 1, last - 1, MP_TIDY_HEAD_.length).getValues() : [];
+  const known = {};
+  old.forEach(function (r, i) { known[String(r[1]).trim()] = i; });
+
+  const jobs = []; // { kind:'new'|'retry', name, mats, row?, idx? }
+  const newRows = [];
+  for (let i = 1; i < items.length; i++) {
+    const r = items[i], code = String(r[0] || '').trim();
+    if (!code || String(r[6]).trim() !== '활성') continue;
+    if (Object.prototype.hasOwnProperty.call(known, code)) continue;
+    const mats = mpSplitMaterials_(r[5]);
+    const row = [i + 1, code, r[1], r[2], String(r[5] || ''), mats[0] || '', '', '', mats[0] || '', '대기', ''];
+    if (mats.length >= 2) jobs.push({ kind: 'new', name: String(r[2]), mats: mats, row: row });
+    else { row[7] = '비교 안 함'; row[10] = mats.length ? '원자재 1개라 AI 안 물음' : '원자재 칸이 비어 있음'; }
+    newRows.push(row);
+  }
+  old.forEach(function (r, i) {
+    if (String(r[7]).trim() === 'AI 실패') jobs.push({ kind: 'retry', name: String(r[3]), mats: mpSplitMaterials_(r[4]), idx: i, f: String(r[5]).trim() });
+  });
+
+  const res = jobs.length ? callAIBatch_(jobs.map(function (j) { return mpTidyPrompt_(j.name, j.mats); }), new Date().getTime() + 4 * 60 * 1000) : { texts: [] };
+  const cnt = { 같음: 0, 다름: 0, '비교 안 함': 0, 'AI 실패': 0 };
+  let retried = 0;
+  jobs.forEach(function (j, k) {
+    const g = mpTidyParse_(res.texts[k], j.mats);
+    const first = j.kind === 'new' ? j.row[5] : j.f;
+    const h = !g ? 'AI 실패' : (g === first ? '같음' : '다름');
+    const note = h === 'AI 실패' ? 'AI 응답 실패 — 다시 실행하면 이 줄만 다시 물음' : '';
+    if (j.kind === 'new') { j.row[6] = g; j.row[7] = h; j.row[10] = note; }
+    else { sh.getRange(j.idx + 2, 7, 1, 2).setValues([[g, h]]); sh.getRange(j.idx + 2, 11).setValue(note); retried++; }
+  });
+  if (newRows.length) {
+    const rg = sh.getRange(sh.getLastRow() + 1, 1, newRows.length, MP_TIDY_HEAD_.length);
+    rg.setNumberFormat('@');
+    rg.setValues(newRows);
+  }
+  newRows.forEach(function (r) { cnt[r[7]] = (cnt[r[7]] || 0) + 1; });
+  Logger.log('정리 검토: 새 줄 ' + newRows.length + '개(같음 ' + cnt['같음'] + ' · 다름 ' + cnt['다름'] + ' · 비교 안 함 ' + cnt['비교 안 함'] + ' · AI 실패 ' + cnt['AI 실패'] + ')'
+    + ', AI 실패 줄 다시 물음 ' + retried + '개, AI 질문 ' + jobs.length + '건. 품목마스터는 바꾸지 않았습니다.');
+}
+
+// [반영] — 8단계 직전에만 실행. 다시 실행해도 J=대기인 줄만 처리한다.
+function mpApplyTidyReview() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { Logger.log('다른 작업이 실행 중이라 시작하지 못했습니다. 잠시 뒤 다시 실행해 주세요.'); return; }
+  try {
+    const ss = getSS_();
+    const sh = ss.getSheetByName(MP_TIDY_SHEET_);
+    if (!sh || sh.getLastRow() < 2) { Logger.log('「' + MP_TIDY_SHEET_ + '」에 줄이 없습니다. mpBuildTidyReview를 먼저 실행해 주세요.'); return; }
+    const itemSheet = ss.getSheetByName(SHEET_ITEM);
+    const items = itemSheet.getDataRange().getValues();
+    const rowOf = {};
+    for (let i = 1; i < items.length; i++) { const c = String(items[i][0] || '').trim(); if (c) rowOf[c] = i + 1; }
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, MP_TIDY_HEAD_.length).getValues();
+    const cnt = { 반영됨: 0, '이미 같음': 0, 건너뜀: 0 };
+    rows.forEach(function (r, i) {
+      if (String(r[9]).trim() !== '대기') return;
+      const put = function (v) { sh.getRange(i + 2, 10).setValue(v); };
+      const row = rowOf[String(r[1]).trim()];
+      const fin = String(r[8] || '').trim();
+      if (!row) { put('건너뜀(품목 없음)'); cnt['건너뜀']++; return; }
+      if (!fin) { put('건너뜀(최종 칸 비어 있음)'); cnt['건너뜀']++; return; }
+      const now = itemSheet.getRange(row, 6).getValue(); // 쓰기 직전 다시 읽기
+      if (normalizeMaterialsForCompare_(now) !== normalizeMaterialsForCompare_(r[4])) { put('건너뜀(원자재 바뀜)'); cnt['건너뜀']++; return; }
+      if (normalizeMaterialsForCompare_(now) === normalizeMaterialsForCompare_(fin)) { put('반영됨(이미 같음)'); cnt['이미 같음']++; return; }
+      itemSheet.getRange(row, 6).setValue(fin);
+      itemSheet.getRange(row, 9).setValue(new Date());
+      itemSheet.getRange(row, 9).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+      put('반영됨'); cnt['반영됨']++;
+    });
+    Logger.log('정리 반영: 반영됨 ' + cnt['반영됨'] + ' · 이미 같음 ' + cnt['이미 같음'] + ' · 건너뜀 ' + cnt['건너뜀'] + '. 건너뛴 줄은 J열에 이유가 적혀 있습니다.');
+  } finally {
+    lock.releaseLock();
+  }
+}
