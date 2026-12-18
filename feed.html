@@ -1100,6 +1100,7 @@ button.cm-tile:hover, button.cm-chip:hover { border-color: var(--accent); }
 .material-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; min-height: 28px; }
 .material-tag { background: var(--accent-soft); color: var(--text); border-radius: 14px; padding: 4px 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
 .material-tag-remove { cursor: pointer; color: var(--text-muted); font-weight: 700; }
+.material-tidy-chip { background: #fdf3dc; color: #946a0a; border-radius: 14px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; }
 .ai-suggest-btn { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
 .form-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
 .report-prompt-btn { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; margin: 2px 0 8px; font-family: inherit; color: var(--text); }
@@ -7860,8 +7861,9 @@ overlay.innerHTML = `
 </div>
 </div>
 <div class="form-group">
-<label class="form-label">주요 원자재 (한글)</label>
+<label class="form-label">주원자재 <span class="item-code-hint">(원가 비중 1위 · 1개)</span></label>
 <div id="material-tags" class="material-tags"></div>
+<div id="material-tidy-hint" class="form-hint" style="display:none; margin-bottom:8px;"></div>
 ${canEdit ? '<button type="button" id="ai-suggest-btn" class="ai-suggest-btn" data-default="✨ AI 추천 다시 받기" onclick="suggestMaterialsForForm()">✨ AI 추천 다시 받기</button><div class="form-hint">품목명을 바꾸면 자동으로 다시 추천됩니다</div>' : ''}
 </div>
 <div class="form-group">
@@ -7901,7 +7903,15 @@ if (!wrap) return;
 const canEdit = canEditItems();
 wrap.innerHTML = itemsState.selectedMaterials.map(function (m, i) {
 return `<span class="material-tag">${escapeHtml(m)}${canEdit ? ` <span class="material-tag-remove" onclick="removeMaterialTag(${i})">×</span>` : ''}</span>`;
-}).join('');
+}).join('') + (itemsState.selectedMaterials.length > 1 ? '<span class="material-tidy-chip">정리 예정</span>' : '');
+// 2026-12-18 (시황 리포트 2-가): AI는 이제 1개만 추천한다. 예전에 2개로 들어간 값은 건드리지 않고
+// 그대로 저장되며(index.js upsertItemAction_은 원자재를 자르지 않음), 리포트 공개 직전 검토 시트로 1개로 정리한다.
+const hint = document.getElementById('material-tidy-hint');
+if (hint) {
+const n = itemsState.selectedMaterials.length;
+hint.style.display = n > 1 ? '' : 'none';
+hint.textContent = n > 1 ? '기존 값 ' + n + '개 — 시황 리포트 공개 전에 1개로 정리 예정입니다. 지금 저장해도 그대로 남습니다.' : '';
+}
 }
 
 function removeMaterialTag(i) {

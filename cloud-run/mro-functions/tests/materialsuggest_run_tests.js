@@ -210,11 +210,11 @@ const resp = obj => '```json\n' + J(obj) + '\n```';
 
   const scenarios = [
     { id: 'A1', name: '기존 원자재만 재사용', item: '테스트용 고무장갑', ai: [J({ materials: [{ isNew: false, korean: '고무', keyword: '고무' }] })] },
-    { id: 'A2', name: '기존 1 + 새 원자재 1(RM079 추가)', item: '방청비닐', ai: [resp({ materials: [{ isNew: false, korean: '폴리에틸렌', keyword: 'PE' }, { isNew: true, korean: 'VCI 방청제', keyword: '방청제' }] })] },
+    { id: 'A2', name: '기존 1 + 새 원자재 1 → (2-가) 첫 번째(기존) 1개만, 새 원자재 추가 없음', item: '방청비닐', ai: [resp({ materials: [{ isNew: false, korean: '폴리에틸렌', keyword: 'PE' }, { isNew: true, korean: 'VCI 방청제', keyword: '방청제' }] })] },
     { id: 'A3', name: 'isNew=true지만 이미 있는 이름(공백·대소문자 차이) → 추가 안 함', item: 'PVC 호스', ai: [J({ materials: [{ isNew: true, korean: ' p v c ', keyword: 'PVC' }] })] },
     { id: 'A4', name: '1차 응답이 JSON이 아님 → 2차 성공(AI 2회)', item: '과산화수소', ai: ['죄송합니다 형식 오류', J({ materials: [{ isNew: true, korean: '과산화수소', keyword: '과산화수소' }] })] },
     { id: 'A5', name: '1차 응답 없음(HTTP 오류) → 2차 성공', item: '황산', ai: [null, J({ materials: [{ isNew: true, korean: '황산', keyword: '황산' }] })] },
-    { id: 'A6', name: '새 원자재 2개 → RM079, RM080', item: '아쿠아메이트(벤젠, 구연산)', ai: [J({ materials: [{ isNew: true, korean: '벤젠', keyword: '벤젠' }, { isNew: true, korean: '구연산', keyword: '구연산' }] })] },
+    { id: 'A6', name: '새 원자재 2개 → (2-가) 첫 번째 1개만 RM079', item: '아쿠아메이트(벤젠, 구연산)', ai: [J({ materials: [{ isNew: true, korean: '벤젠', keyword: '벤젠' }, { isNew: true, korean: '구연산', keyword: '구연산' }] })] },
     { id: 'A7', name: '빈 materials 배열 → 재시도 후 실패', item: '알수없음', ai: [J({ materials: [] }), J({ materials: [] })] },
     { id: 'A8', name: '2회 모두 응답 없음 → 실패(쓰기 없음)', item: '실패품목', ai: [null, null] }
   ];
@@ -258,7 +258,8 @@ const resp = obj => '```json\n' + J(obj) + '\n```';
   {
     const c = await runCloudRun(baseRawRows(), [J({ materials: [{ isNew: true, korean: '니켈', keyword: '니켈' }, { isNew: true, korean: '크롬', keyword: '크롬' }] })], '스테인리스판');
     const bu = c.sh.batchUpdates[0];
-    check('A16 새 행 2개면 한 번에 붙이고(80~81행) 드롭다운·서식도 2행에 적용', c.sh.raw[78][0] === 'RM079' && c.sh.raw[79][0] === 'RM080' && bu.requests[0].copyPaste.destination.startRowIndex === 79 && bu.requests[0].copyPaste.destination.endRowIndex === 81 && c.sh.requests.filter(r => r.url.includes(':append')).length === 1, bu && bu.requests[0].copyPaste.destination);
+    // 2026-12-18 (시황 리포트 2-가): AI가 새 원자재 2개를 줘도 첫 번째 1개만 쓰고 1행만 붙인다(전엔 80~81행 2행).
+    check('A16 (2-가) AI가 새 원자재 2개를 줘도 첫 번째(니켈) 1행만 붙이고 크롬은 안 붙임', c.sh.raw[78][1] === '니켈' && !c.sh.raw.some(r => r && r[1] === '크롬') && J(c.result.materials) === '["니켈"]' && bu.requests[0].copyPaste.destination.endRowIndex === 80 && c.sh.requests.filter(r => r.url.includes(':append')).length === 1, { raw: c.sh.raw.slice(78, 80), mat: c.result.materials });
   }
   {
     const c = await runCloudRun(baseRawRows(), [J({ materials: [{ isNew: true, korean: '주석', keyword: '주석' }] })], '납땜', { hooks: { failFormat: true } });
@@ -355,9 +356,10 @@ const resp = obj => '```json\n' + J(obj) + '\n```';
   r = await e.call({ mode: 'app', sessionToken: 'TOK_LEADER', itemName: '' });
   check('B6 품목명 비어 있음 → MISSING_FIELDS', r.error === 'MISSING_FIELDS' && e.fetchCalls.length === 0, r);
 
-  e = makeEnv({ ai: [J({ materials: [{ isNew: false, korean: '고무', keyword: '고무' }, { isNew: true, korean: '니트릴고무', keyword: 'NBR' }] })] });
+  // 2026-12-18 (시황 리포트 2-가): 첫 번째 1개만 쓰므로, 새 원자재 추가 시험이 되게 새 원자재(니트릴고무)를 첫 번째로 둔다. 두 번째(고무)는 버려진다.
+  e = makeEnv({ ai: [J({ materials: [{ isNew: true, korean: '니트릴고무', keyword: 'NBR' }, { isNew: false, korean: '고무', keyword: '고무' }] })] });
   r = await e.call({ mode: 'app', sessionToken: 'TOK_LEADER', idempotencyKey: 'K1', itemName: '테스트용 고무장갑' });
-  check('B7 정상 → ok, materials=[고무, 니트릴고무]', r.ok === true && J(r.materials) === '["고무","니트릴고무"]', r);
+  check('B7 정상 → ok, materials=[니트릴고무] (2-가: 2개 중 첫 번째만)', r.ok === true && J(r.materials) === '["니트릴고무"]', r);
   const fc = e.fetchCalls[0];
   check('B8 DeepSeek 요청 = Apps Script와 같은 모델·옵션(deepseek-v4-flash, reasoning_effort low)', fc && fc.url === 'https://api.deepseek.com/chat/completions' && fc.init.body.model === 'deepseek-v4-flash' && fc.init.body.reasoning_effort === 'low' && fc.init.headers.Authorization === 'Bearer sk-TESTKEY-should-not-appear-in-logs', fc && fc.init.body.model);
   check('B9 프롬프트에 품목명과 기존 원자재 목록(78건)이 들어감', fc && fc.init.body.messages[0].content.includes('[품목명]\n테스트용 고무장갑') && (fc.init.body.messages[0].content.match(/- 코드:RM\d{3}, 한글명:/g) || []).length === 78);
@@ -368,7 +370,7 @@ const resp = obj => '```json\n' + J(obj) + '\n```';
   check('B12 로그 1줄: mode/source/email/provider/attempts/lockMs/newRM/totalMs 포함', lj && lj.mode === 'app' && lj.source === 'cloud-run' && lj.email === 'jhjoo@nkmro.com' && lj.provider === 'DEEPSEEK' && lj.attempts.length === 1 && typeof lj.lockMs === 'number' && J(lj.newRM) === '["RM079"]' && lj.ok === true && typeof lj.totalMs === 'number', lj);
   check('B13 로그에 AI 키·프롬프트 전문이 없음', !e.logs.some(l => l.includes('sk-TESTKEY') || l.includes('MRO(산업 소모성 자재)')));
   r = await e.call({ mode: 'app', sessionToken: 'TOK_LEADER', idempotencyKey: 'K1', itemName: '테스트용 고무장갑' });
-  check('B14 같은 요청 번호로 다시 오면 AI를 다시 부르지 않고 같은 답', r.ok === true && J(r.materials) === '["고무","니트릴고무"]' && e.fetchCalls.length === 1 && e.sh.raw.filter(x => x[1] === '니트릴고무').length === 1, { calls: e.fetchCalls.length });
+  check('B14 같은 요청 번호로 다시 오면 AI를 다시 부르지 않고 같은 답', r.ok === true && J(r.materials) === '["니트릴고무"]' && e.fetchCalls.length === 1 && e.sh.raw.filter(x => x[1] === '니트릴고무').length === 1, { calls: e.fetchCalls.length });
   r = await e.call({ mode: 'app', sessionToken: 'TOK_LEADER', idempotencyKey: 'K2', itemName: '테스트용 고무장갑' });
   check('B15 새 요청 번호면 다시 추천(AI 큐가 비어 실패) → AI_FAILED, 이전에 추가한 행은 그대로', r.error === 'AI_FAILED' && e.sh.raw.filter(x => x[1] === '니트릴고무').length === 1, r);
 

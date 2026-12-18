@@ -1110,12 +1110,11 @@ ${itemName}
 korean(한글명) 필드는 관용명을 유지해도 되지만, keyword만큼은 실제 검색 결과가 나오는 표현이어야 해.
 단, '가격'/'인상'/'인하'/'단가' 같은 시황 단어는 절대 붙이지 마 —
 그건 검색 시점에 별도로 조합돼.
-7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 큰 순서로 최대 2개까지만 선정해. 후보가 여러 개 있더라도 가장 핵심적인 2개만 남기고 나머지는 제외해.
+7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 가장 큰 1개(주원자재)만 선정해. 후보가 여러 개 있더라도 원가 비중 1위 1개만 남기고 나머지는 제외해.
 
 {
 "materials": [
-{ "isNew": false, "korean": "고무", "keyword": "고무" },
-{ "isNew": true, "korean": "재활용 폐지", "keyword": "고지" }
+{ "isNew": false, "korean": "고무", "keyword": "고무" }
 ]
 }`;
 
@@ -1141,6 +1140,8 @@ if (!parsed) {
 console.error('suggestRawMaterials: no valid result after retries for ' + itemName + ' / lastRaw: ' + lastRawText);
 return sgDone(null, 'AI_FAILED');
 }
+// 2026-12-18 (시황 리포트 2-가): 주원자재 1개만 쓴다. AI가 2개를 줘도 첫 번째만(materialSuggest.js와 같은 규칙). 새 원자재 추가도 이 1개만.
+parsed.materials = parsed.materials.slice(0, 1);
 const koreanNames = [];
 
 // 2026-10-14 (단계 2, 설계 2-7): 원자재마스터 공용 잠금을 먼저 잡는다(Cloud Run과 같은 Firestore 문서).

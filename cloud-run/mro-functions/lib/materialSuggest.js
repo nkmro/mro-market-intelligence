@@ -26,7 +26,7 @@ const RAW_SHEET_NAME = '원자재마스터';
 const RAW_LOCK_NAME = 'rawMaterialMaster';           // 설계 2-7: Apps Script 폴백도 단계 2부터 같은 이름을 쓴다
 const RAW_LOCK_OPTS = { waitMs: 10000, staleMs: 30000, pollMs: 200 }; // Code.gs tryLock(10000)과 같은 대기
 const SPREADSHEET_UTC_OFFSET_MS = 9 * 60 * 60 * 1000; // Asia/Seoul, index.js msToSheetSerialForItem_과 동일
-const PROMPT_TEMPLATE_SHA256 = 'd6ce4d85ba18f96fbd64bbe760e1a709a3f13ba38289bf3f6f53ad7e5d869d7d';
+const PROMPT_TEMPLATE_SHA256 = '4f338ad59cacf0a9c46dcacd6bf10b6c8092b56c4aed42c852f10c749c3b54ed'; // 2026-12-18 2-가(7번 규칙 1개·예시 1개)로 다시 계산
 
 // 설정 시트 키(설계 3-4). 시트에 행이 없으면 기본값을 쓴다.
 const SETTING_KEYS = {
@@ -90,12 +90,11 @@ ${itemName}
 korean(한글명) 필드는 관용명을 유지해도 되지만, keyword만큼은 실제 검색 결과가 나오는 표현이어야 해.
 단, '가격'/'인상'/'인하'/'단가' 같은 시황 단어는 절대 붙이지 마 —
 그건 검색 시점에 별도로 조합돼.
-7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 큰 순서로 최대 2개까지만 선정해. 후보가 여러 개 있더라도 가장 핵심적인 2개만 남기고 나머지는 제외해.
+7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 가장 큰 1개(주원자재)만 선정해. 후보가 여러 개 있더라도 원가 비중 1위 1개만 남기고 나머지는 제외해.
 
 {
 "materials": [
-{ "isNew": false, "korean": "고무", "keyword": "고무" },
-{ "isNew": true, "korean": "재활용 폐지", "keyword": "고지" }
+{ "isNew": false, "korean": "고무", "keyword": "고무" }
 ]
 }`;
 }
@@ -349,7 +348,8 @@ async function suggestForItemName(deps, itemName, opts, log) {
   if (!parsed) return { ok: false, error: 'AI_FAILED' };
 
   // AI가 korean 없는 항목을 주면 건너뛴다(Code.gs는 undefined를 그대로 넣었음 — 차이 기록).
-  const materials = parsed.materials.filter(function (m) { return m && hasText_(m.korean); });
+  // 2026-12-18 (시황 리포트 2-가): 주원자재 1개만 쓴다. 프롬프트로 1개를 요청하지만 AI가 2개를 줄 수 있어 코드에서도 자른다(Code.gs suggestRawMaterials와 같은 규칙).
+  const materials = parsed.materials.filter(function (m) { return m && hasText_(m.korean); }).slice(0, 1);
   if (materials.length === 0) { log.attempts.push({ error: 'NO_KOREAN' }); return { ok: false, error: 'AI_FAILED' }; }
 
   // 3) 원자재마스터 잠금
