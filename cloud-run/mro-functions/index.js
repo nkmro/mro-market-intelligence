@@ -3927,8 +3927,11 @@ exports.suggestMaterialsTest = async (req, res) => {
 };
 
 // ═════════════ 2026-10-15 단계 4: 15분 점검 materialSweepTest (설계 2-3·3-2, 단계 4 계획서 결정 1-B) ═════════════
-// 호출자: Cloud Scheduler material-sweep-15m (매시 2·17·32·47분, 서울). 비공개 함수(--no-allow-unauthenticated)라
-//   호출자 확인은 Google이 한다(issueMailBatchTest와 같은 방식). 함수 안에서 따로 비밀값을 보지 않는다.
+// 호출자: dispatchBatchTest(Cloud Scheduler dispatch-batch-5min, 5분마다)가 lib/dispatch.js planTargets에서 5분 칸 3개에
+//   1번(slot 0·3·6·9 = 매시 2·17·32·47분, 서울)만 부른다(2026-11-09부터 — 그 전엔 Cloud Scheduler material-sweep-15m이 직접 불렀음).
+//   비공개 함수(--no-allow-unauthenticated)라 호출자 확인은 Google이 한다(issueMailBatchTest와 같은 방식). 함수 안에서 따로 비밀값을 보지 않는다.
+// 2026-12-21 시황 리포트 2-다: 품목 쪽이 끝난 뒤 남은 시간 안에서 원자재마스터 H가 빈칸·"AI 실패"인 줄의 기초 원료(F·G·H)를
+//   별도로 최대 N줄(같은 설정 '원자재점검1회처리한도') 채운다 — 아래 runBaseSweep_. 실패 횟수는 baseMaterialSweepFails에 따로 센다.
 // 하는 일: 품목마스터에서 "A·B·C가 있고 F가 빈" 행을 골라 F(+I)를 채운다. 행 1개 처리는 단계 3 시트 경로와
 //   같은 함수(sheetRowProcess_: 처리권 try → 엔진 → 품목 쓰기 잠금 안에서 재확인·쓰기, fill_empty 규칙)를 그대로 쓴다.
 //   → 시트 편집 경로가 같은 행을 처리 중이면 busy로 건너뛰고(부록 E-4 겹침 해소), 그 사이 F가 채워졌으면 stale로 안 쓴다.
@@ -3974,12 +3977,127 @@ async function recordSweepFailure_(dateStr, key, row, status, why) {
   await firestore.runTransaction(async function (tx) {
     const snap = await tx.get(ref);
     const prev = snap.exists ? Number(snap.data().count || 0) : 0;
+    // 2026-12-21: firstAtMs(그날 첫 실패 시각) 추가 — Apps Script 하루 요약 메일(mpAiFailDigest_)이 "하루 넘게"를 가릴 때 씀
+    const firstAtMs = (snap.exists && Number(snap.data().firstAtMs)) || Date.now();
     tx.set(ref, { date: dateStr, key: key, itemId: row.itemId, rowNumber: row.rowNumber, itemName: row.itemName.slice(0, 100),
-      count: prev + 1, lastStatus: status, lastWhy: why || null, updatedAtMs: Date.now() });
+      count: prev + 1, firstAtMs: firstAtMs, lastStatus: status, lastWhy: why || null, updatedAtMs: Date.now() });
   });
 }
 
 function kstStamp_(ms) { return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-'); }
+
+// ───── 2026-12-21 시황 리포트 2-다: 원자재마스터 기초 원료(F·G·H) — 15분 점검의 두 번째 부분 ─────
+// 규칙(설계서 v1.9 §6-2): 대상 = 코드 있음·D=활성·H가 빈칸 또는 "AI 실패". 후보 = 「시황-출처」 사용=Y 원자재명.
+//   AI 호출 중에는 잠금 없음 → 쓸 때만 원자재마스터 공용 잠금(writeLocks/rawMaterialMaster — 앱·Apps Script와 같은 것) 안에서
+//   A1:H를 다시 읽어 같은 코드·같은 이름·H가 여전히 빈칸/AI 실패인 줄에만 F·G·H를 쓴다(그 사이 사람이 고쳤으면 stale).
+//   실패(ai_failed·lock_timeout·error)는 baseMaterialSweepFails/{서울날짜}_{원자재코드}에 센다(하루 한도 = '원자재추천일일실패한도').
+// 범위 이름은 batchGetValues 규칙대로 미리 encodeURIComponent(POLL_SETTINGS_RANGE와 같음).
+const baseMaterial = require('./lib/baseMaterial');
+const BASE_RAW_RANGE = encodeURIComponent('원자재마스터!A1:H');
+const BASE_SRC_RANGE = encodeURIComponent('시황-출처!A2:M');
+
+async function readBaseSheets_(client) {
+  const vr = await batchGetValues(client, SPREADSHEET_ID, [BASE_RAW_RANGE, BASE_SRC_RANGE], { unformatted: true });
+  const raw = (vr[0] && vr[0].values) || [];
+  const head = raw[0] || [];
+  const headerOk = String(head[5] || '').trim() === baseMaterial.BASE_HEAD[0] && String(head[6] || '').trim() === baseMaterial.BASE_HEAD[1]
+    && String(head[7] || '').trim() === baseMaterial.BASE_HEAD[2];
+  return { headerOk: headerOk, rows: raw.slice(1), candidates: baseMaterial.baseCandidates((vr[1] && vr[1].values) || []) };
+}
+
+// 대상·한도 계산(읽기만). 머리글(F1~H1)이 아직 없으면 = 편집기 도구 mpFillBaseMaterials를 아직 안 돌린 것 → 아무것도 안 함.
+async function planBaseSweep_(client, today, sweepOpts) {
+  const sh = await readBaseSheets_(client);
+  if (!sh.headerOk) return { skipped: 'NO_HEADER' };
+  if (!sh.candidates.length) return { skipped: 'NO_CANDIDATES' };
+  const targets = baseMaterial.pickBaseTargets(sh.rows);
+  const failCounts = {};
+  for (const row of targets.slice(0, materialSuggest.SWEEP_FAIL_LOOKUP_MAX)) {
+    const snap = await firestore.collection(baseMaterial.BASE_FAIL_COLLECTION).doc(baseMaterial.baseFailDocId(today, row.code)).get();
+    if (snap.exists) failCounts[row.code] = Number(snap.data().count || 0);
+  }
+  const plan = materialSuggest.planSweepBatch(targets, failCounts, sweepOpts, baseMaterial.baseFailKey);
+  return { candidates: sh.candidates, targets: targets, plan: plan };
+}
+
+async function recordBaseFailure_(dateStr, row, status, why) {
+  const ref = firestore.collection(baseMaterial.BASE_FAIL_COLLECTION).doc(baseMaterial.baseFailDocId(dateStr, row.code));
+  await firestore.runTransaction(async function (tx) {
+    const snap = await tx.get(ref);
+    const prev = snap.exists ? Number(snap.data().count || 0) : 0;
+    const firstAtMs = (snap.exists && Number(snap.data().firstAtMs)) || Date.now();
+    tx.set(ref, { date: dateStr, code: row.code, rowNumber: row.rowNumber, name: String(row.name).slice(0, 100),
+      count: prev + 1, firstAtMs: firstAtMs, lastStatus: status, lastWhy: why || null, updatedAtMs: Date.now() });
+  });
+}
+
+// 반환: 회차 요약에 넣을 { targets, batch, skippedFailLimit, remaining, counts, rows } 또는 { skipped }
+async function runBaseSweep_(c) {
+  if (Date.now() > c.deadlineMs - baseMaterial.BASE_MIN_START_MS) return { skipped: 'NO_TIME' };
+  const pb = await planBaseSweep_(c.readClient, c.today, c.sweepOpts);
+  if (pb.skipped) return { skipped: pb.skipped };
+  const out = { targets: pb.targets.length, batch: pb.plan.batch.length, skippedFailLimit: pb.plan.skippedFailLimit.length, remaining: pb.plan.remaining };
+  if (!pb.plan.batch.length) { out.counts = {}; out.rows = []; return out; }
+
+  // 1) AI (잠금 없음, 동시 3개)
+  const answers = await materialSuggest.runPool(pb.plan.batch, materialSuggest.SWEEP_CONCURRENCY, async function (row) {
+    const left = c.deadlineMs - Date.now() - baseMaterial.BASE_WRITE_RESERVE_MS;
+    if (left < 5000) return { row: row, status: 'deferred' };
+    const r = await c.ai(baseMaterial.basePrompt(row.name, pb.candidates), Math.min(c.opts.aiTimeoutSec * 1000, left));
+    const parsed = r && r.text ? baseMaterial.parseBaseAnswer(r.text, row.name, pb.candidates) : { ok: false, why: (r && r.error) || 'EMPTY' };
+    return { row: row, parsed: parsed, status: parsed.ok ? 'answered' : 'ai_failed', why: parsed.ok ? null : parsed.why };
+  });
+
+  // 2) 쓰기: 공용 잠금 안에서 다시 읽고 확인한 줄만
+  const toWrite = answers.filter(function (a) { return a.status === 'answered' || a.status === 'ai_failed'; });
+  if (toWrite.length) {
+    const holderId = crypto.randomUUID();
+    const got = await acquireLock(firestore, materialSuggest.RAW_LOCK_NAME, holderId, materialSuggest.RAW_LOCK_OPTS);
+    if (!got) {
+      toWrite.forEach(function (a) { a.status = 'lock_timeout'; a.why = 'RAW_LOCK'; });
+    } else {
+      try {
+        const now = await readBaseSheets_(c.readClient);
+        const data = [];
+        toWrite.forEach(function (a) {
+          const idx = now.rows.findIndex(function (r) { return String((r || [])[0] || '').trim() === a.row.code; });
+          const cur = idx >= 0 ? now.rows[idx] : null;
+          if (!cur || String(cur[1] || '').trim() !== a.row.name || String(cur[3] || '').trim() !== '활성' || !baseMaterial.isBaseTargetStatus(cur[7])) {
+            a.status = 'stale'; a.why = !cur ? 'ROW_GONE' : 'CHANGED'; return;
+          }
+          const vals = baseMaterial.baseWriteValues(a.parsed);
+          const sheetRow = idx + 2;
+          if (a.status === 'ai_failed' && String(cur[7] || '').trim() === baseMaterial.BASE_STATUS.FAILED && !String(cur[5] || '').trim() && !String(cur[6] || '').trim()) {
+            return; // 이미 "AI 실패" 그대로 — 쓸 것 없음(실패 횟수만 셈)
+          }
+          data.push({ range: '원자재마스터!F' + sheetRow + ':H' + sheetRow, values: [vals] });
+          if (a.status === 'answered') { a.status = a.parsed.status === baseMaterial.BASE_STATUS.SUGGESTED ? 'written' : 'none'; }
+        });
+        if (data.length) {
+          await c.writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + '/values:batchUpdate',
+            method: 'POST', data: { valueInputOption: 'RAW', data: data } });
+        }
+      } catch (err) {
+        // 쓰기 실패: 이번에 쓰려던 줄은 모두 error로 두고 실패 횟수에 센다(하루 한도로 AI 비용이 계속 들지 않게)
+        const why = String((err && err.message) || err).slice(0, 200);
+        toWrite.forEach(function (a) { if (a.status !== 'stale') { a.status = 'error'; a.why = why; } });
+        console.error('[sweep] 기초 원료 쓰기 실패: ' + why);
+      } finally {
+        try { await releaseLock(firestore, materialSuggest.RAW_LOCK_NAME, holderId); } catch (re) { console.error('[sweep] 원자재마스터 잠금 풀기 실패(30초 뒤 자동 만료): ' + re); }
+      }
+    }
+  }
+
+  // 3) 실패 횟수
+  for (const a of answers) {
+    if (!materialSuggest.isSweepFailure(a.status)) continue;
+    try { await recordBaseFailure_(c.today, a.row, a.status, a.why); }
+    catch (fe) { console.error('[sweep] 기초 원료 실패 횟수 기록 실패(무시): ' + fe); }
+  }
+  out.counts = materialSuggest.summarizeSweep(answers);
+  out.rows = answers.map(function (a) { return { code: a.row.code, rowNumber: a.row.rowNumber, status: a.status, why: a.why || null }; });
+  return out;
+}
 
 exports.materialSweepTest = async (req, res) => {
   const t0 = Date.now();
@@ -4024,11 +4142,20 @@ exports.materialSweepTest = async (req, res) => {
       batch: plan.batch.length, skippedFailLimit: plan.skippedFailLimit.length, remaining: plan.remaining });
 
     if (dryRun) {
+      // 2-다: 원자재마스터 기초 원료 대상도 목록만(읽기만). 실패해도 품목 쪽 시험 결과는 그대로 돌려줌.
+      let baseDry;
+      try {
+        const pb = await planBaseSweep_(readClient, today, sweepOpts);
+        baseDry = pb.skipped ? { skipped: pb.skipped } : { targets: pb.targets.length, batch: pb.plan.batch.length, skippedFailLimit: pb.plan.skippedFailLimit.length,
+          remaining: pb.plan.remaining, rows: pb.plan.batch.map(function (r) { return { code: r.code, rowNumber: r.rowNumber, name: r.name }; }) };
+      } catch (be) { baseDry = { error: String((be && be.message) || be).slice(0, 200) }; }
+      sum.base = { skipped: baseDry.skipped, targets: baseDry.targets, batch: baseDry.batch, error: baseDry.error };
       sum.totalMs = Date.now() - t0;
       console.log('[sweep] ' + JSON.stringify(sum));
       res.status(200).json(Object.assign({ ok: true }, sum, {
         rows: plan.batch.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, itemName: r.itemName }; }),
-        skippedRows: plan.skippedFailLimit.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, itemName: r.itemName }; })
+        skippedRows: plan.skippedFailLimit.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, itemName: r.itemName }; }),
+        base: baseDry
       }));
       return;
     }
@@ -4048,11 +4175,23 @@ exports.materialSweepTest = async (req, res) => {
       catch (fe) { console.error('[sweep] 실패 횟수 기록 실패(무시): ' + fe); }
     }
     sum.counts = materialSuggest.summarizeSweep(results);
+    // 2-다: 품목 쪽이 끝난 뒤 남은 시간 안에서 원자재마스터 기초 원료(별도 최대 N줄). 여기서 오류가 나도 품목 쪽 결과는 그대로 둔다.
+    let baseRows = [];
+    try {
+      const b = await runBaseSweep_({ readClient: readClient, writeClient: writeClient, today: today, sweepOpts: sweepOpts, opts: opts,
+        deadlineMs: deadlineMs, ai: materialSuggest.makeAiCaller(provider, fetch, process.env) });
+      baseRows = b.rows || [];
+      sum.base = { skipped: b.skipped, targets: b.targets, batch: b.batch, skippedFailLimit: b.skippedFailLimit, remaining: b.remaining, counts: b.counts };
+    } catch (be) {
+      sum.base = { error: String((be && be.message) || be).slice(0, 200) };
+      console.error('[sweep] 기초 원료 부분 오류(품목 쪽 결과는 그대로): ' + sum.base.error);
+    }
     sum.totalMs = Date.now() - t0;
-    if (plan.batch.length > 0) {
+    if (plan.batch.length > 0 || baseRows.length > 0) {
       try {
         await firestore.collection(SWEEP_RUNS).doc('material_' + sum.startedAt + '_' + runId).set(Object.assign({}, sum, {
-          rows: results.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, status: r.status, why: r.why || null }; })
+          rows: results.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, status: r.status, why: r.why || null }; }),
+          baseRows: baseRows
         }));
       } catch (he) { console.error('[sweep] 회차 기록 실패(무시): ' + he); }
     }

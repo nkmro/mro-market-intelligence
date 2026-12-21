@@ -6018,6 +6018,8 @@ function collectMarketPrices() {
         { name: 'MRO 워크허브' });
     } catch (e) { Logger.log('알림 메일 실패: ' + e); }
   }
+  // 2026-12-21 2-다: AI 실패 하루 요약 메일(하루 1번 — 시세 수집 결과와 별개. 여기서 오류가 나도 시세 수집에는 영향 없음)
+  try { mpAiFailDigest_(); } catch (e) { Logger.log('AI 실패 요약 확인 오류: ' + e); }
 }
 
 function mpClearRetry_() {
@@ -6156,4 +6158,222 @@ function mpApplyTidyReview() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ===== 시황 리포트 2-다: 원자재마스터 기초 원료 F·G·H (2026-12-21, 설계서 v1.9 §6-2) =====
+// F 기초원료(1·2순위, 쉼표) · G 계열(5개 중 하나) · H 기초원료상태(AI제안 / 해당 없음 / AI 실패 — "확정" 없음, 리포트는 AI제안을 바로 씀).
+// 새 원자재는 Cloud Run 15분 점검(materialSweepTest → runBaseSweep_)이 자동으로 채운다. 아래 편집기 도구는 지금 있는 줄을
+// 처음 한 번 채울 때(그리고 7단계 후보 보충 때 H를 지운 줄을 다시 물을 때) 쓴다.
+// 아래 mpBase*_ 함수 5개는 cloud-run/mro-functions/lib/baseMaterial.js와 같은 규칙의 복사본 — 시험(base_material_tests.js P그룹)이
+// 두 쪽 결과가 글자까지 같은지 확인한다.
+const MP_BASE_HEAD_ = ['기초원료', '계열', '기초원료상태'];
+const MP_BASE_FAMILIES_ = ['수지', '용제·화학', '금속', '기초 화학품', '목재·천연물'];
+const MP_BASE_STATUS_ = { SUGGESTED: 'AI제안', NONE: '해당 없음', FAILED: 'AI 실패' };
+
+function mpBaseText_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+function mpBaseKey_(s) { return mpBaseText_(s).replace(/\s+/g, ''); }
+
+function mpBaseCandidates_(srcRows) {
+  const out = [], seen = {};
+  (srcRows || []).forEach(function (r) {
+    r = r || [];
+    const name = mpBaseText_(r[0]);
+    if (!name || mpBaseText_(r[12]).toUpperCase() !== 'Y') return;
+    if (seen[mpBaseKey_(name)]) return;
+    seen[mpBaseKey_(name)] = true;
+    out.push(name);
+  });
+  return out;
+}
+
+function mpPickBaseTargets_(rawRows) {
+  const list = [];
+  (rawRows || []).forEach(function (r, i) {
+    r = r || [];
+    const code = mpBaseText_(r[0]), name = mpBaseText_(r[1]);
+    if (!code || !name || mpBaseText_(r[3]) !== '활성') return;
+    const h = mpBaseText_(r[7]);
+    if (h !== '' && h !== MP_BASE_STATUS_.FAILED) return;
+    list.push({ code: code, name: name, rowNumber: i + 2, prevStatus: h });
+  });
+  return list;
+}
+
+function mpBasePrompt_(name, candidates) {
+  return '당신은 산업용 소모품(MRO) 원가를 분석하는 사람입니다.\n'
+    + '아래 [원자재]를 만드는 데 원가 비중이 큰 기초 원료를 [후보 목록] 안에서만 고르세요.\n\n'
+    + '규칙\n'
+    + '1. 후보 목록에 있는 이름을 글자 그대로만 씁니다. 목록에 없는 이름은 쓰지 않습니다.\n'
+    + '2. 원가 비중이 큰 순서로 최대 2개(1순위, 2순위)만 고릅니다. 맞는 후보가 없으면 빈 목록 []으로 둡니다.\n'
+    + '3. [원자재] 자기 자신(규격만 다른 같은 물질 포함)은 기초 원료가 아닙니다.\n'
+    + '4. 계열은 다음 5개 중 하나만 씁니다: ' + MP_BASE_FAMILIES_.join(', ') + '\n'
+    + '5. 설명 없이 JSON 한 줄만 답합니다. 예: {"bases":["나프타","프로필렌"],"family":"수지"}\n\n'
+    + '[원자재]\n' + mpBaseText_(name) + '\n\n'
+    + '[후보 목록]\n' + (candidates || []).join(', ');
+}
+
+function mpBaseParse_(text, name, candidates) {
+  if (!text) return { ok: false, why: 'EMPTY' };
+  let p;
+  try {
+    const m = /\{[\s\S]*\}/.exec(String(text).replace(/```json|```/g, ''));
+    p = m ? JSON.parse(m[0]) : null;
+  } catch (e) { p = null; }
+  if (!p || typeof p !== 'object') return { ok: false, why: 'NOT_JSON' };
+  const family = mpBaseText_(p.family);
+  if (MP_BASE_FAMILIES_.indexOf(family) < 0) return { ok: false, why: 'BAD_FAMILY' };
+  let raw = p.bases;
+  if (typeof raw === 'string') raw = raw.split(',');
+  if (!Array.isArray(raw)) return { ok: false, why: 'BAD_BASES' };
+  const byKey = {};
+  (candidates || []).forEach(function (c) { byKey[mpBaseKey_(c)] = c; });
+  const self = mpBaseKey_(name), bases = [], seen = {};
+  raw.forEach(function (b) {
+    const k = mpBaseKey_(b);
+    if (!k || k === self || seen[k] || !byKey[k]) return;
+    seen[k] = true;
+    bases.push(byKey[k]);
+  });
+  const two = bases.slice(0, 2);
+  return { ok: true, status: two.length ? MP_BASE_STATUS_.SUGGESTED : MP_BASE_STATUS_.NONE, bases: two, family: family };
+}
+
+function mpBaseWriteValues_(parsed) {
+  if (!parsed || !parsed.ok) return ['', '', MP_BASE_STATUS_.FAILED];
+  return [parsed.bases.join(', '), parsed.family, parsed.status];
+}
+
+// 편집기에서 ▶실행. 대상 = 코드 있음·D=활성·H가 빈칸 또는 "AI 실패". AI제안·해당 없음 줄은 건드리지 않는다(다시 묻고 싶으면 H를 지움).
+// AI 호출 중에는 잠금 없음 → 쓸 때만 스크립트 잠금 + 원자재마스터 공용 잠금(Cloud Run·앱과 같은 Firestore 잠금) 안에서
+// 다시 읽어 같은 코드·같은 이름·H가 여전히 빈칸/AI 실패인 줄에만 쓴다. Firestore 실패 기록은 남기지 않는다(15분 점검만 셈).
+function mpFillBaseMaterials() {
+  const ss = getSS_();
+  const sh = ss.getSheetByName('원자재마스터'), src = ss.getSheetByName(MP_SRC_SHEET_);
+  if (!sh || !src) throw new Error('「원자재마스터」 또는 「' + MP_SRC_SHEET_ + '」 시트가 없음');
+  const head = sh.getRange(1, 6, 1, 3).getValues()[0].map(mpBaseText_);
+  if (head.every(function (v) { return !v; })) {
+    sh.getRange(1, 6, 1, 3).setValues([MP_BASE_HEAD_]).setFontWeight('bold');
+  } else if (head.join('|') !== MP_BASE_HEAD_.join('|')) {
+    Logger.log('멈춤: 원자재마스터 F1~H1에 다른 값이 있음(' + head.join(' / ') + ') — 아무것도 바꾸지 않았습니다.');
+    return;
+  }
+  const cands = mpBaseCandidates_(src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), 13).getValues());
+  if (!cands.length) { Logger.log('멈춤: 「' + MP_SRC_SHEET_ + '」에 사용=Y 원자재가 없음'); return; }
+  const targets = mpPickBaseTargets_(sh.getDataRange().getValues().slice(1));
+  if (!targets.length) { Logger.log('할 일 없음: H가 빈칸이거나 "AI 실패"인 활성 원자재가 없습니다.'); return; }
+
+  const ai = callAIBatch_(targets.map(function (t) { return mpBasePrompt_(t.name, cands); }), new Date().getTime() + 4 * 60 * 1000);
+  const parsed = targets.map(function (t, i) { return ai.texts[i] ? mpBaseParse_(ai.texts[i], t.name, cands) : { ok: false, why: 'EMPTY' }; });
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) { Logger.log('멈춤: 다른 작업이 스크립트 잠금을 쓰는 중 — 잠시 뒤 다시 실행해 주세요(아무것도 안 씀).'); return; }
+  const holder = 'mpFillBase-' + Utilities.getUuid();
+  const fsLock = acquireRawMaterialFsLock_(holder, 10000);
+  const cnt = { 'AI제안': 0, '해당 없음': 0, 'AI 실패': 0, '건너뜀': 0 };
+  const noneList = [], failList = [], skipList = [];
+  try {
+    if (fsLock === 'timeout') { Logger.log('멈춤: 원자재마스터 공용 잠금을 10초 안에 못 잡음(앱이 새 원자재를 쓰는 중) — 잠시 뒤 다시 실행해 주세요(아무것도 안 씀).'); return; }
+    const now = sh.getDataRange().getValues();
+    targets.forEach(function (t, i) {
+      let idx = -1;
+      for (let j = 1; j < now.length; j++) { if (mpBaseText_(now[j][0]) === t.code) { idx = j; break; } }
+      const cur = idx >= 0 ? now[idx] : null;
+      if (!cur || mpBaseText_(cur[1]) !== t.name || mpBaseText_(cur[3]) !== '활성' || (mpBaseText_(cur[7]) !== '' && mpBaseText_(cur[7]) !== MP_BASE_STATUS_.FAILED)) {
+        cnt['건너뜀']++; skipList.push(t.code + ' ' + t.name); return;
+      }
+      const vals = mpBaseWriteValues_(parsed[i]);
+      sh.getRange(idx + 1, 6, 1, 3).setValues([vals]);
+      cnt[vals[2]]++;
+      if (vals[2] === MP_BASE_STATUS_.NONE) noneList.push(t.code + ' ' + t.name + '(' + vals[1] + ')');
+      if (vals[2] === MP_BASE_STATUS_.FAILED) failList.push(t.code + ' ' + t.name + '(' + (parsed[i].why || '') + ')');
+    });
+  } finally {
+    lock.releaseLock();
+    if (fsLock === 'acquired') releaseRawMaterialFsLock_(holder);
+  }
+  Logger.log('기초 원료 채우기: 대상 ' + targets.length + '줄, AI 질문 ' + ai.processedCount + '건 → AI제안 ' + cnt['AI제안'] + ' · 해당 없음 ' + cnt['해당 없음']
+    + ' · AI 실패 ' + cnt['AI 실패'] + ' · 건너뜀(그새 바뀜) ' + cnt['건너뜀'] + (fsLock === 'error' ? ' (공용 잠금 접속 실패 — 스크립트 잠금만으로 진행)' : ''));
+  if (noneList.length) Logger.log('해당 없음: ' + noneList.join(', '));
+  if (failList.length) Logger.log('AI 실패(다시 실행하면 이 줄만 다시 물음): ' + failList.join(', '));
+  if (skipList.length) Logger.log('건너뜀: ' + skipList.join(', '));
+}
+
+// ===== AI 실패 하루 요약 메일 (2026-12-21, 설계서 v1.9 §6-3) =====
+// 대상 2가지: ① 주원자재 — 품목마스터 A·B·C 있고 F 빈칸이고 **G(상태)=활성**(15분 점검 대상 조건 + 활성만 — 점검은 비활성도
+//               다시 묻지만, 리포트에 안 쓰이는 비활성 품목을 매일 메일에 올리지 않게. 같은 A는 첫 줄만)
+//            ② 기초 원료 — 원자재마스터 D=활성 · H="AI 실패"
+// "하루 넘게": 그 줄의 어제(서울) 실패 기록이 Firestore에 있고(materialSweepFails/{어제}_id:{자재코드}, baseMaterialSweepFails/{어제}_{원자재코드}),
+//   그 기록의 첫 실패 시각(firstAtMs)이 지금보다 24시간 넘게 전. 첫 실패 시각이 없는 옛 기록은 그 날짜 0시로 본다.
+// 하루 1번(collectMarketPrices 끝에서 부름 — 매일 2시. 시세 수집이 실패해도 끝까지 와서 부름: 수집 오류는 try 안에서 잡혀
+//   problems로만 남고, 함수를 일찍 끝내는 곳은 "이미 진행 중이라 건너뜀" 하나뿐 — 그때는 진행 중인 실행이 부름).
+// 해당 줄이 1개라도 있을 때만 메일. "오늘 확인함" 표시는 확인이 끝났을 때(0개) 또는 메일을 보낸 뒤에만 남긴다 —
+// Firestore를 못 읽거나 메일이 실패하면 표시 없이 끝내 같은 날 다음 실행(시세 수집 재시도)에서 다시 시도.
+const MP_AIFAIL_DAY_PROP_ = 'MP_AIFAIL_MAIL_DAY';
+const MP_AIFAIL_MAX_ = 200; // 한쪽당 확인하는 최대 줄 수(Cloud Run SWEEP_FAIL_LOOKUP_MAX와 같음)
+
+function mpAiFailDigest_(nowMs) {
+  nowMs = nowMs || new Date().getTime();
+  const props = PropertiesService.getScriptProperties();
+  const today = Utilities.formatDate(new Date(nowMs), 'Asia/Seoul', 'yyyy-MM-dd');
+  if (props.getProperty(MP_AIFAIL_DAY_PROP_) === today) return { skipped: 'DONE_TODAY' };
+  const yday = Utilities.formatDate(new Date(nowMs - 24 * 60 * 60 * 1000), 'Asia/Seoul', 'yyyy-MM-dd');
+  const ss = getSS_();
+
+  const items = [], seenA = {};
+  ss.getSheetByName('품목마스터').getDataRange().getValues().slice(1).forEach(function (r) {
+    const a = mpBaseText_(r[0]);
+    if (!a || !mpBaseText_(r[1]) || !mpBaseText_(r[2]) || mpBaseText_(r[5]) !== '' || mpBaseText_(r[6]) !== '활성' || seenA[a]) return;
+    seenA[a] = true;
+    items.push({ label: mpBaseText_(r[2]) + ' (' + a + ')', doc: 'materialSweepFails/' + yday + '_id:' + encodeURIComponent(a).slice(0, 400) });
+  });
+  const bases = [];
+  ss.getSheetByName('원자재마스터').getDataRange().getValues().slice(1).forEach(function (r) {
+    const code = mpBaseText_(r[0]);
+    if (!code || mpBaseText_(r[3]) !== '활성' || mpBaseText_(r[7]) !== MP_BASE_STATUS_.FAILED) return;
+    bases.push({ label: mpBaseText_(r[1]) + ' (' + code + ')', doc: 'baseMaterialSweepFails/' + yday + '_' + code });
+  });
+
+  const check = items.slice(0, MP_AIFAIL_MAX_).concat(bases.slice(0, MP_AIFAIL_MAX_));
+  const old = mpAiFailOld_(check.map(function (x) { return x.doc; }), nowMs, yday);
+  if (old.error) { Logger.log('AI 실패 요약: Firestore 확인 실패(' + old.error + ') — 메일 없이 다음 실행에서 다시 확인'); return { error: old.error }; }
+  const oldItems = items.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[i]; });
+  const oldBases = bases.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[Math.min(items.length, MP_AIFAIL_MAX_) + i]; });
+  const n = oldItems.length + oldBases.length;
+  Logger.log('AI 실패 요약: 하루 넘게 남은 줄 ' + n + '개(주원자재 ' + oldItems.length + ' · 기초 원료 ' + oldBases.length + ')');
+  if (!n) { props.setProperty(MP_AIFAIL_DAY_PROP_, today); return { sent: false, items: 0, bases: 0 }; }
+  const list = function (arr) { return arr.slice(0, 20).map(function (x) { return '- ' + x.label; }).join('\n') + (arr.length > 20 ? '\n- … 외 ' + (arr.length - 20) + '개' : ''); };
+  const body = 'AI 실패가 하루 넘게 남은 줄입니다. 15분 점검이 계속 다시 묻고 있어 저절로 채워질 수도 있습니다.\n\n'
+    + (oldItems.length ? '■ 주원자재(품목마스터 F칸 빈칸) ' + oldItems.length + '개\n' + list(oldItems) + '\n\n' : '')
+    + (oldBases.length ? '■ 기초 원료(원자재마스터 H열 "AI 실패") ' + oldBases.length + '개\n' + list(oldBases) + '\n\n' : '')
+    + '같은 줄이 며칠째 남으면 품목명·원자재명이 AI가 알아보기 어려운 이름인지 봐 주세요. 직접 채워도 됩니다(주원자재는 F칸, 기초 원료는 F·G칸과 H="AI제안").\n'
+    + '이 메일은 하루 1번(새벽 시세 수집 뒤), 해당 줄이 있을 때만 갑니다.';
+  try {
+    MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] AI 실패가 하루 넘게 남은 줄 ' + n + '개 (주원자재 ' + oldItems.length + '개 · 기초 원료 ' + oldBases.length + '개)', body, { name: 'MRO 워크허브' });
+  } catch (e) { Logger.log('AI 실패 요약 메일 실패(오늘 확인 표시 안 남김 — 다음 실행에서 다시): ' + e); return { sent: false, error: String(e) }; }
+  props.setProperty(MP_AIFAIL_DAY_PROP_, today);
+  return { sent: true, items: oldItems.length, bases: oldBases.length };
+}
+
+// 문서들을 한꺼번에 읽어 "첫 실패가 24시간 넘게 전"인지. 반환 { flags:[true/false...] } | { error }
+function mpAiFailOld_(docs, nowMs, ydayStr) {
+  if (!docs.length) return { flags: [] };
+  const base = 'https://firestore.googleapis.com/v1/projects/' + GCP_PROJECT_ID + '/databases/(default)/documents/';
+  const headers = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  const reqs = docs.map(function (d) {
+    const i = d.indexOf('/');
+    return { url: base + d.slice(0, i) + '/' + encodeURIComponent(d.slice(i + 1)), headers: headers, muteHttpExceptions: true };
+  });
+  const dayStart = new Date(ydayStr + 'T00:00:00+09:00').getTime();
+  const flags = [];
+  let resps;
+  try { resps = UrlFetchApp.fetchAll(reqs); } catch (e) { return { error: String(e).slice(0, 200) }; }
+  for (let i = 0; i < resps.length; i++) {
+    const code = resps[i].getResponseCode();
+    if (code === 404) { flags.push(false); continue; }
+    if (code !== 200) return { error: 'HTTP ' + code };
+    const f = (JSON.parse(resps[i].getContentText()).fields || {}).firstAtMs || {};
+    const first = Number(f.integerValue || f.doubleValue || 0) || dayStart;
+    flags.push(first <= nowMs - 24 * 60 * 60 * 1000);
+  }
+  return { flags: flags };
 }

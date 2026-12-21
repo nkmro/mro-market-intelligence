@@ -350,7 +350,7 @@ Code.gs(Apps Script)에는 대응 기능이 전혀 없는 완전 신규 기능�
 
 ## Firestore 컬렉션 전체 목록
 
-Cloud Run 함수들이 쓰는 Firestore 컬렉션 21개입니다(2026-11-13 `perfCloseMails`, 2026-11-17 `weeklySalesState`·`weeklySalesMails`, 2026-11-25 `confirmedSalesMails`, 2026-12-07 `stockPresalesMails`·`stockPresalesState` 추가)(전부 `mro-market-intelligence` 프로젝트, 기본 데이터베이스. 진단용 `firestoreTest`가 쓰는 `sessions_test`는 제외). **2026-11-10**: `cloud-run/mro-functions/index.js`·`lib/*.js`의 컬렉션 이름을 직접 대조해, 그동안 빠져 있던 7개(`issueMailRuns`·`issueMailDeliveries`·`authCodes`·`authRateLimits`·`materialRowClaims`·`sweepRuns`·`materialSweepFails`)를 추가하고 `writeLocks`·`writeIdempotency` 사용 함수를 갱신했습니다. 각 컬렉션의 문서 ID/필드 상세는 [`cloud-run/README.md`](./cloud-run/README.md)의 "Firestore 구조" 절 참고 — 여기서는 전체 목록과 용도만 한눈에 볼 수 있게 정리합니다.
+Cloud Run 함수들이 쓰는 Firestore 컬렉션 22개입니다(2026-11-13 `perfCloseMails`, 2026-11-17 `weeklySalesState`·`weeklySalesMails`, 2026-11-25 `confirmedSalesMails`, 2026-12-07 `stockPresalesMails`·`stockPresalesState`, 2026-12-21 `baseMaterialSweepFails` 추가)(전부 `mro-market-intelligence` 프로젝트, 기본 데이터베이스. 진단용 `firestoreTest`가 쓰는 `sessions_test`는 제외). **2026-11-10**: `cloud-run/mro-functions/index.js`·`lib/*.js`의 컬렉션 이름을 직접 대조해, 그동안 빠져 있던 7개(`issueMailRuns`·`issueMailDeliveries`·`authCodes`·`authRateLimits`·`materialRowClaims`·`sweepRuns`·`materialSweepFails`)를 추가하고 `writeLocks`·`writeIdempotency` 사용 함수를 갱신했습니다. 각 컬렉션의 문서 ID/필드 상세는 [`cloud-run/README.md`](./cloud-run/README.md)의 "Firestore 구조" 절 참고 — 여기서는 전체 목록과 용도만 한눈에 볼 수 있게 정리합니다.
 
 | 컬렉션 | 문서 ID | 쓰는 함수 | 용도 |
 |---|---|---|---|
@@ -371,7 +371,8 @@ Cloud Run 함수들이 쓰는 Firestore 컬렉션 21개입니다(2026-11-13 `per
 | `perfCloseMails` | `{연도}_{팀}_{월}_{마감일}` (시험은 `test_{오늘}_…`) | `issueMailBatchTest`(맨 앞 성과평가 마감 메일 블록), `getPerformanceTest`(view=settings 최근 기록 1건 읽기) | 성과평가 월 마감 안내 메일 발송 기록(status done·partial·login_failed, 받은 사람 목록) — 같은 날 같은 달 1번 |
 | `weeklySalesState` | `latest` | `saveWeeklySalesTest`(4팀 완료 시 기록), `getWeeklySalesTest`(view=badge), `issueMailBatchTest` | 가장 최근 4팀 완료 주차(메뉴 NEW·결과 메일 대기 판단) |
 | `weeklySalesMails` | `result_{주차키}`, 알림 job 키(`remind_…`·`mremind_…`·`confirm_…`) | `issueMailBatchTest`(`runWeeklySalesMail_`) | 주간 실적 메일 발송 기록(같은 메일 두 번 안 보냄, 파일 없음 알림 1번) |
-| `materialSweepFails` | `{날짜}_{행키}` | `materialSweepTest` | 같은 품목 행의 하루 실패 횟수(설정 `원자재추천일일실패한도`, 기본 3 — 넘으면 그날 건너뜀) |
+| `materialSweepFails` | `{날짜}_{행키}` | `materialSweepTest`(기록), Apps Script `mpAiFailDigest_`(어제 문서 읽기) | 같은 품목 행의 하루 실패 횟수(설정 `원자재추천일일실패한도`, 기본 3 — 넘으면 그날 건너뜀). 2026-12-21부터 `firstAtMs`(그날 첫 실패 시각)도 저장 — AI 실패 하루 요약 메일이 씀 |
+| `baseMaterialSweepFails` | `{날짜}_{원자재코드}` | `materialSweepTest`(기록), Apps Script `mpAiFailDigest_`(어제 문서 읽기) | 원자재마스터 기초 원료(F·G·H) 줄의 하루 실패 횟수(2026-12-21 시황 리포트 2-다). 품목 쪽과 따로 세고 한도는 같은 설정 `원자재추천일일실패한도`. 필드 `count`·`firstAtMs`·`lastStatus` 등 |
 | `confirmedSalesMails` | `upload_{연도}_{월}_{팀}`·`done_{연도}_{월}_{팀}` | `saveWeeklySalesTest`(올림·모두 확정 때 예약), `issueMailBatchTest`(`runConfirmedMail_`) | 확정 실적 알림 메일 예약·발송 기록(위 "실적 관리(확정 실적) 구조" 절) |
 | `stockPresalesMails` | `lib/stockMail.js` `docId(kind, ym, team)` | `saveWeeklySalesTest`(올림 때 올림·재촉 예약, 모두 입력 완료 때 완료 예약), `issueMailBatchTest`(`runStockMail_`) | 재고·선매출 알림 메일(올림·기한 재촉·모두 완료) 예약·발송 기록 |
 | `stockPresalesState` | `finals` | `saveWeeklySalesTest`(`stockFinal`), `getWeeklySalesTest`(view=stock) | 팀별 마지막 최종 확정(임원 메뉴 NEW) |
