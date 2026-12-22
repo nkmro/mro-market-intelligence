@@ -52,11 +52,54 @@ function teamScopeAllows(role, viewerTeam, targetTeam, leadScope, authorRole) {
 // 품목의 주요원자재 태그를 바꾸면 그 시점 이전에 수집된 게시물이 소급 매칭되지 않도록 한다
 // (P.E.G#6000 9/9 프로필렌 게시물 소급노출 이슈 — Apps Script v88에서 이미 반영했으나, 실제
 // getFeed는 이 Cloud Run 경로를 타고 있어 무력화돼 있었음). 둘 다 없으면 이전과 동일하게 통과.
-function relatedActiveItems(post, allItems) {
+function relatedActiveItems(post, allItems, rawMap) {
+  // 2026-12-22 시황 리포트 4-가(설계서 v1.12 §4-1): I열 구분=`리포트` 게시물은 완전 일치 규칙(reportRelatedItems). 뉴스(I열 빈칸)는 아래 그대로(부분 일치).
+  if (post && post.kind === REPORT_KIND) return reportRelatedItems(post, allItems, rawMap);
   return allItems.filter(function (it) {
     const materialMatch = String(it.materials || '').indexOf(post.materialName) !== -1;
     const statusActive = it.status === '활성';
     if (!(materialMatch && statusActive)) return false;
+    const registeredMs = sheetSerialToMs(it.registeredAtRaw);
+    const materialsUpdatedMs = sheetSerialToMs(it.materialsUpdatedAtRaw);
+    const cutoffMs = materialsUpdatedMs !== null ? materialsUpdatedMs : registeredMs;
+    if (cutoffMs === null) return true;
+    return sheetSerialToMs(post.createdAtRaw) >= cutoffMs;
+  });
+}
+
+// ───── 2026-12-22 시황 리포트 4-가: 리포트 게시물 ↔ 품목 연결(완전 일치, 설계서 v1.12 §4-1·6-5) ─────
+// 품목의 주원자재 = 품목마스터 F열의 첫 번째 이름(쉼표 앞, 앞뒤 공백 제거 — 8단계 정리 전엔 2개인 품목이 있음).
+// rawMap = { 원자재명: { price: 원자재마스터 I열(시세) 값, bases: [F열 기초 원료 1·2순위] } } (rawMaterialLinkMap으로 만듦)
+//   ① 주원자재 게시물: 주원자재 == 게시물 원자재명 이고 그 원자재의 시세 칸에 이름이 있음(빈칸·없음·AI 실패가 아님)
+//   ② 기초 원료 게시물: 주원자재의 시세 칸에 이름이 없고(빈칸·없음·AI 실패) 기초 원료 1순위 == 게시물 원자재명
+// 활성 품목만, cutoff(원자재수정일 또는 등록일 이후 게시물만)는 뉴스와 같다. rawMap이 없으면 연결 없음([]).
+const REPORT_KIND = '리포트';
+const NO_PRICE = { '': true, '없음': true, 'AI 실패': true };
+function trim_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+function mainMaterial(materials) { return trim_(String(materials === undefined || materials === null ? '' : materials).split(',')[0]); }
+// 원자재마스터 A2:I 행 → rawMap
+function rawMaterialLinkMap(rawRows) {
+  const map = {};
+  (rawRows || []).forEach(function (r) {
+    r = r || [];
+    const name = trim_(r[1]);
+    if (!name || map[name]) return;
+    map[name] = { price: trim_(r[8]), bases: String(r[5] === undefined || r[5] === null ? '' : r[5]).split(',').map(trim_).filter(Boolean) };
+  });
+  return map;
+}
+function reportRelatedItems(post, allItems, rawMap) {
+  if (!rawMap) return [];
+  const name = trim_(post.materialName);
+  if (!name) return [];
+  return (allItems || []).filter(function (it) {
+    if (it.status !== '활성') return false;
+    const main = mainMaterial(it.materials);
+    const m = rawMap[main];
+    if (!main || !m) return false;
+    const hasPrice = !NO_PRICE[m.price];
+    const linked = hasPrice ? main === name : (m.bases[0] || '') === name;
+    if (!linked) return false;
     const registeredMs = sheetSerialToMs(it.registeredAtRaw);
     const materialsUpdatedMs = sheetSerialToMs(it.materialsUpdatedAtRaw);
     const cutoffMs = materialsUpdatedMs !== null ? materialsUpdatedMs : registeredMs;
@@ -332,6 +375,9 @@ module.exports = {
   sheetSerialToMs,
   teamScopeAllows,
   relatedActiveItems,
+  reportRelatedItems,
+  rawMaterialLinkMap,
+  mainMaterial,
   buildTeamByEmail,
   findViewer,
   groupCommentsByPost,

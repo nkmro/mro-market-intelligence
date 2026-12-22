@@ -427,7 +427,7 @@ const SHEET_POST_NAME = '시황게시물';
 const SHEET_ITEM_NAME = '품목마스터';
 const SHEET_COMMENT_NAME = '댓글';
 const POLL_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L'); // 2026-11-18: L열 겸임팀까지(rowsToUsers teams)
-const POLL_POST_RANGE = encodeURIComponent(SHEET_POST_NAME + '!A2:H');
+const POLL_POST_RANGE = encodeURIComponent(SHEET_POST_NAME + '!A2:J'); // 2026-12-22 4-가: I열 구분·J열 공개까지(준비 중 리포트를 rowsToPosts가 뺌)
 // 2026-09-28: A2:H → A2:I (I열 원자재수정일을 feedEngine.relatedActiveItems cutoff에 쓰기 위함)
 const POLL_ITEM_RANGE = encodeURIComponent(SHEET_ITEM_NAME + '!A2:I');
 const POLL_COMMENT_RANGE = encodeURIComponent(SHEET_COMMENT_NAME + '!A2:I');

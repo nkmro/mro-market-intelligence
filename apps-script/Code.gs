@@ -1732,7 +1732,7 @@ isRetry: true
 // v19: 이번 실행의 신규 후보들끼리뿐 아니라, 최근 게시된 기존 시황게시물 제목과도 비교해 재보도 중복을 막는다.
 const postDataForDedup = postSheet.getDataRange().getValues();
 const recentPostedTitles = postDataForDedup.slice(1)
-.filter(r => r[0] && r[7] && (scriptStartTime_ - new Date(r[7]).getTime()) <= settings.maxArticleAgeDays * 24 * 60 * 60 * 1000)
+.filter(r => r[0] && r[7] && String(r[8] || '').trim() !== '리포트' && (scriptStartTime_ - new Date(r[7]).getTime()) <= settings.maxArticleAgeDays * 24 * 60 * 60 * 1000) // 2026-12-22 4-가: 리포트 게시물(I열)은 뉴스 중복 비교에서 뺌
 .map(r => ({ code: r[1], title: r[3], summary: r[4] }));
 const dedupedCandidates = [...recentPostedTitles];
 const newCandidates = [];
@@ -1858,7 +1858,7 @@ return new Date(b.c.pubDate).getTime() - new Date(a.c.pubDate).getTime();
 // 다시 읽지 않고, 비교 기간(설정 시트 '유사게시물비교기간', 기본 3일)만 다르게 적용해 필터링한다.
 const similarPostCutoff = scriptStartTime_ - settings.similarPostCompareDays * 24 * 60 * 60 * 1000;
 const recentPostsForSimilarityCheck = postDataForDedup.slice(1)
-.filter(r => r[0] && r[7] && new Date(r[7]).getTime() >= similarPostCutoff)
+.filter(r => r[0] && r[7] && String(r[8] || '').trim() !== '리포트' && new Date(r[7]).getTime() >= similarPostCutoff) // 2026-12-22 4-가: 리포트 제외
 .map(r => ({ id: r[0], code: r[1], title: r[3], summary: r[4] }));
 
 // [1]번 탈락뉴스 보관 (2026-09-02): relevant:true였지만 실제로는 게시되지 않은 후보를 모아뒀다가
@@ -3264,6 +3264,7 @@ function findPost_(postId) {
 const data = getSheetValues_(SHEET_POST);
 
 for (let i = 1; i < data.length; i++) {
+if (isHiddenReportRow_(data[i])) continue; // 2026-12-22 4-가: 준비 중 리포트는 없는 게시물로(Cloud Run rowsToPosts와 같음)
 if (String(data[i][0]).trim() === String(postId).trim()) {
 return {
 id: data[i][0],
@@ -3619,6 +3620,7 @@ const result = [];
 
 for (let i = 1; i < data.length; i++) {
 const row = data[i];
+if (isHiddenReportRow_(row)) continue; // 2026-12-22 4-가: 준비 중 리포트는 피드·알림 등 모든 경로에서 뺌
 result.push({
 id: row[0],
 materialCode: row[1],
@@ -3627,10 +3629,48 @@ title: row[3],
 summary: row[4],
 link: row[5],
 pubDate: row[6],
-createdAt: row[7]
+createdAt: row[7],
+kind: String(row[8] === undefined || row[8] === null ? '' : row[8]).trim() // '' = 뉴스, '리포트'
 });
 }
 return result;
+}
+
+// ───── 2026-12-22 시황 리포트 4-가 (설계서 v1.12 §4-1·4-2) — Cloud Run lib/sheetsClient.js·feedEngine.js와 같은 규칙 ─────
+// 준비 중 리포트 = I열 구분 '리포트' + J열 공개가 '공개'가 아님 → getAllPosts_·findPost_에서 뺀다(관리자 포함 누구에게도 안 보임).
+function isHiddenReportRow_(row) {
+return String(row[8] === undefined || row[8] === null ? '' : row[8]).trim() === '리포트'
+&& String(row[9] === undefined || row[9] === null ? '' : row[9]).trim() !== '공개';
+}
+// 원자재마스터 A2:I 행 → { 원자재명: { price: I열, bases: [F열 1·2순위] } } (feedEngine.rawMaterialLinkMap과 같음)
+function rawMaterialLinkMap_(rawRows) {
+const map = {};
+(rawRows || []).forEach(function (r) {
+r = r || [];
+const name = String(r[1] === undefined || r[1] === null ? '' : r[1]).trim();
+if (!name || map[name]) return;
+map[name] = { price: String(r[8] === undefined || r[8] === null ? '' : r[8]).trim(),
+bases: String(r[5] === undefined || r[5] === null ? '' : r[5]).split(',').map(function (x) { return x.trim(); }).filter(Boolean) };
+});
+return map;
+}
+// 리포트 게시물 ↔ 품목 (완전 일치): 주원자재(F열 첫 번째) 시세 칸에 이름이 있으면 주원자재 == 게시물,
+// 없으면(빈칸·없음·AI 실패) 기초 원료 1순위 == 게시물. 활성·cutoff는 뉴스와 같다. rawMap이 없으면 [].
+function reportRelatedItems_(post, allItems, rawMap) {
+if (!rawMap) return [];
+const name = String(post.materialName === undefined || post.materialName === null ? '' : post.materialName).trim();
+if (!name) return [];
+const noPrice = { '': true, '없음': true, 'AI 실패': true };
+return (allItems || []).filter(function (it) {
+if (it.status !== '활성') return false;
+const main = String(it.materials === undefined || it.materials === null ? '' : it.materials).split(',')[0].trim();
+const m = rawMap[main];
+if (!main || !m) return false;
+const linked = !noPrice[m.price] ? main === name : (m.bases[0] || '') === name;
+if (!linked) return false;
+var cutoff = it.materialsUpdatedAt || it.registeredAt;
+return !cutoff || new Date(post.createdAt) >= new Date(cutoff);
+});
 }
 
 function getAllItems_() {
@@ -3689,7 +3729,9 @@ return String(s || '')
 .join(',');
 }
 
-function getRelatedItems_(post, allItems) {
+function getRelatedItems_(post, allItems, rawMap) {
+// 2026-12-22 4-가: 리포트 게시물(I열)은 완전 일치 규칙 — 뉴스(I열 빈칸)는 아래 그대로(부분 일치). 캐시는 뉴스만 씀.
+if (post && post.kind === '리포트') return reportRelatedItems_(post, allItems, rawMap);
 // [2026-08-06 성능 최적화] materialMatch/statusActive는 게시물의 materialName에만 의존하고
 // 개별 게시물(post)과는 무관하다(afterRegistration만 게시물별로 다름). handleGetFeed_/
 // handleGetNotifications_가 게시물 전체를 순회하며 매번 이 함수를 부르기 때문에, 예전 방식은

@@ -49,9 +49,18 @@ function rowsToUsers(rows) {
   });
 }
 
-// 시황게시물 (!A2:H) : id,materialCode,materialName,title,summary,link,pubDate,createdAt(H)
+// 시황게시물 (!A2:J) : id,materialCode,materialName,title,summary,link,pubDate,createdAt(H),구분(I),공개(J)
+// 2026-12-22 시황 리포트 4-가(설계서 v1.12 §4-2): I열 구분=`리포트`이고 J열 공개가 `공개`가 아닌 게시물(준비 중 리포트)은
+//   여기서 빼서 돌려준다 → 이 함수를 쓰는 모든 경로(피드·알림·리마인더·푸시·게시물 조회·댓글·이슈 댓글 메일 등)에서 누구에게도 안 보임
+//   (관리자 확인은 5단계 리포트 화면이 따로 읽음). I열이 빈칸인 뉴스 게시물은 예전과 똑같다.
+const REPORT_KIND = '리포트';
+const REPORT_OPEN = '공개';
+function isHiddenReportRow(row) {
+  return String(row[8] === undefined || row[8] === null ? '' : row[8]).trim() === REPORT_KIND
+    && String(row[9] === undefined || row[9] === null ? '' : row[9]).trim() !== REPORT_OPEN;
+}
 function rowsToPosts(rows) {
-  return rows.map(function (row) {
+  return rows.filter(function (row) { return !isHiddenReportRow(row); }).map(function (row) {
     return {
       id: row[0],
       materialCode: row[1],
@@ -60,7 +69,8 @@ function rowsToPosts(rows) {
       summary: row[4],
       link: row[5],
       pubDate: row[6],
-      createdAtRaw: row[7]
+      createdAtRaw: row[7],
+      kind: String(row[8] === undefined || row[8] === null ? '' : row[8]).trim() // '' = 뉴스, '리포트'
     };
   });
 }
@@ -129,6 +139,8 @@ module.exports = {
   batchGetValues,
   rowsToUsers,
   rowsToPosts,
+  isHiddenReportRow,
+  REPORT_KIND,
   rowsToItems,
   rowsToComments,
   rowsToCustomers,
