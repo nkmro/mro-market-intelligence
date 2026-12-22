@@ -6,6 +6,7 @@
 //   W그룹: index.js materialSweepTest를 그대로 실행 — 품목 10줄 + 원자재마스터 별도 10줄, baseMaterialSweepFails 키, 재확인, 잠금
 //   D그룹: Code.gs mpAiFailDigest_ — 하루 넘게·0개면 안 보냄·합산 개수·하루 1번·Firestore 오류
 //   F그룹: Code.gs mpFillBaseMaterials(편집기 도구)
+//   M그룹(2026-12-22 2-마): lib/priceName.js + index.js 시세 칸(원자재마스터 I열) — 같은 이름 바로·AI 최대 N줄·재확인·실패 키 · Code.gs 요약 메일 ③④
 // 실행: (cloud-run/mro-functions 폴더에서) node tests/base_material_tests.js
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = path.resolve(__dirname, '..');
@@ -14,6 +15,7 @@ const code = fs.readFileSync(path.join(repo, 'apps-script', 'Code.gs'), 'utf8');
 const bm = require(path.join(dir, 'lib', 'baseMaterial.js'));
 const ms = require(path.join(dir, 'lib', 'materialSuggest.js'));
 const rc = require(path.join(dir, 'lib', 'rowClaim.js'));
+const pn = require(path.join(dir, 'lib', 'priceName.js'));
 
 let failures = 0, passes = 0;
 function check(name, cond, extra) {
@@ -150,7 +152,8 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
           const ranges = u.split('?')[1].split('&').filter(p => p.startsWith('ranges=')).map(p => p.slice(7));
           return { data: { valueRanges: ranges.map(r => {
             if (r.startsWith('설정!')) return { values: st.settings };
-            if (r === '원자재마스터!A1:H') { st.baseReads++; if (st.hooks.beforeBaseRead) st.hooks.beforeBaseRead(st); return { values: [st.header || HEADER].concat(st.raw) }; }
+            if (r === '원자재마스터!A1:H') { st.baseReads++; if (st.hooks.beforeBaseRead) st.hooks.beforeBaseRead(st); return { values: [(st.header || HEADER).slice(0, 8)].concat(st.raw.map(x => x.slice(0, 8))) }; }
+            if (r === '원자재마스터!A1:I') { st.priceReads = (st.priceReads || 0) + 1; if (st.hooks.beforePriceRead) st.hooks.beforePriceRead(st); return { values: [st.header || HEADER].concat(st.raw) }; }
             if (r === '시황-출처!A2:M') return { values: st.src };
             throw new Error('unexpected batchGet range ' + r);
           }) } };
@@ -163,6 +166,8 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
           data.data.forEach(d => {
             let m = d.range.match(/^품목마스터!([A-I])(\d+)$/);
             if (m) { const r = +m[2] - 2; while (st.items.length <= r) st.items.push([]); st.items[r][colIdx(m[1])] = d.values[0][0]; return; }
+            m = d.range.match(/^원자재마스터!I(\d+)$/);
+            if (m) { const r = +m[1] - 2; if (r < 0) { st.header = (st.header || HEADER).slice(); st.header[8] = d.values[0][0]; } else st.raw[r][8] = d.values[0][0]; return; }
             m = d.range.match(/^원자재마스터!F(\d+):H(\d+)$/);
             if (!m || m[1] !== m[2]) throw new Error('범위 이상 ' + d.range);
             const r = +m[1] - 2; d.values[0].forEach((v, k) => { st.raw[r][5 + k] = v; });
@@ -179,12 +184,18 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
     const fs_ = o.fs || makeFakeFirestore();
     const sh = makeSheets(o);
     if (o.header) sh.header = o.header;
-    const env = { fs: fs_, sh, logs: [], ai: [], baseAi: [] };
+    const env = { fs: fs_, sh, logs: [], ai: [], baseAi: [], priceAi: [] };
     const fakeFetch = async (url, init) => {
       const p = JSON.parse(init.body).messages[0].content;
       const item = (/\[품목명\]\n(.+)/.exec(p) || [])[1];
       const base = (/\[원자재\]\n(.+)/.exec(p) || [])[1];
       await sleep(5);
+      if (p.includes('같은 물질의 시세를')) { // 2-마 시세 질문 — 답이 없으면 빈 목록(→ "없음")
+        env.priceAi.push(base);
+        const a = (o.priceAnswers || {})[base];
+        if (a && a.fail) return { status: 500, json: async () => ({}) };
+        return { status: 200, json: async () => ({ choices: [{ message: { content: a || '{"prices":[]}' } }] }) };
+      }
       if (item) { env.ai.push(item); return { status: 200, json: async () => ({ choices: [{ message: { content: J({ materials: [{ isNew: false, korean: '고무', keyword: '고무' }] }) } }] }) }; }
       env.baseAi.push(base);
       const a = (o.baseAnswers || {})[base];
@@ -201,7 +212,8 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
     vm.runInNewContext(fs.readFileSync(path.join(dir, 'index.js'), 'utf8'), ctx);
     const res = out => ({ set() {}, status: c => ({ json: x => { out.httpStatus = c; Object.assign(out, x); }, send() { out.httpStatus = c; } }) });
     env.sweep = async body => { const out = {}; await mod.exports.materialSweepTest({ method: 'POST', headers: {}, body: body || {} }, res(out)); return out; };
-    env.baseWrites = () => sh.requests.filter(q => q.url.endsWith('/values:batchUpdate') && q.data.data.some(d => d.range.startsWith('원자재마스터!')));
+    env.baseWrites = () => sh.requests.filter(q => q.url.endsWith('/values:batchUpdate') && q.data.data.some(d => /^원자재마스터!F/.test(d.range)));
+    env.priceWrites = () => sh.requests.filter(q => q.url.endsWith('/values:batchUpdate') && q.data.data.some(d => /^원자재마스터!I/.test(d.range)));
     return env;
   }
   const ITEM_OK = ['A1', '고객', '기존품목', '박', '동부', '고무', '활성', 46000, ''];
@@ -220,9 +232,9 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
   e = makeEnv({ items: [ITEM_OK], raw: [R('RM001', '폴리에틸렌'), R('RM002', 'PVC', 'AI제안', '카바이드, 나프타', '수지'), R('RM003', '알루미늄'), R('RM031', 'VCI 방청제')], baseAnswers: ANS3 });
   r = await e.sweep();
   const raw = e.sh.raw;
-  check('W2 폴리에틸렌 → F=나프타(에틸렌은 후보에 없어 버림) G=수지 H=AI제안', J(raw[0].slice(5)) === J(['나프타', '수지', 'AI제안']), raw[0]);
-  check('W3 알루미늄 → F 빈칸 G=금속 H=해당 없음 · VCI 방청제(AI 응답 실패) → F·G 빈칸 H=AI 실패', J(raw[2].slice(5)) === J(['', '금속', '해당 없음']) && J(raw[3].slice(5)) === J(['', '', 'AI 실패']), [raw[2], raw[3]]);
-  check('W4 이미 AI제안인 PVC는 AI에 안 묻고 그대로', !e.baseAi.includes('PVC') && J(raw[1].slice(5)) === J(['카바이드, 나프타', '수지', 'AI제안']));
+  check('W2 폴리에틸렌 → F=나프타(에틸렌은 후보에 없어 버림) G=수지 H=AI제안', J(raw[0].slice(5, 8)) === J(['나프타', '수지', 'AI제안']), raw[0]);
+  check('W3 알루미늄 → F 빈칸 G=금속 H=해당 없음 · VCI 방청제(AI 응답 실패) → F·G 빈칸 H=AI 실패', J(raw[2].slice(5, 8)) === J(['', '금속', '해당 없음']) && J(raw[3].slice(5, 8)) === J(['', '', 'AI 실패']), [raw[2], raw[3]]);
+  check('W4 이미 AI제안인 PVC는 AI에 안 묻고 그대로', !e.baseAi.includes('PVC') && J(raw[1].slice(5, 8)) === J(['카바이드, 나프타', '수지', 'AI제안']));
   check('W5 회차 요약: base = 대상 3·처리 3·결과 개수(written 1·none 1·ai_failed 1)', J(r.base.counts) === J({ written: 1, none: 1, ai_failed: 1 }) && r.base.targets === 3 && r.base.batch === 3, r.base);
   const bf = e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM031'];
   check('W6 실패 기록은 baseMaterialSweepFails/{오늘}_RM031 한 건(count 1, firstAtMs 있음) — materialSweepFails에는 안 씀', bf && bf.count === 1 && bf.firstAtMs > 0 && bf.code === 'RM031' && !Object.keys(e.fs.store).some(k => k.startsWith('materialSweepFails/')), Object.keys(e.fs.store));
@@ -325,7 +337,8 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
     const env = { mails: [], fetched: [], props: Object.assign({}, o.props || {}), logs: [] };
     const sheets = {
       '품목마스터': [['MP자재코드', '고객사', '품목명', '담당', '팀', '주요원자재']].concat(o.items || []),
-      '원자재마스터': [HEADER].concat(o.raw || [])
+      '원자재마스터': [HEADER].concat(o.raw || []),
+      '시황-출처': [['원자재명']].concat(SRC)
     };
     const ctx = {
       JSON, String, Number, Object, Array, Math, Date, encodeURIComponent,
@@ -344,10 +357,11 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
         const fields = {}; if (doc.firstAtMs) fields.firstAtMs = { integerValue: String(doc.firstAtMs) };
         return { getResponseCode: () => 200, getContentText: () => J({ fields }) };
       }) },
-      getSS_: () => ({ getSheetByName: n => ({ getDataRange: () => ({ getValues: () => sheets[n].map(r => r.slice()) }) }) })
+      getSS_: () => ({ getSheetByName: n => sheets[n] ? ({ getDataRange: () => ({ getValues: () => sheets[n].map(r => r.slice()) }) }) : null })
     };
-    vm.runInNewContext(extractConst('ADMIN_EMAIL') + extractConst('GCP_PROJECT_ID') + extractConst('MP_BASE_STATUS_') + extractConst('MP_AIFAIL_DAY_PROP_') + extractConst('MP_AIFAIL_MAX_')
-      + ['mpBaseText_', 'mpAiFailDigest_', 'mpAiFailOld_'].map(extractFn).join('\n') + '\nthis.__d = mpAiFailDigest_;', ctx);
+    if (o.noSrc) delete sheets['시황-출처'];
+    vm.runInNewContext(extractConst('ADMIN_EMAIL') + extractConst('GCP_PROJECT_ID') + extractConst('MP_BASE_STATUS_') + extractConst('MP_AIFAIL_DAY_PROP_') + extractConst('MP_AIFAIL_MAX_') + extractConst('MP_SRC_SHEET_')
+      + ['mpBaseText_', 'mpBaseKey_', 'mpAiFailDigest_', 'mpAiFailOld_'].map(extractFn).join('\n') + '\nthis.__d = mpAiFailDigest_;', ctx);
     env.run = () => ctx.__d(NOW);
     return env;
   }
@@ -485,6 +499,101 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
   f = makeFill({ raw: [R('RM001', '고무', 'AI제안', '부타디엔', '수지').slice(0, 8)], head: HEADER });
   f.runNone();
   check('F10 "해당 없음" 줄이 없으면 AI 0회, "할 일 없음" 기록', f.prompts.length === 0 && f.logs.some(l => l.includes('H가 "해당 없음"인 활성 원자재가 없습니다')));
+
+  // ═════════════════════════ M그룹: 2-마 시세 칸(원자재마스터 I열) ═════════════════════════
+  console.log('── M그룹: lib/priceName.js + index.js 시세 칸 + 요약 메일 ──');
+  const PN = pn.priceNames(SRC);
+  check('M1 시세 이름: 후보(AI용) = 사용=Y만(기초 원료 후보와 같음) · 전체(같은 이름 찾기·이름 검사용)에는 사용=N(원유(A))도 들어감',
+    J(PN.candidates) === J(CANDS) && PN.all['원유(A)'] === '원유(A)' && PN.all['나프타'] === '나프타', PN);
+  const PRAW = [
+    [...R('RM003', '알루미늄'), ''],            // 같은 이름 있음 → AI 없이
+    [...R('RM008', '폴리에틸렌'), ''],          // AI
+    [...R('RM031', 'VCI 방청제'), 'AI 실패'],   // AI 다시
+    [...R('RM001', '고무'), '천연고무'],        // 사람이 고친 값 → 안 건드림
+    [...R('RM060', ' 원유(A) '), ''],          // 같은 이름(사용=N) → 그 이름 그대로
+    ['RM005', '면', '면', '비활성', 46000, '', '', '', ''], // 비활성 → 제외
+    ['', '이름만', '', '활성', 46000, '', '', '', '']];      // 코드 없음 → 제외
+  const PT = pn.pickPriceTargets(PRAW, PN);
+  check('M2 대상 = 코드 있음·활성·I가 빈칸/AI 실패 → 알루미늄·폴리에틸렌·VCI·원유(A) 4줄, 같은 이름은 direct(공백 무시, 시트 이름 그대로)',
+    J(PT.map(t => [t.code, t.direct])) === J([['RM003', '알루미늄'], ['RM008', ''], ['RM031', ''], ['RM060', '원유(A)']]) && PT[2].prevValue === 'AI 실패' && PT[1].rowNumber === 3, PT);
+  const pp = pn.pricePrompt('폴리에틸렌', CANDS);
+  check('M3 질문 = 원자재 이름 + 후보 목록 + 같은 물질만·원료 제외·최대 2개·JSON 규칙(회사 숫자 없음), 기초 원료 질문과 글자가 다름',
+    pp.includes('[원자재]\n폴리에틸렌') && pp.includes(CANDS.join(', ')) && pp.includes('같은 물질의 시세를') && pp.includes('원료·중간재처럼 다른 물질은 고르지 않습니다') && pp.includes('최대 2개') && !/\d{3,}/.test(pp) && pp !== bm.basePrompt('폴리에틸렌', CANDS));
+  const PA = s => pn.parsePriceAnswer(s, CANDS);
+  check('M4 답 검사: 후보 밖 버림·같은 이름 1번·앞 2개·공백 무시(후보 글자로)·문자열 목록도 됨·[] = 성공(빈 목록)',
+    J(PA('{"prices":["LDPE","나프타","나프타","고철","철광석"]}')) === J({ ok: true, prices: ['나프타', '고철'] }) && J(PA('```json\n{"prices":" 나 프타 , 프로필렌"}\n```')) === J({ ok: true, prices: ['나프타', '프로필렌'] })
+    && J(PA('{"prices":[]}')) === J({ ok: true, prices: [] }) && PA('그냥 글').why === 'NOT_JSON' && PA('{"prices":5}').why === 'BAD_PRICES' && PA('').why === 'EMPTY');
+  check('M5 I열에 쓸 값: 이름 1~2개(쉼표) / 없음 / AI 실패',
+    pn.priceWriteValue(PA('{"prices":["나프타","고철"]}')) === '나프타, 고철' && pn.priceWriteValue(PA('{"prices":[]}')) === '없음' && pn.priceWriteValue(PA('x')) === 'AI 실패');
+  check('M6 목록에 없는 이름 찾기: 오타만 골라냄, 빈칸·없음·AI 실패는 검사 안 함, 사용=N 이름은 목록에 있는 것으로 봄',
+    J(pn.unknownPriceNames('나프타, LDPEX', PN)) === '["LDPEX"]' && J(pn.unknownPriceNames('원유(A)', PN)) === '[]' && ['', '없음', 'AI 실패'].every(v => pn.unknownPriceNames(v, PN).length === 0));
+
+  const PANS = { '폴리에틸렌': '{"prices":["나프타","LDPE"]}', 'VCI 방청제': { fail: true } };
+  e = makeEnv({ items: [ITEM_OK], raw: PRAW.slice(0, 6), baseAnswers: ANS3, priceAnswers: PANS });
+  r = await e.sweep();
+  const prw = e.sh.raw;
+  check('M7 15분 점검: 알루미늄=같은 이름(AI 안 물음) · 폴리에틸렌=나프타(후보 밖 LDPE 버림) · VCI=AI 실패 · 원유(A)=같은 이름 · 사람 값(고무)·비활성(면) 그대로',
+    prw[0][8] === '알루미늄' && prw[1][8] === '나프타' && prw[2][8] === 'AI 실패' && prw[3][8] === '천연고무' && prw[4][8] === '원유(A)' && prw[5][8] === '' && J(e.priceAi.sort()) === J(['VCI 방청제', '폴리에틸렌']), { I: prw.map(x => x[8]), ai: e.priceAi });
+  check('M8 I1이 빈칸이면 처음 쓸 때 "시세" 머리글을 같이 씀 · 시세 칸 쓰기는 한 번에(batchUpdate 1회) · 기초 원료(F·G·H) 쓰기와 따로',
+    e.sh.header && e.sh.header[8] === '시세' && e.priceWrites().length === 1 && e.baseWrites().length === 1 && !e.priceWrites()[0].data.data.some(d => /^원자재마스터!F/.test(d.range)), e.sh.header);
+  check('M9 회차 요약 price = 대상 4·같은 이름 2·AI 2·결과(direct 2·written 1·ai_failed 1), 실패 기록은 baseMaterialSweepFails/{오늘}_RM031_price(기초 원료 키와 다름)',
+    r.price && r.price.targets === 4 && r.price.direct === 2 && r.price.batch === 2 && J(r.price.counts) === J({ direct: 2, written: 1, ai_failed: 1 })
+    && e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM031_price'] && e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM031_price'].count === 1 && e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM031_price'].firstAtMs > 0, r.price);
+  const hist2 = Object.keys(e.fs.store).filter(k => k.startsWith('sweepRuns/material_'));
+  check('M10 회차 기록에 priceRows(6줄 중 대상 4줄), 끝 표시(lastRun.price)도 저장됨(undefined 없음)',
+    hist2.length === 1 && e.fs.store[hist2[0]].priceRows.length === 4 && e.fs.store['sweepRuns/material'].lastRun.price.targets === 4, e.fs.store['sweepRuns/material'] && e.fs.store['sweepRuns/material'].lastRun);
+
+  e = makeEnv({ items: [ITEM_OK], raw: PRAW.slice(0, 3), header: HEADER.concat(['메모']), baseAnswers: ANS3, priceAnswers: PANS });
+  r = await e.sweep();
+  check('M11 I1에 다른 글자(메모)가 있으면 시세 칸은 아무것도 안 함(price.skipped=NO_HEADER) — 기초 원료 쪽은 그대로 돎',
+    r.price.skipped === 'NO_HEADER' && e.priceAi.length === 0 && e.priceWrites().length === 0 && r.base.batch === 3, r.price);
+
+  {
+    const rawN = []; const ans = {};
+    for (let i = 0; i < 12; i++) { rawN.push([...R('RM2' + String(i).padStart(2, '0'), '원자재' + i, 'AI제안', '나프타', '수지'), '']); ans['원자재' + i] = '{"prices":["고철"]}'; }
+    ['나프타', '프로필렌', '카바이드'].forEach((n, i) => rawN.push([...R('RM3' + i, n, '해당 없음', '', '기초 화학품'), '']));
+    e = makeEnv({ items: [ITEM_OK], raw: rawN, priceAnswers: ans });
+    r = await e.sweep();
+    check('M12 같은 이름 3줄은 한도와 상관없이 한 회차에 모두, AI 줄은 설정 한도 10줄(남음 2)',
+      r.price.direct === 3 && r.price.batch === 10 && r.price.remaining === 2 && e.priceAi.length === 10 && rawN.length === 15 && e.sh.raw.filter(x => x[8]).length === 13, r.price);
+  }
+  e = makeEnv({ items: [ITEM_OK], raw: PRAW.slice(0, 3), baseAnswers: ANS3, priceAnswers: PANS });
+  e.sh.hooks.beforePriceRead = st => { if (st.priceReads === 2) st.raw[1][8] = 'HDPE'; };
+  r = await e.sweep();
+  check('M13 AI에 묻는 사이 사람이 I를 채운 줄(폴리에틸렌)은 stale — 사람 값 그대로', e.sh.raw[1][8] === 'HDPE' && r.price.counts.stale === 1 && e.sh.raw[0][8] === '알루미늄', { I: e.sh.raw.map(x => x[8]), c: r.price.counts });
+  {
+    const fsF = makeFakeFirestore();
+    fsF.store['baseMaterialSweepFails/' + TODAY + '_RM031_price'] = { count: 3 };
+    e = makeEnv({ fs: fsF, items: [ITEM_OK], raw: PRAW.slice(0, 3), baseAnswers: ANS3, priceAnswers: PANS });
+    r = await e.sweep();
+    check('M14 시세 칸 하루 실패 3번(RM031_price) → 그날 건너뜀(skippedFailLimit 1) · 기초 원료 쪽 RM031 키와 서로 영향 없음',
+      r.price.skippedFailLimit === 1 && !e.priceAi.includes('VCI 방청제') && e.priceAi.includes('폴리에틸렌') && e.baseAi.includes('VCI 방청제'), { p: r.price, ai: e.priceAi, b: e.baseAi });
+  }
+  e = makeEnv({ items: [ITEM_OK], raw: PRAW.slice(0, 6), baseAnswers: ANS3, priceAnswers: PANS });
+  r = await e.sweep({ dryRun: true });
+  check('M15 시험 실행(dryRun) → 시세 칸 대상 목록만(대상 4·같은 이름 2), AI·쓰기 0', r.price.targets === 4 && r.price.direct === 2 && r.price.rows.length === 4 && e.priceAi.length === 0 && e.priceWrites().length === 0, r.price);
+  e = makeEnv({ items: [ITEM_OK], raw: PRAW.slice(0, 3), baseAnswers: ANS3, priceAnswers: PANS });
+  e.sh.hooks.failBaseWrite = true;
+  r = await e.sweep();
+  check('M16 시트 쓰기 실패 → AI로 물은 줄만 실패 횟수(_price) +1, 같은 이름 줄(알루미늄)은 실패 기록 없이 다음 회차에 다시', r.price.counts.error === 3 && e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM008_price'] && !e.fs.store['baseMaterialSweepFails/' + TODAY + '_RM003_price'], r.price);
+
+  // 요약 메일 ③④
+  const DOCS_P = Object.assign({}, DOCS, { ['baseMaterialSweepFails/' + YDAY + '_RM070_price']: { firstAtMs: H25 }, ['baseMaterialSweepFails/' + YDAY + '_RM071_price']: { firstAtMs: H3 } });
+  const RAW_P = RAW_F.concat([[...R('RM070', '테프론', 'AI제안', 'R22', '수지'), 'AI 실패'], [...R('RM071', '안료', 'AI제안', '이산화티타늄', '수지'), 'AI 실패'],
+    [...R('RM072', '폴리에틸렌', 'AI제안', '나프타', '수지'), '나프타, LDPEX'], [...R('RM073', '기유', '해당 없음', '', '용제·화학'), '없음'], [...R('RM074', 'PVC', 'AI제안', '카바이드', '수지'), ' 카바이드 ']]);
+  d = makeDigest({ items: ITEMS_F, raw: RAW_P, docs: DOCS_P });
+  out = d.run();
+  check('M17 메일 제목: 하루 넘은 AI 실패 4(주원자재 1·기초 원료 2·시세 1 테프론)와 시세 이름 오류 1(폴리에틸렌 — LDPEX)을 나눠 씀',
+    d.mails.length === 1 && out.prices === 1 && out.badNames === 1 && d.mails[0].subj === '[MRO 워크허브] AI 실패가 하루 넘게 남은 줄 4개 (주원자재 1개 · 기초 원료 2개 · 시세 1개) · 시세 이름 오류 1개', { out, s: d.mails[0] && d.mails[0].subj });
+  check('M18 본문: 시세 두 묶음(I열 "AI 실패", 「시황-출처」에 없음 — LDPEX) · 3시간 된 실패(안료)·없음(기유)·맞는 이름(PVC)은 안 들어감 · 읽는 문서 = {어제}_RM070_price',
+    /테프론 \(RM070\)/.test(d.mails[0].body) && /폴리에틸렌 \(RM072\) — LDPEX/.test(d.mails[0].body) && !/안료|기유|RM074/.test(d.mails[0].body) && d.fetched.some(u => u.endsWith('baseMaterialSweepFails/' + encodeURIComponent(YDAY + '_RM070_price'))), d.mails[0].body);
+  d = makeDigest({ items: [ITEM_OK], raw: [[...R('RM072', '폴리에틸렌', 'AI제안', '나프타', '수지'), 'LDPEX']], noSrc: true });
+  out = d.run();
+  check('M19 「시황-출처」 탭을 못 찾으면 이름 검사는 건너뜀(오류 없음) → 해당 줄 0이면 메일 없음', out.sent === false && d.mails.length === 0, out);
+  d = makeDigest({ items: [ITEM_OK], raw: [[...R('RM072', '폴리에틸렌', 'AI제안', '나프타', '수지'), 'LDPEX'], [...R('RM075', 'PP', 'AI제안', '프로필렌', '수지'), 'PPX, 프로필렌']] });
+  out = d.run();
+  check('M20 시세 이름 오류만 2개(AI 실패 0) → 제목에 "하루 넘게" 없이 「시세 이름 오류 2개 (원자재마스터 I열)」, 본문 첫 줄도 오류 안내',
+    d.mails.length === 1 && d.mails[0].subj === '[MRO 워크허브] 시세 이름 오류 2개 (원자재마스터 I열)' && d.mails[0].body.startsWith('원자재마스터 I열(시세)에 「시황-출처」에 없는 이름이 있습니다.') && !/하루 넘게 남은 줄입니다/.test(d.mails[0].body) && /PP \(RM075\) — PPX/.test(d.mails[0].body), d.mails[0]);
 
   console.log('\n결과: PASS ' + passes + ' / FAIL ' + failures);
   process.exitCode = failures ? 1 : 0;

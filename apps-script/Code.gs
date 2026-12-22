@@ -6324,6 +6324,8 @@ function mpFillBase_(retryNone) {
 // 대상 2가지: ① 주원자재 — 품목마스터 A·B·C 있고 F 빈칸이고 **G(상태)=활성**(15분 점검 대상 조건 + 활성만 — 점검은 비활성도
 //               다시 묻지만, 리포트에 안 쓰이는 비활성 품목을 매일 메일에 올리지 않게. 같은 A는 첫 줄만)
 //            ② 기초 원료 — 원자재마스터 D=활성 · H="AI 실패"
+//            ③ 시세(2026-12-22 2-마) — 원자재마스터 D=활성 · I="AI 실패"(Cloud Run 기록 baseMaterialSweepFails/{어제}_{원자재코드}_price)
+//            ④ 시세 이름 확인(2-마) — 원자재마스터 D=활성 · I에 「시황-출처」 A열에 없는 이름(손으로 고치다 생긴 오타 등). 하루 넘게 조건 없이 바로 셈.
 // "하루 넘게": 그 줄의 어제(서울) 실패 기록이 Firestore에 있고(materialSweepFails/{어제}_id:{자재코드}, baseMaterialSweepFails/{어제}_{원자재코드}),
 //   그 기록의 첫 실패 시각(firstAtMs)이 지금보다 24시간 넘게 전. 첫 실패 시각이 없는 옛 기록은 그 날짜 0시로 본다.
 // 하루 1번(collectMarketPrices 끝에서 부름 — 매일 2시. 시세 수집이 실패해도 끝까지 와서 부름: 수집 오류는 try 안에서 잡혀
@@ -6348,32 +6350,52 @@ function mpAiFailDigest_(nowMs) {
     seenA[a] = true;
     items.push({ label: mpBaseText_(r[2]) + ' (' + a + ')', doc: 'materialSweepFails/' + yday + '_id:' + encodeURIComponent(a).slice(0, 400) });
   });
-  const bases = [];
-  ss.getSheetByName('원자재마스터').getDataRange().getValues().slice(1).forEach(function (r) {
+  const bases = [], rmRows = ss.getSheetByName('원자재마스터').getDataRange().getValues().slice(1);
+  rmRows.forEach(function (r) {
     const code = mpBaseText_(r[0]);
     if (!code || mpBaseText_(r[3]) !== '활성' || mpBaseText_(r[7]) !== MP_BASE_STATUS_.FAILED) return;
     bases.push({ label: mpBaseText_(r[1]) + ' (' + code + ')', doc: 'baseMaterialSweepFails/' + yday + '_' + code });
   });
+  // 2-마: 시세(I열) — "AI 실패"는 하루 넘게 조건으로, 목록에 없는 이름은 바로
+  const srcSh = ss.getSheetByName(MP_SRC_SHEET_), srcKeys = {};
+  if (srcSh) srcSh.getDataRange().getValues().slice(1).forEach(function (r) { const k = mpBaseKey_(r[0]); if (k) srcKeys[k] = true; });
+  const prices = [], badNames = [];
+  rmRows.forEach(function (r) {
+    const code = mpBaseText_(r[0]), v = mpBaseText_(r[8]);
+    if (!code || mpBaseText_(r[3]) !== '활성' || !v || v === '없음') return;
+    if (v === 'AI 실패') { prices.push({ label: mpBaseText_(r[1]) + ' (' + code + ')', doc: 'baseMaterialSweepFails/' + yday + '_' + code + '_price' }); return; }
+    if (!srcSh) return;
+    const bad = v.split(',').map(mpBaseText_).filter(function (x) { return x && !srcKeys[mpBaseKey_(x)]; });
+    if (bad.length) badNames.push({ label: mpBaseText_(r[1]) + ' (' + code + ') — ' + bad.join(', ') });
+  });
 
-  const check = items.slice(0, MP_AIFAIL_MAX_).concat(bases.slice(0, MP_AIFAIL_MAX_));
+  const check = items.slice(0, MP_AIFAIL_MAX_).concat(bases.slice(0, MP_AIFAIL_MAX_)).concat(prices.slice(0, MP_AIFAIL_MAX_));
   const old = mpAiFailOld_(check.map(function (x) { return x.doc; }), nowMs, yday);
   if (old.error) { Logger.log('AI 실패 요약: Firestore 확인 실패(' + old.error + ') — 메일 없이 다음 실행에서 다시 확인'); return { error: old.error }; }
+  const nI = Math.min(items.length, MP_AIFAIL_MAX_), nB = Math.min(bases.length, MP_AIFAIL_MAX_);
   const oldItems = items.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[i]; });
-  const oldBases = bases.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[Math.min(items.length, MP_AIFAIL_MAX_) + i]; });
-  const n = oldItems.length + oldBases.length;
-  Logger.log('AI 실패 요약: 하루 넘게 남은 줄 ' + n + '개(주원자재 ' + oldItems.length + ' · 기초 원료 ' + oldBases.length + ')');
-  if (!n) { props.setProperty(MP_AIFAIL_DAY_PROP_, today); return { sent: false, items: 0, bases: 0 }; }
+  const oldBases = bases.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[nI + i]; });
+  const oldPrices = prices.slice(0, MP_AIFAIL_MAX_).filter(function (x, i) { return old.flags[nI + nB + i]; });
+  const nFail = oldItems.length + oldBases.length + oldPrices.length; // "하루 넘게" 남은 AI 실패
+  const nBad = badNames.length;                                        // 시세 이름 오류(하루 조건 없음) — 제목에서 따로 셈
+  Logger.log('AI 실패 요약: 하루 넘게 남은 줄 ' + nFail + '개(주원자재 ' + oldItems.length + ' · 기초 원료 ' + oldBases.length + ' · 시세 ' + oldPrices.length + ') · 시세 이름 오류 ' + nBad + '개');
+  if (!nFail && !nBad) { props.setProperty(MP_AIFAIL_DAY_PROP_, today); return { sent: false, items: 0, bases: 0, prices: 0, badNames: 0 }; }
   const list = function (arr) { return arr.slice(0, 20).map(function (x) { return '- ' + x.label; }).join('\n') + (arr.length > 20 ? '\n- … 외 ' + (arr.length - 20) + '개' : ''); };
-  const body = 'AI 실패가 하루 넘게 남은 줄입니다. 15분 점검이 계속 다시 묻고 있어 저절로 채워질 수도 있습니다.\n\n'
+  const body = (nFail ? 'AI 실패가 하루 넘게 남은 줄입니다. 15분 점검이 계속 다시 묻고 있어 저절로 채워질 수도 있습니다.\n\n' : '원자재마스터 I열(시세)에 「시황-출처」에 없는 이름이 있습니다.\n\n')
     + (oldItems.length ? '■ 주원자재(품목마스터 F칸 빈칸) ' + oldItems.length + '개\n' + list(oldItems) + '\n\n' : '')
     + (oldBases.length ? '■ 기초 원료(원자재마스터 H열 "AI 실패") ' + oldBases.length + '개\n' + list(oldBases) + '\n\n' : '')
-    + '같은 줄이 며칠째 남으면 품목명·원자재명이 AI가 알아보기 어려운 이름인지 봐 주세요. 직접 채워도 됩니다(주원자재는 F칸, 기초 원료는 F·G칸과 H="AI제안").\n'
+    + (oldPrices.length ? '■ 시세(원자재마스터 I열 "AI 실패") ' + oldPrices.length + '개\n' + list(oldPrices) + '\n\n' : '')
+    + (badNames.length ? '■ 시세 이름이 「시황-출처」에 없음(원자재마스터 I열) ' + badNames.length + '개 — 이 원자재는 리포트에 시세가 안 나옵니다\n' + list(badNames) + '\n\n' : '')
+    + '같은 줄이 며칠째 남으면 품목명·원자재명이 AI가 알아보기 어려운 이름인지 봐 주세요. 직접 채워도 됩니다(주원자재는 F칸, 기초 원료는 F·G칸과 H="AI제안", 시세는 I칸에 「시황-출처」 이름 또는 "없음" — 비우면 15분 점검이 다시 채움).\n'
     + '이 메일은 하루 1번(새벽 시세 수집 뒤), 해당 줄이 있을 때만 갑니다.';
   try {
-    MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] AI 실패가 하루 넘게 남은 줄 ' + n + '개 (주원자재 ' + oldItems.length + '개 · 기초 원료 ' + oldBases.length + '개)', body, { name: 'MRO 워크허브' });
+    // 제목: AI 실패(하루 넘게)와 시세 이름 오류(오타)를 나눠 씀 — 오류만 있으면 "하루 넘게" 표현 없이
+    const subj = nFail ? 'AI 실패가 하루 넘게 남은 줄 ' + nFail + '개 (주원자재 ' + oldItems.length + '개 · 기초 원료 ' + oldBases.length + '개' + (oldPrices.length ? ' · 시세 ' + oldPrices.length + '개' : '') + ')' + (nBad ? ' · 시세 이름 오류 ' + nBad + '개' : '')
+      : '시세 이름 오류 ' + nBad + '개 (원자재마스터 I열)';
+    MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] ' + subj, body, { name: 'MRO 워크허브' });
   } catch (e) { Logger.log('AI 실패 요약 메일 실패(오늘 확인 표시 안 남김 — 다음 실행에서 다시): ' + e); return { sent: false, error: String(e) }; }
   props.setProperty(MP_AIFAIL_DAY_PROP_, today);
-  return { sent: true, items: oldItems.length, bases: oldBases.length };
+  return { sent: true, items: oldItems.length, bases: oldBases.length, prices: oldPrices.length, badNames: nBad };
 }
 
 // 문서들을 한꺼번에 읽어 "첫 실패가 24시간 넘게 전"인지. 반환 { flags:[true/false...] } | { error }

@@ -3932,6 +3932,7 @@ exports.suggestMaterialsTest = async (req, res) => {
 //   비공개 함수(--no-allow-unauthenticated)라 호출자 확인은 Google이 한다(issueMailBatchTest와 같은 방식). 함수 안에서 따로 비밀값을 보지 않는다.
 // 2026-12-21 시황 리포트 2-다: 품목 쪽이 끝난 뒤 남은 시간 안에서 원자재마스터 H가 빈칸·"AI 실패"인 줄의 기초 원료(F·G·H)를
 //   별도로 최대 N줄(같은 설정 '원자재점검1회처리한도') 채운다 — 아래 runBaseSweep_. 실패 횟수는 baseMaterialSweepFails에 따로 센다.
+// 2026-12-22 시황 리포트 2-마: 그 다음 남은 시간 안에서 원자재마스터 I열 「시세」(같은 이름은 AI 없이, 나머지는 AI 최대 N줄) — runPriceSweep_.
 // 하는 일: 품목마스터에서 "A·B·C가 있고 F가 빈" 행을 골라 F(+I)를 채운다. 행 1개 처리는 단계 3 시트 경로와
 //   같은 함수(sheetRowProcess_: 처리권 try → 엔진 → 품목 쓰기 잠금 안에서 재확인·쓰기, fill_empty 규칙)를 그대로 쓴다.
 //   → 시트 편집 경로가 같은 행을 처리 중이면 busy로 건너뛰고(부록 E-4 겹침 해소), 그 사이 F가 채워졌으면 stale로 안 쓴다.
@@ -4107,6 +4108,108 @@ async function runBaseSweep_(c) {
   return out;
 }
 
+// ───── 2026-12-22 시황 리포트 2-마: 원자재마스터 I열 「시세」 — 15분 점검의 세 번째 부분 (lib/priceName.js, 설계서 v1.11 §6-5) ─────
+// 대상 = 코드 있음·D=활성·I가 빈칸 또는 "AI 실패". ① 같은 이름이 「시황-출처」에 있으면 AI 없이 그 이름(한 회차에 모두)
+//   ② 없으면 AI(최대 N줄 — 같은 설정 '원자재점검1회처리한도', 하루 실패 한도도 같은 설정). 쓰기·잠금·다시 읽기 확인은 기초 원료와 같은 방식,
+//   F·G·H는 건드리지 않는다. I1이 빈칸이면 처음 쓸 때 "시세"를 함께 쓰고, I1에 다른 글자가 있으면 아무것도 안 함(NO_HEADER).
+//   실패 횟수는 baseMaterialSweepFails/{서울날짜}_{원자재코드}_price (새 컬렉션 없음 — 문서의 code 칸에도 _price가 붙음).
+//   (기록 12/22) 회차마다 원자재마스터를 A1:H(기초 원료)·A1:I(시세) 두 번, 시황-출처 A2:M도 두 번 읽는다 — 기능 문제 없음.
+//   나중에 readBaseSheets_가 A1:I를 읽어 두 부분이 같이 쓰게 하면 줄일 수 있다(설계서 6-5 메모).
+const priceName = require('./lib/priceName');
+const PRICE_RAW_RANGE = encodeURIComponent('원자재마스터!A1:I');
+
+async function readPriceSheets_(client) {
+  const vr = await batchGetValues(client, SPREADSHEET_ID, [PRICE_RAW_RANGE, BASE_SRC_RANGE], { unformatted: true });
+  const raw = (vr[0] && vr[0].values) || [];
+  const head = String((raw[0] || [])[8] || '').trim();
+  return { head: head, headerOk: head === '' || head === priceName.PRICE_HEAD, rows: raw.slice(1), names: priceName.priceNames((vr[1] && vr[1].values) || []) };
+}
+
+async function planPriceSweep_(client, today, sweepOpts) {
+  const sh = await readPriceSheets_(client);
+  if (!sh.headerOk) return { skipped: 'NO_HEADER' };
+  if (!sh.names.candidates.length) return { skipped: 'NO_CANDIDATES' };
+  const targets = priceName.pickPriceTargets(sh.rows, sh.names);
+  const direct = targets.filter(function (t) { return !!t.direct; });
+  const aiTargets = targets.filter(function (t) { return !t.direct; });
+  const failCounts = {};
+  for (const row of aiTargets.slice(0, materialSuggest.SWEEP_FAIL_LOOKUP_MAX)) {
+    const k = priceName.priceFailKey(row);
+    const snap = await firestore.collection(baseMaterial.BASE_FAIL_COLLECTION).doc(baseMaterial.baseFailDocId(today, k)).get();
+    if (snap.exists) failCounts[k] = Number(snap.data().count || 0);
+  }
+  const plan = materialSuggest.planSweepBatch(aiTargets, failCounts, sweepOpts, priceName.priceFailKey);
+  return { names: sh.names, targets: targets, direct: direct, plan: plan };
+}
+
+// 반환: 회차 요약에 넣을 { targets, direct, batch, skippedFailLimit, remaining, counts, rows } 또는 { skipped }
+async function runPriceSweep_(c) {
+  if (Date.now() > c.deadlineMs - baseMaterial.BASE_MIN_START_MS) return { skipped: 'NO_TIME' };
+  const pp = await planPriceSweep_(c.readClient, c.today, c.sweepOpts);
+  if (pp.skipped) return { skipped: pp.skipped };
+  const out = { targets: pp.targets.length, direct: pp.direct.length, batch: pp.plan.batch.length,
+    skippedFailLimit: pp.plan.skippedFailLimit.length, remaining: pp.plan.remaining };
+  if (!pp.direct.length && !pp.plan.batch.length) { out.counts = {}; out.rows = []; return out; }
+
+  // 1) AI (잠금 없음, 동시 3개) — 같은 이름이 있는 줄은 묻지 않음
+  const answers = await materialSuggest.runPool(pp.plan.batch, materialSuggest.SWEEP_CONCURRENCY, async function (row) {
+    const left = c.deadlineMs - Date.now() - baseMaterial.BASE_WRITE_RESERVE_MS;
+    if (left < 5000) return { row: row, status: 'deferred' };
+    const r = await c.ai(priceName.pricePrompt(row.name, pp.names.candidates), Math.min(c.opts.aiTimeoutSec * 1000, left));
+    const parsed = r && r.text ? priceName.parsePriceAnswer(r.text, pp.names.candidates) : { ok: false, why: (r && r.error) || 'EMPTY' };
+    return { row: row, parsed: parsed, status: parsed.ok ? 'answered' : 'ai_failed', why: parsed.ok ? null : parsed.why };
+  });
+  const all = pp.direct.map(function (row) { return { row: row, status: 'direct' }; }).concat(answers);
+
+  // 2) 쓰기: 공용 잠금 안에서 다시 읽고 확인한 줄만(I열 한 칸씩)
+  const toWrite = all.filter(function (a) { return a.status === 'direct' || a.status === 'answered' || a.status === 'ai_failed'; });
+  if (toWrite.length) {
+    const holderId = crypto.randomUUID();
+    const got = await acquireLock(firestore, materialSuggest.RAW_LOCK_NAME, holderId, materialSuggest.RAW_LOCK_OPTS);
+    if (!got) {
+      toWrite.forEach(function (a) { a.status = 'lock_timeout'; a.why = 'RAW_LOCK'; });
+    } else {
+      try {
+        const now = await readPriceSheets_(c.readClient);
+        if (!now.headerOk) throw new Error('NO_HEADER');
+        const data = [];
+        toWrite.forEach(function (a) {
+          const idx = now.rows.findIndex(function (r) { return String((r || [])[0] || '').trim() === a.row.code; });
+          const cur = idx >= 0 ? now.rows[idx] : null;
+          if (!cur || String(cur[1] || '').trim() !== a.row.name || String(cur[3] || '').trim() !== '활성' || !priceName.isPriceTargetValue(cur[8])) {
+            a.status = 'stale'; a.why = !cur ? 'ROW_GONE' : 'CHANGED'; return;
+          }
+          if (a.status === 'ai_failed' && String(cur[8] || '').trim() === priceName.PRICE_FAILED) return; // 이미 "AI 실패" — 실패 횟수만 셈
+          const v = a.status === 'direct' ? a.row.direct : priceName.priceWriteValue(a.parsed);
+          data.push({ range: '원자재마스터!I' + (idx + 2), values: [[v]] });
+          if (a.status === 'answered') a.status = a.parsed.prices.length ? 'written' : 'none';
+        });
+        if (data.length && now.head === '') data.unshift({ range: '원자재마스터!I1', values: [[priceName.PRICE_HEAD]] });
+        if (data.length) {
+          await c.writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + '/values:batchUpdate',
+            method: 'POST', data: { valueInputOption: 'RAW', data: data } });
+        }
+      } catch (err) {
+        const why = String((err && err.message) || err).slice(0, 200);
+        toWrite.forEach(function (a) { if (a.status !== 'stale') { a.status = 'error'; a.why = why; } });
+        console.error('[sweep] 시세 칸 쓰기 실패: ' + why);
+      } finally {
+        try { await releaseLock(firestore, materialSuggest.RAW_LOCK_NAME, holderId); } catch (re) { console.error('[sweep] 원자재마스터 잠금 풀기 실패(30초 뒤 자동 만료): ' + re); }
+      }
+    }
+  }
+
+  // 3) 실패 횟수(AI로 물은 줄만 — 같은 이름 줄은 쓰기 실패여도 다음 회차에 AI 없이 다시 씀)
+  for (const a of answers) {
+    if (!materialSuggest.isSweepFailure(a.status)) continue;
+    try { await recordBaseFailure_(c.today, Object.assign({}, a.row, { code: priceName.priceFailKey(a.row) }), a.status, a.why); }
+    catch (fe) { console.error('[sweep] 시세 칸 실패 횟수 기록 실패(무시): ' + fe); }
+  }
+  out.counts = materialSuggest.summarizeSweep(all);
+  out.rows = all.map(function (a) { return { code: a.row.code, rowNumber: a.row.rowNumber, status: a.status, why: a.why || null }; });
+  return out;
+}
+
 exports.materialSweepTest = async (req, res) => {
   const t0 = Date.now();
   const runId = crypto.randomUUID().slice(0, 8);
@@ -4158,12 +4261,22 @@ exports.materialSweepTest = async (req, res) => {
           remaining: pb.plan.remaining, rows: pb.plan.batch.map(function (r) { return { code: r.code, rowNumber: r.rowNumber, name: r.name }; }) };
       } catch (be) { baseDry = { error: String((be && be.message) || be).slice(0, 200) }; }
       sum.base = compactBase_({ skipped: baseDry.skipped, targets: baseDry.targets, batch: baseDry.batch, error: baseDry.error });
+      // 2-마: 시세 칸(I열) 대상도 목록만(읽기만)
+      let priceDry;
+      try {
+        const pp = await planPriceSweep_(readClient, today, sweepOpts);
+        priceDry = pp.skipped ? { skipped: pp.skipped } : { targets: pp.targets.length, direct: pp.direct.length, batch: pp.plan.batch.length,
+          skippedFailLimit: pp.plan.skippedFailLimit.length, remaining: pp.plan.remaining,
+          rows: pp.direct.concat(pp.plan.batch).map(function (r) { return { code: r.code, rowNumber: r.rowNumber, name: r.name, direct: r.direct || null }; }) };
+      } catch (pe) { priceDry = { error: String((pe && pe.message) || pe).slice(0, 200) }; }
+      sum.price = compactBase_({ skipped: priceDry.skipped, targets: priceDry.targets, direct: priceDry.direct, batch: priceDry.batch, error: priceDry.error });
       sum.totalMs = Date.now() - t0;
       console.log('[sweep] ' + JSON.stringify(sum));
       res.status(200).json(Object.assign({ ok: true }, sum, {
         rows: plan.batch.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, itemName: r.itemName }; }),
         skippedRows: plan.skippedFailLimit.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, itemName: r.itemName }; }),
-        base: baseDry
+        base: baseDry,
+        price: priceDry
       }));
       return;
     }
@@ -4194,12 +4307,24 @@ exports.materialSweepTest = async (req, res) => {
       sum.base = { error: String((be && be.message) || be).slice(0, 200) };
       console.error('[sweep] 기초 원료 부분 오류(품목 쪽 결과는 그대로): ' + sum.base.error);
     }
+    // 2-마: 그 다음 남은 시간 안에서 원자재마스터 I열 「시세」. 여기서 오류가 나도 앞의 결과는 그대로 둔다.
+    let priceRows = [];
+    try {
+      const pr = await runPriceSweep_({ readClient: readClient, writeClient: writeClient, today: today, sweepOpts: sweepOpts, opts: opts,
+        deadlineMs: deadlineMs, ai: materialSuggest.makeAiCaller(provider, fetch, process.env) });
+      priceRows = pr.rows || [];
+      sum.price = compactBase_({ skipped: pr.skipped, targets: pr.targets, direct: pr.direct, batch: pr.batch, skippedFailLimit: pr.skippedFailLimit, remaining: pr.remaining, counts: pr.counts });
+    } catch (pe) {
+      sum.price = { error: String((pe && pe.message) || pe).slice(0, 200) };
+      console.error('[sweep] 시세 칸 부분 오류(앞의 결과는 그대로): ' + sum.price.error);
+    }
     sum.totalMs = Date.now() - t0;
-    if (plan.batch.length > 0 || baseRows.length > 0) {
+    if (plan.batch.length > 0 || baseRows.length > 0 || priceRows.length > 0) {
       try {
         await firestore.collection(SWEEP_RUNS).doc('material_' + sum.startedAt + '_' + runId).set(Object.assign({}, sum, {
           rows: results.map(function (r) { return { itemId: r.itemId, rowNumber: r.rowNumber, status: r.status, why: r.why || null }; }),
-          baseRows: baseRows
+          baseRows: baseRows,
+          priceRows: priceRows
         }));
       } catch (he) { console.error('[sweep] 회차 기록 실패(무시): ' + he); }
     }
