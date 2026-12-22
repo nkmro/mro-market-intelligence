@@ -3996,6 +3996,14 @@ const baseMaterial = require('./lib/baseMaterial');
 const BASE_RAW_RANGE = encodeURIComponent('원자재마스터!A1:H');
 const BASE_SRC_RANGE = encodeURIComponent('시황-출처!A2:M');
 
+// 회차 요약(sum.base)에 넣을 값에서 undefined를 뺀다 — Firestore는 undefined 값을 거부한다(2026-12-21 운영에서 확인:
+// finishSweepRun_의 lastRun 저장이 "Cannot use undefined as a Firestore value (lastRun.base.skipped)"로 실패).
+function compactBase_(o) {
+  const r = {};
+  Object.keys(o).forEach(function (k) { if (o[k] !== undefined) r[k] = o[k]; });
+  return r;
+}
+
 async function readBaseSheets_(client) {
   const vr = await batchGetValues(client, SPREADSHEET_ID, [BASE_RAW_RANGE, BASE_SRC_RANGE], { unformatted: true });
   const raw = (vr[0] && vr[0].values) || [];
@@ -4149,7 +4157,7 @@ exports.materialSweepTest = async (req, res) => {
         baseDry = pb.skipped ? { skipped: pb.skipped } : { targets: pb.targets.length, batch: pb.plan.batch.length, skippedFailLimit: pb.plan.skippedFailLimit.length,
           remaining: pb.plan.remaining, rows: pb.plan.batch.map(function (r) { return { code: r.code, rowNumber: r.rowNumber, name: r.name }; }) };
       } catch (be) { baseDry = { error: String((be && be.message) || be).slice(0, 200) }; }
-      sum.base = { skipped: baseDry.skipped, targets: baseDry.targets, batch: baseDry.batch, error: baseDry.error };
+      sum.base = compactBase_({ skipped: baseDry.skipped, targets: baseDry.targets, batch: baseDry.batch, error: baseDry.error });
       sum.totalMs = Date.now() - t0;
       console.log('[sweep] ' + JSON.stringify(sum));
       res.status(200).json(Object.assign({ ok: true }, sum, {
@@ -4181,7 +4189,7 @@ exports.materialSweepTest = async (req, res) => {
       const b = await runBaseSweep_({ readClient: readClient, writeClient: writeClient, today: today, sweepOpts: sweepOpts, opts: opts,
         deadlineMs: deadlineMs, ai: materialSuggest.makeAiCaller(provider, fetch, process.env) });
       baseRows = b.rows || [];
-      sum.base = { skipped: b.skipped, targets: b.targets, batch: b.batch, skippedFailLimit: b.skippedFailLimit, remaining: b.remaining, counts: b.counts };
+      sum.base = compactBase_({ skipped: b.skipped, targets: b.targets, batch: b.batch, skippedFailLimit: b.skippedFailLimit, remaining: b.remaining, counts: b.counts });
     } catch (be) {
       sum.base = { error: String((be && be.message) || be).slice(0, 200) };
       console.error('[sweep] 기초 원료 부분 오류(품목 쪽 결과는 그대로): ' + sum.base.error);

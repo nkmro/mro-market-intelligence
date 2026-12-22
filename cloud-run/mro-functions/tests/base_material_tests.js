@@ -110,6 +110,11 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
     id: 'gal-stub', filename: 'gal-stub', loaded: true,
     exports: { GoogleAuth: class { async getClient() { if (!CURRENT.client) throw new Error('실제 Google 접속 시도 차단'); return CURRENT.client; } } }
   };
+  // 실제 Firestore처럼 undefined 값이 있으면 거부(2026-12-21 운영 오류 "Cannot use undefined as a Firestore value" 재현용)
+  function assertNoUndefined(v, where) {
+    if (v === undefined) throw new Error('Cannot use "undefined" as a Firestore value (' + where + ')');
+    if (v && typeof v === 'object') Object.keys(v).forEach(k => assertNoUndefined(v[k], where + '.' + k));
+  }
   function makeFakeFirestore() {
     const store = {};
     function docRef(col, id) {
@@ -117,7 +122,7 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
       return {
         _key: key,
         get: async () => ({ exists: key in store, data: () => store[key] && JSON.parse(JSON.stringify(store[key])) }),
-        set: async d => { store[key] = JSON.parse(JSON.stringify(d)); },
+        set: async d => { assertNoUndefined(d, key); store[key] = JSON.parse(JSON.stringify(d)); },
         delete: async () => { delete store[key]; }
       };
     }
@@ -296,6 +301,20 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
     const d = fsI.store['materialSweepFails/' + TODAY + '_id:TEST-003'];
     check('W18 품목 쪽 실패 기록에도 firstAtMs(그날 첫 실패 시각)가 생김 — 하루 요약 메일이 씀', d && d.count === 1 && d.firstAtMs > 0 && d.lastStatus === 'ai_failed', d);
   }
+  // 회차 끝 표시(lastRun 저장) — 운영 첫 회차(12/21 11:47)에서 실패했던 것
+  e = makeEnv({ items: [ITEM_OK], raw: [R('RM002', 'PVC', 'AI제안', '카바이드', '수지')], baseAnswers: {} });
+  r = await e.sweep();
+  let run = e.fs.store['sweepRuns/material'];
+  check('W20 할 일 없음(원자재 대상 0) → 회차 끝 표시 성공(running=false), lastRun.base에 undefined 없이 저장, 끝 표시 실패 로그 없음',
+    run && run.running === false && run.lastRun.base.targets === 0 && !('skipped' in run.lastRun.base) && !e.logs.some(l => l.includes('회차 끝 표시 실패')), { run, logs: e.logs.filter(l => l.includes('실패')) });
+  e = makeEnv({ items: [ITEM_OK], raw: [R('RM001', '폴리에틸렌')], header: HEADER.slice(0, 5), baseAnswers: {} });
+  r = await e.sweep();
+  run = e.fs.store['sweepRuns/material'];
+  check('W21 머리글 없음(NO_HEADER) → lastRun.base = {skipped:"NO_HEADER"}만, 회차 끝 표시 성공', run && run.running === false && J(run.lastRun.base) === J({ skipped: 'NO_HEADER' }), run && run.lastRun);
+  e = makeEnv({ items: [ITEM_OK], raw: [R('RM001', '폴리에틸렌'), R('RM031', 'VCI 방청제')], baseAnswers: ANS3 });
+  r = await e.sweep();
+  const hk = Object.keys(e.fs.store).filter(k => k.startsWith('sweepRuns/material_'));
+  check('W22 원자재 처리가 있는 회차 → 회차 기록(material_…)과 끝 표시 둘 다 저장 성공', hk.length === 1 && e.fs.store['sweepRuns/material'].running === false && !e.logs.some(l => l.includes('기록 실패') || l.includes('끝 표시 실패')), { hk, logs: e.logs.filter(l => l.includes('실패')) });
   check('W19 로그에 AI 키 없음', !e.logs.some(l => l.includes('sk-TESTKEY')));
 
   // ═════════════════════════ D그룹: 하루 요약 메일 ═════════════════════════
