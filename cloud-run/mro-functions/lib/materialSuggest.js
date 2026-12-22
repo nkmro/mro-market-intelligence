@@ -26,7 +26,7 @@ const RAW_SHEET_NAME = '원자재마스터';
 const RAW_LOCK_NAME = 'rawMaterialMaster';           // 설계 2-7: Apps Script 폴백도 단계 2부터 같은 이름을 쓴다
 const RAW_LOCK_OPTS = { waitMs: 10000, staleMs: 30000, pollMs: 200 }; // Code.gs tryLock(10000)과 같은 대기
 const SPREADSHEET_UTC_OFFSET_MS = 9 * 60 * 60 * 1000; // Asia/Seoul, index.js msToSheetSerialForItem_과 동일
-const PROMPT_TEMPLATE_SHA256 = '4f338ad59cacf0a9c46dcacd6bf10b6c8092b56c4aed42c852f10c749c3b54ed'; // 2026-12-18 2-가(7번 규칙 1개·예시 1개)로 다시 계산
+const PROMPT_TEMPLATE_SHA256 = '80140067081df39f3402847b8c3c1783b0df04dbdb794cd48f1fcfc6ae00561f'; // 2026-12-22 2-라(「시황-출처」 이름 목록 칸 + 8번 규칙)로 다시 계산
 
 // 설정 시트 키(설계 3-4). 시트에 행이 없으면 기본값을 쓴다.
 const SETTING_KEYS = {
@@ -67,12 +67,15 @@ const OPENAI_DEFAULT_EFFORT = 'low';
 // ───────────────────────── 프롬프트 ─────────────────────────
 
 // Code.gs suggestRawMaterials의 `const prompt = \`...\`` 본문 그대로(글자 하나도 바꾸지 말 것).
-function promptTemplate_(listText, itemName) {
+function promptTemplate_(listText, itemName, srcText) {
   return `너는 MRO(산업 소모성 자재) 원자재 분류 전문가야.
 아래 품목명을 만드는 데 사용되는 주요 원자재를 판단해줘.
 
 [기존 등록된 원자재 목록]
 ${listText}
+
+[시세를 받을 수 있는 원자재 이름]
+${srcText}
 
 [품목명]
 ${itemName}
@@ -91,6 +94,7 @@ korean(한글명) 필드는 관용명을 유지해도 되지만, keyword만큼�
 단, '가격'/'인상'/'인하'/'단가' 같은 시황 단어는 절대 붙이지 마 —
 그건 검색 시점에 별도로 조합돼.
 7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 가장 큰 1개(주원자재)만 선정해. 후보가 여러 개 있더라도 원가 비중 1위 1개만 남기고 나머지는 제외해.
+8. 새 원자재(isNew: true)를 제안할 때, 같은 물질이 [시세를 받을 수 있는 원자재 이름]에 있으면 korean에 그 이름을 글자 그대로 써. 그 목록에 같은 물질이 없으면 지금처럼 정해 — 비슷하기만 한 다른 물질의 이름에 억지로 맞추지는 마.
 
 {
 "materials": [
@@ -101,12 +105,14 @@ korean(한글명) 필드는 관용명을 유지해도 되지만, keyword만큼�
 
 // Code.gs: existingList = rows.map(r => ({code:r[0], korean:r[1], keyword:r[2]}))
 //          listText = existingList.map(m => `- 코드:${m.code}, 한글명:${m.korean}`).join('\n')
-function buildPrompt(rawRows, itemName) {
+//          srcText  = 「시황-출처」 사용=Y 원자재명(mpBaseCandidates_)을 ', '로 — 없거나 못 읽으면 '(없음)' (2026-12-22 2-라)
+function buildPrompt(rawRows, itemName, srcNames) {
   const rows = rawRows.filter(function (r) { return r[0]; });
   const listText = rows
     .map(function (r) { return `- 코드:${r[0]}, 한글명:${r[1]}`; })
     .join('\n');
-  return promptTemplate_(listText, itemName);
+  const srcText = (srcNames && srcNames.length) ? srcNames.join(', ') : '(없음)';
+  return promptTemplate_(listText, itemName, srcText);
 }
 
 // Code.gs: cleaned = text.replace(/```json|```/g, '').trim(); p = JSON.parse(cleaned);
@@ -235,6 +241,11 @@ function makeSheetsIO(client, spreadsheetId) {
       const resp = await client.request({ url: base + '/values/' + rng('A2:E') + '?valueRenderOption=UNFORMATTED_VALUE' });
       return (resp.data && resp.data.values) || [];
     },
+    // 2026-12-22 2-라: 「시황-출처」 A2:M → 사용=Y 원자재명(lib/baseMaterial.js baseCandidates — Code.gs mpBaseCandidates_와 같은 규칙)
+    readSourceNames: async function () {
+      const resp = await client.request({ url: base + '/values/' + encodeURIComponent('시황-출처!A2:M') + '?valueRenderOption=UNFORMATTED_VALUE' });
+      return require('./baseMaterial').baseCandidates((resp.data && resp.data.values) || []);
+    },
     // Apps Script appendRow 대응. OVERWRITE = 표 바로 아래 빈 행에 쓴다(행을 새로 끼워 넣지 않음 —
     // 원자재마스터 아래쪽 빈 행에 미리 걸려 있는 D열 드롭다운을 그대로 쓴다). 반환: 실제로 쓴 첫 행 번호.
     appendRows: async function (rows) {
@@ -326,9 +337,14 @@ async function suggestForItemName(deps, itemName, opts, log) {
   log.attempts = [];
   const deadlineMs = opts.deadlineMs || (deps.now() + REQUEST_BUDGET_MS);
 
-  // 1) 프롬프트용 목록 (잠금 밖, Code.gs와 같은 순서)
+  // 1) 프롬프트용 목록 (잠금 밖, Code.gs와 같은 순서). 「시황-출처」 이름 목록은 같이(병렬로) 읽고, 실패하면 목록 없이 진행(2-라).
+  const srcNamesP = deps.io.readSourceNames
+    ? deps.io.readSourceNames().catch(function (e) { log.srcNamesError = String((e && e.message) || e).slice(0, 120); return []; })
+    : Promise.resolve([]);
   const initialRows = await deps.io.readRawRows();
-  const prompt = buildPrompt(initialRows, itemName);
+  const srcNames = await srcNamesP;
+  log.srcNames = srcNames.length;
+  const prompt = buildPrompt(initialRows, itemName, srcNames);
 
   // 2) AI 최대 N회 — 시간 예산 안에서만(planAttempt)
   const aiStart = deps.now();

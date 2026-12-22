@@ -1088,11 +1088,23 @@ const listText = existingList
 .map(m => `- 코드:${m.code}, 한글명:${m.korean}`)
 .join('\n');
 
+// 2026-12-22 시황 리포트 2-라: 「시황-출처」 사용=Y 원자재명(시세를 받을 수 있는 이름) — 새 원자재 이름을 이쪽에 맞추게(8번 규칙).
+// 시트가 없거나 못 읽으면 '(없음)'으로 두고 추천은 그대로 진행. Cloud Run materialSuggest.js buildPrompt와 같은 규칙.
+let srcText = '(없음)';
+try {
+  const srcSheet = ss.getSheetByName(MP_SRC_SHEET_);
+  const srcNames = srcSheet ? mpBaseCandidates_(srcSheet.getRange(2, 1, Math.max(srcSheet.getLastRow() - 1, 1), 13).getValues()) : [];
+  if (srcNames.length) srcText = srcNames.join(', ');
+} catch (e) { console.log('[suggest] 시황-출처 이름 목록 읽기 실패(목록 없이 진행): ' + e); }
+
 const prompt = `너는 MRO(산업 소모성 자재) 원자재 분류 전문가야.
 아래 품목명을 만드는 데 사용되는 주요 원자재를 판단해줘.
 
 [기존 등록된 원자재 목록]
 ${listText}
+
+[시세를 받을 수 있는 원자재 이름]
+${srcText}
 
 [품목명]
 ${itemName}
@@ -1111,6 +1123,7 @@ korean(한글명) 필드는 관용명을 유지해도 되지만, keyword만큼�
 단, '가격'/'인상'/'인하'/'단가' 같은 시황 단어는 절대 붙이지 마 —
 그건 검색 시점에 별도로 조합돼.
 7. 최종적으로 응답에 포함하는 원자재(materials 배열)는 품목의 원가에서 차지하는 비중이 가장 큰 1개(주원자재)만 선정해. 후보가 여러 개 있더라도 원가 비중 1위 1개만 남기고 나머지는 제외해.
+8. 새 원자재(isNew: true)를 제안할 때, 같은 물질이 [시세를 받을 수 있는 원자재 이름]에 있으면 korean에 그 이름을 글자 그대로 써. 그 목록에 같은 물질이 없으면 지금처럼 정해 — 비슷하기만 한 다른 물질의 이름에 억지로 맞추지는 마.
 
 {
 "materials": [
@@ -5964,7 +5977,7 @@ function collectMarketPrices() {
     if (pr.getLastRow() > 1) {
       pr.getRange(2, 1, pr.getLastRow() - 1, 4).getValues().forEach(function (r) {
         const d = r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd') : String(r[0]);
-        have[d + '|' + r[3]] = true;
+        have[d + '|' + String(r[1]).trim() + '|' + r[3]] = true; // 2026-12-22 2-라: 원자재명까지 — 같은 항목번호를 다른 원자재명 줄이 같이 쓸 수 있음(예: 나일론↔PA6)
       });
     }
     const stamp = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
@@ -5974,8 +5987,8 @@ function collectMarketPrices() {
       if (!f) { missing.push(w.name + '(' + w.id + ')'); return; }
       [0, 1].forEach(function (k) {
         const v = f.vals[k], d = f.dates[k];
-        if (v === null || have[d + '|' + w.id]) return; // 못 읽은 값은 넣지 않음
-        have[d + '|' + w.id] = true;
+        if (v === null || have[d + '|' + w.name + '|' + w.id]) return; // 못 읽은 값은 넣지 않음
+        have[d + '|' + w.name + '|' + w.id] = true;
         out.push([d, w.name, 'SunSirs', w.id, w.item, v, 'CNY', w.unit, 'Y', k === 1 ? fx : '', stamp]);
       });
     });
@@ -6246,7 +6259,14 @@ function mpBaseWriteValues_(parsed) {
 // 편집기에서 ▶실행. 대상 = 코드 있음·D=활성·H가 빈칸 또는 "AI 실패". AI제안·해당 없음 줄은 건드리지 않는다(다시 묻고 싶으면 H를 지움).
 // AI 호출 중에는 잠금 없음 → 쓸 때만 스크립트 잠금 + 원자재마스터 공용 잠금(Cloud Run·앱과 같은 Firestore 잠금) 안에서
 // 다시 읽어 같은 코드·같은 이름·H가 여전히 빈칸/AI 실패인 줄에만 쓴다. Firestore 실패 기록은 남기지 않는다(15분 점검만 셈).
-function mpFillBaseMaterials() {
+function mpFillBaseMaterials() { mpFillBase_(false); }
+
+// 2026-12-22 2-라: "해당 없음" 줄만 다시 묻기(편집기에서 ▶실행). 「시황-출처」에 후보가 늘어난 뒤 1번 쓴다.
+// H를 먼저 지우지 않고 바로 다시 묻는다 — 지우면 그 사이 15분 점검도 같은 줄을 물어 AI 비용이 두 번 들 수 있어서.
+// 대상 = 코드 있음·활성·H="해당 없음". 쓰기 직전에 H가 여전히 "해당 없음"인지 다시 확인(그새 사람이 고친 줄은 건너뜀).
+function mpRefillBaseNone() { mpFillBase_(true); }
+
+function mpFillBase_(retryNone) {
   const ss = getSS_();
   const sh = ss.getSheetByName('원자재마스터'), src = ss.getSheetByName(MP_SRC_SHEET_);
   if (!sh || !src) throw new Error('「원자재마스터」 또는 「' + MP_SRC_SHEET_ + '」 시트가 없음');
@@ -6259,8 +6279,8 @@ function mpFillBaseMaterials() {
   }
   const cands = mpBaseCandidates_(src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), 13).getValues());
   if (!cands.length) { Logger.log('멈춤: 「' + MP_SRC_SHEET_ + '」에 사용=Y 원자재가 없음'); return; }
-  const targets = mpPickBaseTargets_(sh.getDataRange().getValues().slice(1));
-  if (!targets.length) { Logger.log('할 일 없음: H가 빈칸이거나 "AI 실패"인 활성 원자재가 없습니다.'); return; }
+  const targets = retryNone ? mpPickBaseNoneTargets_(sh.getDataRange().getValues().slice(1)) : mpPickBaseTargets_(sh.getDataRange().getValues().slice(1));
+  if (!targets.length) { Logger.log(retryNone ? '할 일 없음: H가 "해당 없음"인 활성 원자재가 없습니다.' : '할 일 없음: H가 빈칸이거나 "AI 실패"인 활성 원자재가 없습니다.'); return; }
 
   const ai = callAIBatch_(targets.map(function (t) { return mpBasePrompt_(t.name, cands); }), new Date().getTime() + 4 * 60 * 1000);
   const parsed = targets.map(function (t, i) { return ai.texts[i] ? mpBaseParse_(ai.texts[i], t.name, cands) : { ok: false, why: 'EMPTY' }; });
@@ -6278,7 +6298,9 @@ function mpFillBaseMaterials() {
       let idx = -1;
       for (let j = 1; j < now.length; j++) { if (mpBaseText_(now[j][0]) === t.code) { idx = j; break; } }
       const cur = idx >= 0 ? now[idx] : null;
-      if (!cur || mpBaseText_(cur[1]) !== t.name || mpBaseText_(cur[3]) !== '활성' || (mpBaseText_(cur[7]) !== '' && mpBaseText_(cur[7]) !== MP_BASE_STATUS_.FAILED)) {
+      const h = cur ? mpBaseText_(cur[7]) : '';
+      const stillTarget = retryNone ? h === MP_BASE_STATUS_.NONE : (h === '' || h === MP_BASE_STATUS_.FAILED);
+      if (!cur || mpBaseText_(cur[1]) !== t.name || mpBaseText_(cur[3]) !== '활성' || !stillTarget) {
         cnt['건너뜀']++; skipList.push(t.code + ' ' + t.name); return;
       }
       const vals = mpBaseWriteValues_(parsed[i]);
@@ -6291,7 +6313,7 @@ function mpFillBaseMaterials() {
     lock.releaseLock();
     if (fsLock === 'acquired') releaseRawMaterialFsLock_(holder);
   }
-  Logger.log('기초 원료 채우기: 대상 ' + targets.length + '줄, AI 질문 ' + ai.processedCount + '건 → AI제안 ' + cnt['AI제안'] + ' · 해당 없음 ' + cnt['해당 없음']
+  Logger.log((retryNone ? '기초 원료 다시 묻기("해당 없음" 줄): 대상 ' : '기초 원료 채우기: 대상 ') + targets.length + '줄, AI 질문 ' + ai.processedCount + '건 → AI제안 ' + cnt['AI제안'] + ' · 해당 없음 ' + cnt['해당 없음']
     + ' · AI 실패 ' + cnt['AI 실패'] + ' · 건너뜀(그새 바뀜) ' + cnt['건너뜀'] + (fsLock === 'error' ? ' (공용 잠금 접속 실패 — 스크립트 잠금만으로 진행)' : ''));
   if (noneList.length) Logger.log('해당 없음: ' + noneList.join(', '));
   if (failList.length) Logger.log('AI 실패(다시 실행하면 이 줄만 다시 물음): ' + failList.join(', '));
@@ -6376,4 +6398,100 @@ function mpAiFailOld_(docs, nowMs, ydayStr) {
     flags.push(first <= nowMs - 24 * 60 * 60 * 1000);
   }
   return { flags: flags };
+}
+
+// ===== 시황 리포트 2-라: 「시황-출처」 39줄 추가 (2026-12-22, 설계서 v1.10 §5-2) =====
+// 항목번호·규격·단위는 2026-12-22 SunSirs 각 품목 페이지에서 직접 읽은 값(모두 RMB/ton, 12/22까지 매일 갱신).
+// 형식: [원자재명, 종류, [1순위 항목번호, 항목명, 규격] 또는 null, [2순위 …] 또는 null, 사용, 메모, 연결]
+//   연결(link) = 이미 수집 중인 줄의 1순위 출처를 그대로 가져옴(같은 항목번호로 줄 하나 더 — 12/22 재홍님 결정 ①)
+const MP_2RA_ROWS_ = [
+  ['요소', '주원자재', [89, 'Urea', '농업용 고급'], null, 'Y', ''],
+  ['코발트', '주원자재', [602, 'Cobalt', 'Co ≥99.8%'], null, 'Y', ''],
+  ['텅스텐', '주원자재', [1767, 'Ammonium paratungstate', 'APT-0, WO3 ≥88.5%'], [1769, 'Tungsten concentrate', '흑텅스텐 정광 WO3 ≥55%'], 'Y', '가까운 항목(금속 텅스텐의 원료) — 12/22 재홍님 사용 확정'],
+  ['리튬', '주원자재', [733, 'Lithium carbonate', '공업용'], [1239, 'Lithium hydroxide', '공업용'], 'Y', ''],
+  ['암모니아', '주원자재', [965, 'Liquid ammonia', '액화 고급'], null, 'Y', ''],
+  ['황', '주원자재', [427, 'Sulfur', '공업용 입상 S ≥99%'], null, 'Y', ''],
+  ['과산화수소', '주원자재', [758, 'Hydrogen peroxide', '공업용 ≥27.5%'], null, 'Y', ''],
+  ['소다애시', '주원자재', [737, 'Soda ash', '공업용 중질'], [226, 'Soda ash', '공업용 경질'], 'Y', ''],
+  ['중탄산나트륨', '주원자재', [1317, 'Sodium Bicarbonate', '식품용 ≥99.0%'], null, 'Y', ''],
+  ['구연산', '주원자재', [1471, 'Citric Acid Monohydrate', '99%'], [1481, 'Citric Acid Anhydrous', '99.5~100.5%'], 'Y', ''],
+  ['포름산', '주원자재', [1302, 'Formic acid', '공업용 ≥85%'], null, 'Y', ''],
+  ['옥살산', '주원자재', [1476, 'Oxalic Acid', '99.6%'], null, 'Y', ''],
+  ['붕사', '주원자재', [1521, 'borax', '(사이트 규격 표시 없음)'], null, 'Y', ''],
+  ['치오요소', '주원자재', [1497, 'Thiourea', '(사이트 규격 표시 없음)'], null, 'Y', ''],
+  ['황산암모늄', '주원자재', [741, 'Ammonium sulfate', 'N ≥20.5%'], null, 'Y', ''],
+  ['황산아연', '주원자재', [1582, 'Zinc sulfate heptahydrate', '7수화물(규격 표시 없음)'], null, 'Y', ''],
+  ['황산나트륨', '주원자재', [1547, 'anhydrous sodium sulfate', '무수(규격 표시 없음)'], [1504, 'Glauber salt', '망초(규격 표시 없음)'], 'Y', ''],
+  ['아질산나트륨', '주원자재', [1585, 'Sodium nitrite', '(사이트 규격 표시 없음)'], null, 'Y', ''],
+  ['염화아연', '주원자재', [1726, 'Zinc chloride', '(사이트 규격 표시 없음)'], null, 'Y', ''],
+  ['차염소산소다', '주원자재', [1466, 'Sodium Hypochlorite', '액상 10%'], [1776, 'Sodium Hypochlorite', '액상 10%(다른 지역)'], 'Y', ''],
+  ['아크릴아마이드', '주원자재', [1615, 'Acrylamide', '(사이트 규격 표시 없음)'], [1283, 'PAM', '양이온 분자량 1200만'], 'Y', ''],
+  ['에틸렌옥사이드', '주원자재', [856, 'Ethylene oxide', '공업용 99.90%'], null, 'Y', ''],
+  ['프로필렌옥사이드', '주원자재', [438, 'Propylene oxide', '고급'], null, 'Y', ''],
+  ['전분', '주원자재', [1209, 'Corn starch', '식품용 1급 수분 ≤14%'], null, 'N', '가까운 항목 — 회사 전분이 옥수수 전분인지 확인되면 Y'],
+  ['소석회', '주원자재', [1625, 'Calcium oxide (quicklime)', '생석회 CaO(규격 표시 없음)'], null, 'N', '다른 물질(생석회) — 참고용'],
+  ['규산나트륨', '주원자재', [1540, 'sodium metasilicate pentahydrate', '메타규산나트륨 5수화물'], null, 'N', '다른 제품(메타규산나트륨) — 참고용'],
+  ['중아황산소다', '주원자재', [648, 'Sodium metabisulfite', '공업용 ≥96.5%'], null, 'Y', '가까운 항목(메타중아황산나트륨) — 12/22 재홍님 사용 확정'],
+  ['염', '주원자재', [1618, 'Water softener salt', '연수기용 소금(규격 표시 없음)'], null, 'Y', '가까운 항목(연수기용 소금) — 12/22 재홍님 사용 확정'],
+  ['나일론', '주원자재', null, null, 'Y', '이미 있는 PA6·PA66과 같은 항목(이름 연결)', ['PA6', 'PA66']],
+  ['아크릴 수지', '주원자재', null, null, 'Y', '이미 있는 PMMA와 같은 항목(이름 연결)', ['PMMA']],
+  ['폴리우레탄', '주원자재', null, null, 'Y', '이미 있는 MDI·TDI와 같은 항목(이름 연결)', ['MDI', 'TDI']],
+  ['형석', '기초 원료', [231, 'Fluorite', '정광 FC-97 공업용'], null, 'Y', '테프론·불화소다의 기초 원료 후보'],
+  ['R22', '기초 원료', [1287, 'R22', '≥99.9%'], null, 'Y', '테프론의 기초 원료 후보'],
+  ['페놀', '기초 원료', [464, 'Phenol', '고급 99.9%'], null, 'Y', '페놀수지의 기초 원료 후보'],
+  ['포름알데히드', '기초 원료', [778, 'Formaldehyde', '공업용 ≥37%'], null, 'Y', '페놀수지의 기초 원료 후보'],
+  ['CPL', '기초 원료', [1249, 'CPL', '결정점 68.9℃ 고급'], null, 'Y', '나일론(카프로락탐)의 기초 원료 후보'],
+  ['아크릴로니트릴', '기초 원료', [1324, 'Vinyl cyanide', '≥99.50%'], null, 'Y', '니트릴고무·ABS의 기초 원료 후보'],
+  ['질산', '기초 원료', [723, 'Nitric acid', '공업용 98%'], null, 'Y', '니트로셀룰로오스의 기초 원료 후보'],
+  ['MMA', '기초 원료', [1505, 'Methacrylate', '99.9%'], null, 'Y', '아크릴 수지의 기초 원료 후보']
+];
+
+// 「시황-출처」 A~N 한 줄로. link 줄은 이미 있는 줄(이름 = link[0], link[1])의 1순위 출처 칸(C~G)을 그대로 가져온다.
+function mp2raRow_(d, byName) {
+  const src = 'SunSirs(생의사)', unit = '위안/톤';
+  let p1 = d[2] ? [src, d[2][0], d[2][1], d[2][2], unit] : ['', '', '', '', ''];
+  let p2 = d[3] ? [src, d[3][0], d[3][1], d[3][2], unit] : ['', '', '', '', ''];
+  if (d[6]) {
+    const a = byName[d[6][0]], b = d[6][1] ? byName[d[6][1]] : null;
+    if (!a || (d[6][1] && !b)) return null;
+    p1 = a.slice(2, 7);
+    if (b) p2 = b.slice(2, 7);
+  }
+  return [d[0], d[1]].concat(p1, p2, [d[4], d[5]]);
+}
+
+// 편집기에서 ▶실행(1번). A열에 이미 있는 원자재명은 건너뛴다(다시 실행해도 중복 없음). 다른 줄·P~U열(출처 목록)은 건드리지 않음.
+// 새 줄은 A열 마지막 줄 바로 아래부터(P~U열이 아래로 길어도 A열 기준). 이 줄들은 다음 날 2시 수집부터 받는다.
+function mpAddSources2ra() {
+  const src = getSS_().getSheetByName(MP_SRC_SHEET_);
+  if (!src) throw new Error('「' + MP_SRC_SHEET_ + '」 시트가 없음');
+  const vals = src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), MP_SRC_HEAD_.length).getValues();
+  let lastA = 1;
+  const byName = {};
+  vals.forEach(function (r, i) { const n = String(r[0]).trim(); if (n) { lastA = i + 2; if (!byName[n]) byName[n] = r; } });
+  const out = [], skipped = [], broken = [];
+  MP_2RA_ROWS_.forEach(function (d) {
+    if (byName[d[0]]) { skipped.push(d[0]); return; }
+    const row = mp2raRow_(d, byName);
+    if (!row) { broken.push(d[0] + '(연결할 ' + d[6].join('·') + ' 줄이 없음)'); return; }
+    out.push(row);
+  });
+  if (out.length) {
+    src.getRange(lastA + 1, 1, out.length, MP_SRC_HEAD_.length).setValues(out);
+  }
+  Logger.log('「' + MP_SRC_SHEET_ + '」 2-라: 추가 ' + out.length + '줄(' + (lastA + 1) + '행부터, 사용=Y ' + out.filter(function (r) { return r[12] === 'Y'; }).length + ' · N ' + out.filter(function (r) { return r[12] === 'N'; }).length + ')'
+    + (skipped.length ? ', 이미 있어 건너뜀 ' + skipped.length + '줄(' + skipped.join(', ') + ')' : '') + (broken.length ? ', 못 만듦 ' + broken.join(', ') : ''));
+  return { added: out.length, skipped: skipped, broken: broken };
+}
+
+// "해당 없음" 줄 고르기(mpRefillBaseNone용). 코드 있음·활성·H="해당 없음".
+function mpPickBaseNoneTargets_(rawRows) {
+  const list = [];
+  (rawRows || []).forEach(function (r, i) {
+    r = r || [];
+    const code = mpBaseText_(r[0]), name = mpBaseText_(r[1]);
+    if (!code || !name || mpBaseText_(r[3]) !== '활성' || mpBaseText_(r[7]) !== MP_BASE_STATUS_.NONE) return;
+    list.push({ code: code, name: name, rowNumber: i + 2, prevStatus: MP_BASE_STATUS_.NONE });
+  });
+  return list;
 }

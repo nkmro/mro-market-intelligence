@@ -191,7 +191,8 @@ const OKAI = J({ materials: [{ isNew: true, korean: '리튬망간', keyword: '�
   const tplStart = code.indexOf('const prompt = `', code.indexOf('function suggestRawMaterials('));
   const tpl = code.slice(tplStart + 16, code.indexOf('`;', tplStart));
   // 2026-12-18 (시황 리포트 2-가): 7번 규칙(1개)·예시(1개)로 프롬프트가 바뀌어 지문 값을 Cloud Run materialSuggest.js PROMPT_TEMPLATE_SHA256과 같이 고침.
-  check('S1 프롬프트(규칙) = Cloud Run 유일본과 동일(SHA-256 4f338ad5…, 2-가)', crypto.createHash('sha256').update(tpl).digest('hex') === require(path.join(__dirname, '..', 'lib', 'materialSuggest.js')).PROMPT_TEMPLATE_SHA256);
+  // 2026-12-22 (시황 리포트 2-라): 「시황-출처」 이름 목록 칸·8번 규칙 추가로 지문이 80140067…로 바뀜(비교 대상은 같은 상수).
+  check('S1 프롬프트(규칙) = Cloud Run 유일본과 동일(SHA-256 80140067…, 2-라)', crypto.createHash('sha256').update(tpl).digest('hex') === require(path.join(__dirname, '..', 'lib', 'materialSuggest.js')).PROMPT_TEMPLATE_SHA256);
   e = makeGas({ ai: [OKAI], aiMs: 9000 });
   r = e.ctx.suggestRawMaterials('테스트용 리튬망간 전지', 'app');
   const lg = e.suggestLog();

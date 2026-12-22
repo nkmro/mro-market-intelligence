@@ -447,9 +447,10 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
       getSS_: () => ({ getSheetByName: n => n === '원자재마스터' ? rawSheet : srcSheet })
     };
     vm.runInNewContext(extractConst('MP_SRC_SHEET_') + extractConst('MP_BASE_HEAD_') + extractConst('MP_BASE_FAMILIES_') + extractConst('MP_BASE_STATUS_')
-      + ['mpBaseText_', 'mpBaseKey_', 'mpBaseCandidates_', 'mpPickBaseTargets_', 'mpBasePrompt_', 'mpBaseParse_', 'mpBaseWriteValues_', 'mpFillBaseMaterials'].map(extractFn).join('\n')
-      + '\nthis.__f = mpFillBaseMaterials;', ctx);
+      + ['mpBaseText_', 'mpBaseKey_', 'mpBaseCandidates_', 'mpPickBaseTargets_', 'mpPickBaseNoneTargets_', 'mpBasePrompt_', 'mpBaseParse_', 'mpBaseWriteValues_', 'mpFillBaseMaterials', 'mpRefillBaseNone', 'mpFillBase_'].map(extractFn).join('\n')
+      + '\nthis.__f = mpFillBaseMaterials; this.__n = mpRefillBaseNone;', ctx);
     env.run = () => ctx.__f();
+    env.runNone = () => ctx.__n();
     return env;
   }
   const F_RAW = [R('RM001', '폴리에틸렌').slice(0, 5), R('RM003', '알루미늄').slice(0, 5), R('RM031', 'VCI 방청제').slice(0, 5), ['RM005', '면', '면', '비활성', 1]];
@@ -470,6 +471,20 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
   f = makeFill({ raw: F_RAW, fsLock: 'timeout' });
   f.run();
   check('F7 공용 잠금을 못 잡으면 멈춤(아무것도 안 씀)', !f.raw[1][7] && !f.raw[2][7] && f.logs.some(l => l.includes('공용 잠금을 10초 안에 못 잡음')), f.logs);
+
+  // 2-라(12/22): "해당 없음" 줄만 다시 묻기
+  const N_RAW = [R('RM003', '알루미늄', '해당 없음', '', '금속').slice(0, 8), R('RM058', '페놀수지', '해당 없음', '', '수지').slice(0, 8), R('RM001', '고무', 'AI제안', '부타디엔', '수지').slice(0, 8), R('RM031', 'VCI 방청제', 'AI 실패').slice(0, 8)];
+  f = makeFill({ raw: N_RAW, head: HEADER, answers: { '페놀수지': '{"bases":["나프타"],"family":"수지"}', '알루미늄': '{"bases":[],"family":"금속"}' } });
+  f.runNone();
+  check('F8 mpRefillBaseNone: H="해당 없음" 2줄만 다시 물음(AI제안·AI 실패 줄은 안 물음) → 후보에 있으면 AI제안으로 바뀜, 없으면 해당 없음 그대로',
+    f.prompts.length === 2 && f.raw[2][7] === 'AI제안' && f.raw[2][5] === '나프타' && f.raw[1][7] === '해당 없음' && f.raw[3][5] === '부타디엔' && f.raw[4][7] === 'AI 실패'
+    && f.logs.some(l => l.startsWith('기초 원료 다시 묻기("해당 없음" 줄): 대상 2줄')), { raw: f.raw.slice(1), logs: f.logs });
+  f = makeFill({ raw: N_RAW, head: HEADER, answers: { '알루미늄': '{"bases":[],"family":"금속"}', '페놀수지': '{"bases":[],"family":"수지"}' }, beforeRead: env => { if (env.reads === 2) { env.raw[1][7] = '사람이 고침'; } } });
+  f.runNone();
+  check('F9 다시 묻는 사이 사람이 H를 고친 줄(알루미늄)은 건너뜀', f.raw[1][7] === '사람이 고침' && f.logs.some(l => l.includes('건너뜀(그새 바뀜) 1')), f.logs);
+  f = makeFill({ raw: [R('RM001', '고무', 'AI제안', '부타디엔', '수지').slice(0, 8)], head: HEADER });
+  f.runNone();
+  check('F10 "해당 없음" 줄이 없으면 AI 0회, "할 일 없음" 기록', f.prompts.length === 0 && f.logs.some(l => l.includes('H가 "해당 없음"인 활성 원자재가 없습니다')));
 
   console.log('\n결과: PASS ' + passes + ' / FAIL ' + failures);
   process.exitCode = failures ? 1 : 0;

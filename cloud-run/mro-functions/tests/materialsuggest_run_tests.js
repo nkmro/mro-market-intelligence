@@ -203,7 +203,7 @@ const resp = obj => '```json\n' + J(obj) + '\n```';
 (async () => {
   console.log('── A그룹: Apps Script 원본 ↔ Cloud Run 엔진 비교 ──');
   // A0 프롬프트 템플릿 글자 일치
-  const tplHash = crypto.createHash('sha256').update(ms.promptTemplate_('${listText}', '${itemName}')).digest('hex');
+  const tplHash = crypto.createHash('sha256').update(ms.promptTemplate_('${listText}', '${itemName}', '${srcText}')).digest('hex');
   const gasTpl = gasSuggestSrc.slice(gasSuggestSrc.indexOf('const prompt = `') + 16, gasSuggestSrc.indexOf('`;', gasSuggestSrc.indexOf('const prompt = `')));
   check('A0 프롬프트 템플릿 = Code.gs 원본과 글자 단위 동일(SHA-256 ' + tplHash.slice(0, 12) + ')',
     tplHash === ms.PROMPT_TEMPLATE_SHA256 && crypto.createHash('sha256').update(gasTpl).digest('hex') === tplHash);
