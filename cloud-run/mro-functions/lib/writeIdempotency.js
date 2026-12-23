@@ -28,6 +28,17 @@ function sleep_(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
 }
 
+// 2026-12-23 저장용 응답 정리: Firestore는 값이 undefined인 칸을 거부한다(이 프로젝트 Firestore에는
+// ignoreUndefinedProperties 설정이 없음 — index.js 127줄 new Firestore()). 12/23 13:47 postCommentTest가
+// 시트에 댓글을 쓴 뒤 응답 저장에서 이 이유로 500이 났다. 저장 직전에 JSON으로 한 번 바꿨다 되돌려
+// undefined 칸을 뺀다 — 응답은 어차피 res.json()(JSON)으로 나가므로 사용자가 받는 모양은 똑같고,
+// Code.gs withIdempotency_도 CacheService에 JSON.stringify로 저장해 같은 결과(undefined 칸 빠짐)다.
+// 반환값(이번 요청의 응답)은 원래 result 그대로 — 바뀌는 것은 Firestore에 남기는 사본뿐.
+function storableResponse_(result) {
+  if (result === undefined) return null;
+  return JSON.parse(JSON.stringify(result));
+}
+
 // firestore: Firestore 인스턴스
 // idempotencyKey: 클라이언트가 보낸 값(없을 수 있음 — 그 경우 dedup 없이 바로 실행)
 // action: 'markThreadSeen' 등, 저장되는 문서에 남기는 구분용 문자열(로깅/디버깅용)
@@ -68,7 +79,7 @@ async function withIdempotency(firestore, idempotencyKey, action, actionFn) {
 
   try {
     const result = await actionFn();
-    await docRef.update({ status: 'DONE', response: result });
+    await docRef.update({ status: 'DONE', response: storableResponse_(result) });
     return result;
   } catch (err) {
     await docRef.delete().catch(function () {});
@@ -76,4 +87,4 @@ async function withIdempotency(firestore, idempotencyKey, action, actionFn) {
   }
 }
 
-module.exports = { withIdempotency, IDEMPOTENCY_COLLECTION };
+module.exports = { withIdempotency, IDEMPOTENCY_COLLECTION, storableResponse_ };
