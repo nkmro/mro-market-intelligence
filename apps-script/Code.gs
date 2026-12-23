@@ -5818,6 +5818,7 @@ lock.releaseLock();
 // - 「시황-출처」: 무엇을 어디서 받을지(원자재별 1·2순위 출처). 처음 1번 mpSetupSheets()로 만들고 채운다.
 // - 「시황-시세」: 매일 받은 원래 값(위안·세금 포함)을 한 줄씩 쌓는다. 달러·부가세 제외는 화면에서 계산(5단계).
 // - 매일 2시(서울) collectMarketPrices 실행, 실패하면 1시간 뒤 다시(5시까지), 끝내 실패하면 관리자 메일.
+//   (2026-12-23 4-나: 시각은 「설정」 '시세수집시각'(기본 2)·재시도는 '리포트게시시각'(기본 6) 1시간 전까지)
 // - 기존 함수는 하나도 바꾸지 않는다(이 블록만 추가). 외부로 보내는 것은 없다(받기만 함).
 // =====================================================================
 const MP_SRC_SHEET_ = '시황-출처';
@@ -5830,7 +5831,46 @@ const MP_FX_URL_ = 'https://api.frankfurter.dev/v1/latest?from=USD&to=CNY';
 const MP_RETRY_PROP_ = 'MP_RETRY_TRIGGER_ID';
 const MP_LAST_PROP_ = 'MP_LAST_RESULT';
 const MP_RUNNING_PROP_ = 'MP_RUNNING_SINCE'; // 시세 수집끼리만 겹치지 않게 하는 '소프트 락'(ensureAllItemRowsComplete와 같은 방식)
-const MP_LAST_RETRY_HOUR_ = 5; // 리포트 게시(6시) 전에 끝나도록 재시도는 5시까지
+// 2026-12-23 시황 리포트 4-나: 수집 시각·리포트 시각을 「설정」 시트로(재홍님 요청 — 뉴스 '트리거시각'처럼). 재시도는 리포트 시각 1시간 전까지
+// (기본: 수집 2시 · 리포트 6시 → 재시도 5시까지 — 예전 고정값 MP_LAST_RETRY_HOUR_=5와 같음). 줄이 없으면 collectMarketPrices가 처음 돌 때 만든다.
+const MP_PRICE_HOUR_KEY_ = '시세수집시각';
+const MP_REPORT_HOUR_KEY_ = '리포트게시시각'; // Cloud Run reportBatchTest(lib/reportPost.js REPORT_HOUR_KEY)와 같은 이름·기본값
+const MP_PRICE_HOUR_DEFAULT_ = 2;
+const MP_REPORT_HOUR_DEFAULT_ = 6;
+const MP_TRIGGER_HOUR_PROP_ = 'MP_PRICE_TRIGGER_HOUR'; // 지금 걸려 있는 수집 예약 시각(설정이 바뀌면 다음 수집 끝에 예약을 다시 걸기 위해)
+const MP_SETTING_ROWS_ = [
+  [MP_PRICE_HOUR_KEY_, String(MP_PRICE_HOUR_DEFAULT_), '매일 SunSirs 시세를 받는 시각(0~23시). 리포트 게시 시각보다 앞이어야 합니다. 바꾸면 다음 수집이 끝날 때 예약이 자동으로 바뀌어 그다음 날부터 적용됩니다.', '자재시황'],
+  [MP_REPORT_HOUR_KEY_, String(MP_REPORT_HOUR_DEFAULT_), '매일 시황 리포트 게시물을 만드는 시각(0~23시). 그날 요일 계열만 만듭니다(월 수지·화 용제·화학·수 금속·목 기초 화학품·금 목재·천연물). 바꾸면 다음 날부터 바로 적용됩니다.', '자재시황']
+];
+
+// 「설정」에 두 줄이 없으면 맨 아래에 추가(있으면 값·설명을 건드리지 않음). 반환: 추가한 키 목록
+function mpEnsureSettings_() {
+  const sh = getSheetObj_(SHEET_SETTING);
+  if (!sh) return [];
+  const keys = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues().map(function (r) { return String(r[0]).trim(); });
+  const add = MP_SETTING_ROWS_.filter(function (r) { return keys.indexOf(r[0]) < 0; });
+  if (add.length) {
+    sh.getRange(sh.getLastRow() + 1, 1, add.length, 4).setValues(add);
+    invalidateSheetCache_(SHEET_SETTING);
+  }
+  return add.map(function (r) { return r[0]; });
+}
+
+// '6' → 6. 0~23 정수가 아니면 기본값.
+function mpHour_(v, def) {
+  const t = String(v === undefined || v === null ? '' : v).trim();
+  if (!/^\d{1,2}$/.test(t)) return def;
+  const n = Number(t);
+  return n >= 0 && n <= 23 ? n : def;
+}
+
+// { price, report, note } — 수집 시각이 리포트 시각보다 늦거나 같으면 둘 다 기본값(2·6)으로 쓰고 note에 적는다.
+function mpHours_() {
+  const price = mpHour_(getSetting_(MP_PRICE_HOUR_KEY_), MP_PRICE_HOUR_DEFAULT_);
+  const report = mpHour_(getSetting_(MP_REPORT_HOUR_KEY_), MP_REPORT_HOUR_DEFAULT_);
+  if (price >= report) return { price: MP_PRICE_HOUR_DEFAULT_, report: MP_REPORT_HOUR_DEFAULT_, note: '설정 시각이 맞지 않음(수집 ' + price + '시 ≥ 리포트 ' + report + '시) — 기본값 2시·6시로 실행' };
+  return { price: price, report: report, note: '' };
+}
 const MP_SRC_HEAD_ = ['원자재명', '종류', '1순위 출처', '1순위 항목번호', '1순위 항목명', '1순위 규격', '1순위 단위', '2순위 출처', '2순위 항목번호', '2순위 항목명', '2순위 규격', '2순위 단위', '사용', '메모'];
 const MP_SRCLIST_HEAD_ = ['출처명', '구분', '주기', '받는 방법', '이용 조건', '마지막 수집'];
 const MP_PRICE_HEAD_ = ['날짜', '원자재명', '출처', '항목번호', '항목명', '원래 값', '통화', '단위', '부가세포함', '환율(위안/달러)', '수집시각'];
@@ -6062,16 +6102,28 @@ function collectMarketPrices() {
   Logger.log(result);
   mpClearRetry_();
   const hour = Number(Utilities.formatDate(new Date(), 'Asia/Seoul', 'H'));
-  if (hardFail && hour < MP_LAST_RETRY_HOUR_) {
+  let hours = { price: MP_PRICE_HOUR_DEFAULT_, report: MP_REPORT_HOUR_DEFAULT_, note: '' };
+  try { mpEnsureSettings_(); hours = mpHours_(); if (hours.note) Logger.log(hours.note); } catch (se) { Logger.log('시각 설정 읽기 오류(기본 2시·6시로): ' + se); }
+  const lastRetryHour = hours.report - 1; // 2026-12-23: 예전 고정 5시 → 리포트 시각 1시간 전
+  let retryScheduled = false;
+  if (hardFail && hour < lastRetryHour) {
     const t = ScriptApp.newTrigger('collectMarketPrices').timeBased().after(60 * 60 * 1000).create();
     props.setProperty(MP_RETRY_PROP_, t.getUniqueId());
+    retryScheduled = true;
     Logger.log('1시간 뒤 다시 실행 예약');
   } else if (problems.length) {
     try {
       MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] 시세 수집 ' + (hardFail ? '실패' : '일부 문제'),
-        '오늘 시세 수집 결과입니다.\n\n' + result + '\n\n' + (hardFail ? '5시까지 다시 시도했지만 끝내 실패했습니다. 오늘 값은 비어 있고, 내일 2시에 다시 받습니다.' : '받은 값은 저장했습니다. 위 항목만 확인이 필요합니다.'),
+        '오늘 시세 수집 결과입니다.\n\n' + result + '\n\n' + (hardFail ? lastRetryHour + '시까지 다시 시도했지만 끝내 실패했습니다. 오늘 값은 비어 있고, 내일 ' + hours.price + '시에 다시 받습니다.' : '받은 값은 저장했습니다. 위 항목만 확인이 필요합니다.'),
         { name: 'MRO 워크허브' });
     } catch (e) { Logger.log('알림 메일 실패: ' + e); }
+  }
+  // 2026-12-23 4-나: 설정 '시세수집시각'이 지금 예약과 다르면 예약을 다시 건다(내일부터 적용). 다시 하기 예약이 걸린 날은 건드리지 않음(다음 성공 때).
+  if (!retryScheduled) {
+    try {
+      const cur = Number(props.getProperty(MP_TRIGGER_HOUR_PROP_));
+      if (cur !== hours.price) { installPriceCollectionTrigger(); Logger.log('수집 예약 시각 바꿈: ' + (isNaN(cur) ? '(기록 없음)' : cur + '시') + ' → ' + hours.price + '시'); }
+    } catch (te) { Logger.log('수집 예약 다시 걸기 오류(지금 예약 그대로): ' + te); }
   }
   // 2026-12-21 2-다: AI 실패 하루 요약 메일(하루 1번 — 시세 수집 결과와 별개. 여기서 오류가 나도 시세 수집에는 영향 없음)
   try { mpAiFailDigest_(); } catch (e) { Logger.log('AI 실패 요약 확인 오류: ' + e); }
@@ -6091,9 +6143,11 @@ function installPriceCollectionTrigger() {
     if (t.getHandlerFunction() === 'collectMarketPrices') ScriptApp.deleteTrigger(t);
   });
   PropertiesService.getScriptProperties().deleteProperty(MP_RETRY_PROP_);
-  ScriptApp.newTrigger('collectMarketPrices').timeBased().atHour(2).everyDays(1).inTimezone('Asia/Seoul').create();
+  const h = mpHours_().price; // 2026-12-23 4-나: 설정 '시세수집시각'(없거나 잘못되면 2시)
+  ScriptApp.newTrigger('collectMarketPrices').timeBased().atHour(h).everyDays(1).inTimezone('Asia/Seoul').create();
+  PropertiesService.getScriptProperties().setProperty(MP_TRIGGER_HOUR_PROP_, String(h));
   const all = ScriptApp.getProjectTriggers().length;
-  Logger.log('시세 수집 예약 등록 완료: 매일 2시(서울). 이 프로젝트 예약 수 ' + all + '개 (한도 20개)');
+  Logger.log('시세 수집 예약 등록 완료: 매일 ' + h + '시(서울). 이 프로젝트 예약 수 ' + all + '개 (한도 20개)');
 }
 
 // ===================== 시황 리포트 2-나: 품목 원자재 정리 검토 시트 (2026-12-18, 설계서 6장) =====================

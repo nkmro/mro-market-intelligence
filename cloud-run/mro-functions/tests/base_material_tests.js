@@ -423,9 +423,10 @@ const CANDS = ['나프타', '프로필렌', '카바이드', '철광석', '고철
       MailApp: { sendEmail: (to, subj) => env.mails.push(subj) },
       getSS_: () => { if (ssThrows) throw new Error('시트 열기 실패 흉내'); return { getSheetByName: () => null }; },
       mpClearRetry_: () => {},
-      mpAiFailDigest_: () => { env.digest++; }
+      mpAiFailDigest_: () => { env.digest++; },
+      mpEnsureSettings_: () => [], mpHours_: () => ({ price: 2, report: 6, note: '' }), installPriceCollectionTrigger: () => { env.props.MP_PRICE_TRIGGER_HOUR = '2'; } // 2026-12-23 4-나
     };
-    vm.runInNewContext(['ADMIN_EMAIL', 'MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_LAST_RETRY_HOUR_'].map(extractConst).join('') + cmp + '\nthis.__r = collectMarketPrices;', ctx);
+    vm.runInNewContext(['ADMIN_EMAIL', 'MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_PRICE_HOUR_DEFAULT_', 'MP_REPORT_HOUR_DEFAULT_', 'MP_TRIGGER_HOUR_PROP_'] /* 2026-12-23 4-나: 고정 5시 → 설정 시각 */.map(extractConst).join('') + cmp + '\nthis.__r = collectMarketPrices;', ctx);
     env.ctx = ctx;
     return env;
   }

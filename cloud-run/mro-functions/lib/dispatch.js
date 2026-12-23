@@ -14,10 +14,11 @@ const DISPATCH_TARGETS = {
   push: 'https://asia-northeast3-mro-market-intelligence.cloudfunctions.net/pushBatchTest',
   reminder: 'https://asia-northeast3-mro-market-intelligence.cloudfunctions.net/reminderBatchTest',
   issueMail: 'https://issuemailbatchtest-tact3ecppq-du.a.run.app/',
-  sweep: 'https://materialsweeptest-tact3ecppq-du.a.run.app/'
+  sweep: 'https://materialsweeptest-tact3ecppq-du.a.run.app/',
+  report: 'https://reportbatchtest-tact3ecppq-du.a.run.app/' // 2026-12-23 시황 리포트 4-나(같은 주소 모양 — 배포 블록이 실제 주소와 같은지 확인)
 };
 // 각 호출의 최대 대기 시간. sweep은 함수 자체 예산 240초(SWEEP_BUDGET_MS)·제한 300초라 290초.
-const DISPATCH_TIMEOUT_MS = { push: 60000, reminder: 120000, issueMail: 120000, sweep: 290000 };
+const DISPATCH_TIMEOUT_MS = { push: 60000, reminder: 120000, issueMail: 120000, sweep: 290000, report: 290000 }; // report도 함수 예산 240초·제한 300초
 
 const SESSION_PURGE_GRACE_MS = 24 * 60 * 60 * 1000; // 만료 후 24시간 지난 것만 지운다
 const SESSION_PURGE_LIMIT = 300;                    // 한 번에 최대 300개(읽기·삭제 각 300 이하)
@@ -31,11 +32,12 @@ function kstMinute(nowMs) {
 //   push     : 매번(5분)
 //   sweep    : slot 0,3,6,9 = 매시 2·17·32·47분(기존 material-sweep-15m과 같은 분)
 //   issueMail·세션 정리 : slot 0 = 매시 2분(기존 매시 0분에서 2분 늦어짐). reminder는 2026-11-27부터 안 부름(issueMail 안 메일로 대체, 주소는 되돌리기용으로 남김)
+//   report   : slot 0 = 매시 2분(2026-12-23 시황 리포트 4-나 — 함수가 설정 '리포트게시시각' 전이면 바로 NOT_YET, 그날 끝냈으면 DONE_TODAY)
 function planTargets(minute) {
   const slot = Math.floor((((minute - 2) % 60 + 60) % 60) / 5);
   const keys = ['push'];
   if (slot % 3 === 0) keys.push('sweep');
-  if (slot === 0) keys.push('issueMail', 'cleanup'); // 2026-11-27: 'reminder'(앱 푸시 리마인더) 뺌 — 리마인더는 issueMail 안에서 메일로(lib/reminderMail.js)
+  if (slot === 0) keys.push('issueMail', 'report', 'cleanup'); // 2026-11-27: 'reminder'(앱 푸시 리마인더) 뺌 — 리마인더는 issueMail 안에서 메일로(lib/reminderMail.js)
   return { slot: slot, keys: keys };
 }
 

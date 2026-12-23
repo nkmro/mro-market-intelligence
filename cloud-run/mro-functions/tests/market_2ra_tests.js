@@ -125,9 +125,10 @@ function makeSrcSheet(opts) {
       ScriptApp: { newTrigger: () => ({ timeBased: () => ({ after: () => ({ create: () => ({ getUniqueId: () => 'T' }) }) }) }) },
       MailApp: { sendEmail: (to, subj, body) => mails.push(subj + ' / ' + body) },
       getSS_: () => ({ getSheetByName: n => n === '시황-출처' ? srcRows.sheet : n === '시황-시세' ? prSheet : null }),
-      mpFx_: () => 7.1, mpClearRetry_: () => {}, mpAiFailDigest_: () => {}
+      mpFx_: () => 7.1, mpClearRetry_: () => {}, mpAiFailDigest_: () => {},
+      mpEnsureSettings_: () => [], mpHours_: () => ({ price: 2, report: 6, note: '' }), installPriceCollectionTrigger: () => { props.MP_PRICE_TRIGGER_HOUR = '2'; } // 2026-12-23 4-나
     };
-    vm.runInNewContext(['ADMIN_EMAIL', 'MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_SECTORS_', 'MP_LIST_URL_', 'MP_SRC_HEAD_', 'MP_PRICE_HEAD_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_LAST_RETRY_HOUR_'].map(extractConst).join('')
+    vm.runInNewContext(['ADMIN_EMAIL', 'MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_SECTORS_', 'MP_LIST_URL_', 'MP_SRC_HEAD_', 'MP_PRICE_HEAD_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_PRICE_HOUR_DEFAULT_', 'MP_REPORT_HOUR_DEFAULT_', 'MP_TRIGGER_HOUR_PROP_'] /* 2026-12-23 4-나: 고정 5시 → 설정 시각 */.map(extractConst).join('')
       + ['mpNum_', 'mpDate_', 'mpParseList_', 'collectMarketPrices'].map(extractFn).join('\n') + '\nthis.__c = collectMarketPrices;', ctx);
     ctx.__c();
     return { pr: pr.rows, mails, logs, props };

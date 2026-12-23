@@ -7023,3 +7023,197 @@ async function runWeeklySalesMail_(nowMs) {
   }
   return summary;
 }
+
+// =====================================================================
+// 2026-12-23 시황 리포트 4-나 — reportBatchTest (설계서 v1.14 §4, 계산은 lib/reportPost.js)
+// 비공개 배포(--no-allow-unauthenticated). dispatchBatchTest가 매시 2분(slot 0)에 부른다.
+// - 설정 '리포트게시시각'(기본 6, 없으면 6) 전이면 NOT_YET. 그날 다 끝냈으면 DONE_TODAY(Firestore reportRuns/{서울날짜}).
+// - 그날 요일 계열 원자재 → 게시물(시황게시물 A~K 한 줄, I=리포트·J=준비 → 4-가 숨김으로 아무에게도 안 보임).
+// - AI = Bedrock Responses API(/openai/v1/responses, us.openai.gpt-6-luna) + web_search(external_web_access:false) + store:false.
+//   키는 materialSweepTest와 같은 Secret(OPENAI_API_KEY). 모델·주소는 환경변수 REPORT_MODEL·REPORT_RESPONSES_URL로 바꿀 수 있음.
+// - 예외: 검색 0회 → 그대로 게시(K='[]', 출처는 F열 SunSirs) · url_citation 없음 → 검색 결과 주소로 K · 401/403 → 다시 안 함, 숫자만 +
+//   관리자 메일 하루 1번 · 시간 초과/네트워크/429/5xx → 1번 더, 그래도 안 되면 숫자만. 숫자만 = K '숫자만' → 다음 날부터 최대 2번 AI로 다시 채움(D·E·K만, ID 그대로).
+// - {"dryRun":true} → 쓰지 않고 대상 목록만. {"dryRun":true,"aiSample":1} → 첫 대상 1개만 실제 AI 호출해 결과를 보여 줌(시트에 안 씀).
+//   {"series":"수지"} → 요일 대신 그 계열(시험용, dryRun과 함께만).
+// =====================================================================
+const reportPost = require('./lib/reportPost');
+const REPORT_RUNS = 'reportRuns';
+const REPORT_ALERTS = 'reportAlerts';
+const REPORT_BUDGET_MS = 240000;       // materialSweepTest와 같은 4분 예산(배포 timeout 300초, dispatch 대기 290초)
+const REPORT_CONCURRENCY = 6;
+const REPORT_CALL_TIMEOUT_MS = 120000; // 한 번 호출 최대 대기(12/22 시험 호출은 150초 제한 안에서 성공 — 걸린 시간은 4-나 dryRun에서 잼)
+const REPORT_MIN_START_MS = 45000;     // 남은 시간이 이보다 적으면 새 원자재를 시작하지 않음(다음 시간 호출이 이어서 함)
+const REPORT_WRITE_RESERVE_MS = 15000;
+const REPORT_READ_RANGES = [POLL_SETTINGS_RANGE, encodeURIComponent('원자재마스터!A2:I'), encodeURIComponent(SHEET_ITEM_NAME + '!A2:I'),
+  encodeURIComponent('시황-시세!A2:K'), encodeURIComponent(SHEET_POST_NAME + '!A2:K')];
+
+async function callReportAi_(prompt, timeoutMs) {
+  const t0 = Date.now();
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return { httpStatus: 0, ms: 0, error: 'NO_API_KEY' };
+  const url = String(process.env.REPORT_RESPONSES_URL || '').trim() || reportPost.REPORT_URL_DEFAULT;
+  const model = String(process.env.REPORT_MODEL || '').trim() || reportPost.REPORT_MODEL_DEFAULT;
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+      body: JSON.stringify({ model: model, input: prompt, tools: [{ type: 'web_search', external_web_access: false }], store: false }),
+      signal: controller.signal
+    });
+    if (res.status < 200 || res.status >= 300) return { httpStatus: res.status, ms: Date.now() - t0, error: 'HTTP_' + res.status };
+    const json = await res.json();
+    return { httpStatus: res.status, ms: Date.now() - t0, json: json, tokens: (json && json.usage && json.usage.total_tokens) || 0 };
+  } catch (err) {
+    const aborted = err && (err.name === 'AbortError' || controller.signal.aborted);
+    return { httpStatus: 0, ms: Date.now() - t0, error: aborted ? 'TIMEOUT' : 'NETWORK' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 게시물 1건의 제목·요약·근거 — 예외 처리는 lib/reportPost.js makeText(시험 가능하게 AI 호출을 넘겨줌)
+function makeReportText_(t, stats, deadlineMs) {
+  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_ });
+}
+
+async function sendReportForbiddenMail_(today, detail) {
+  const ref = firestore.collection(REPORT_ALERTS).doc(today + '_forbidden');
+  try { await ref.create({ date: today, detail: String(detail).slice(0, 200), atMs: Date.now() }); }
+  catch (e) { return false; } // 오늘 이미 보냄(문서가 있음)
+  const text = '오늘 시황 리포트를 만들 때 Bedrock 웹 검색이 권한 오류(' + detail + ')로 거절됐습니다.\n' +
+    '리포트는 AI 요약 없이 숫자만으로 만들었고, 내일부터 AI로 다시 채웁니다(최대 2번).\n' +
+    'Bedrock API 키(Secret ai-openai-api-key)의 권한·만료를 확인해 주세요. 이 메일은 하루 1번만 갑니다.';
+  const r = await mailer.sendMessages([{ to: ADMIN_EMAIL, subject: '[MRO 워크허브] 시황 리포트 웹 검색 권한 오류', text: text, html: '<pre style="font-family:inherit;white-space:pre-wrap">' + text + '</pre>' }]);
+  return !!(r && r.ok);
+}
+
+exports.reportBatchTest = async (req, res) => {
+  const t0 = Date.now();
+  const body = req.body || {};
+  const dryRun = body.dryRun === true;
+  const deadlineMs = t0 + REPORT_BUDGET_MS;
+  const sum = { dryRun: dryRun, startedAt: kstStamp_(t0) };
+  try {
+    const readClient = await getSheetsClient();
+    const vr = await batchGetValues(readClient, SPREADSHEET_ID, REPORT_READ_RANGES, { unformatted: true });
+    const settings = parseSettings((vr[0] && vr[0].values) || []);
+    const due = reportPost.dueState(t0, settings);
+    Object.assign(sum, { date: due.date, reportHour: due.reportHour, series: due.series });
+    if (dryRun && typeof body.series === 'string' && body.series) sum.series = due.series = body.series;
+    if (!dryRun && due.state === 'NOT_YET') {
+      sum.totalMs = Date.now() - t0; console.log('[report] ' + JSON.stringify(Object.assign({ skipped: true, reason: 'NOT_YET' }, sum)));
+      res.status(200).json(Object.assign({ ok: true, skipped: true, reason: 'NOT_YET' }, sum)); return;
+    }
+    const runRef = firestore.collection(REPORT_RUNS).doc(due.date);
+    if (!dryRun) {
+      const rs = await runRef.get();
+      if (rs.exists && rs.data().done) {
+        sum.totalMs = Date.now() - t0;
+        res.status(200).json(Object.assign({ ok: true, skipped: true, reason: 'DONE_TODAY' }, sum)); return;
+      }
+    }
+    const rawRows = (vr[1] && vr[1].values) || [], itemRows = (vr[2] && vr[2].values) || [];
+    const priceRows = (vr[3] && vr[3].values) || [], postRows = (vr[4] && vr[4].values) || [];
+    const pick = due.series ? reportPost.pickTargets(rawRows, itemRows, priceRows, due.series) : { targets: [], skipped: [], pidx: reportPost.priceIndex(priceRows) };
+    const done = reportPost.reportedThisWeek(postRows, due.date);
+    const fresh = pick.targets.filter(function (t) { return !done[t.postName]; });
+    const refills = reportPost.pickRefills(postRows, due.date);
+    Object.assign(sum, { targets: pick.targets.length, already: pick.targets.length - fresh.length, skippedNoPrice: pick.skipped.length, refills: refills.length });
+
+    if (dryRun) {
+      const out = { targets: fresh.map(function (t) { return { postName: t.postName, kind: t.kind, from: t.from, priceNames: t.priceNames, items: t.items }; }),
+        skipped: pick.skipped, refills: refills.map(function (r) { return { rowNumber: r.rowNumber, postName: r.postName, tries: r.tries }; }) };
+      const n = Math.min(Number(body.aiSample) || 0, 1);
+      if (n && fresh.length) {
+        const t = fresh[0], stats = reportPost.priceStats(pick.pidx, t.priceNames);
+        const r = await makeReportText_(t, stats, deadlineMs);
+        out.sample = { postName: t.postName, stats: stats, link: reportPost.sunsirsLink(stats), result: r };
+      }
+      sum.totalMs = Date.now() - t0;
+      console.log('[report] ' + JSON.stringify(Object.assign({ dryRun: true, sample: out.sample ? { mode: out.sample.result.mode, status: out.sample.result.status, ms: out.sample.result.ms, tokens: out.sample.result.tokens, searches: out.sample.result.searches, cites: out.sample.result.cites } : null }, sum)));
+      res.status(200).json(Object.assign({ ok: true }, sum, out)); return;
+    }
+
+    // 1) AI — 새 게시물 먼저, 그다음 숫자만 다시 채우기. 시간이 모자라면 'deferred'(다음 시간 호출이 이어서 함)
+    const jobs = fresh.map(function (t) { return { type: 'new', t: t }; }).concat(refills.map(function (r) {
+      const t = { postName: r.postName, code: r.code, priceNames: [] };
+      // 다시 채울 때도 같은 시세 이름: 그 이름으로 시세가 있으면 그대로, 아니면 원자재마스터에서 다시 판단
+      const rr = rawRows.find(function (x) { return String((x || [])[1] || '').trim() === r.postName; });
+      const d = rr ? reportPost.decideTarget(rr, pick.pidx) : null;
+      t.priceNames = d && !d.skip && d.postName === r.postName ? d.priceNames : (pick.pidx[r.postName] ? [r.postName] : []);
+      return { type: 'refill', t: t, r: r };
+    }));
+    const results = await materialSuggest.runPool(jobs, REPORT_CONCURRENCY, async function (job) {
+      if (deadlineMs - Date.now() < REPORT_MIN_START_MS) return { job: job, status: 'deferred' };
+      const stats = reportPost.priceStats(pick.pidx, job.t.priceNames);
+      if (!stats.length) return { job: job, status: 'no_price' };
+      const r = await makeReportText_(job.t, stats, deadlineMs);
+      return { job: job, stats: stats, r: r, status: r.mode };
+    });
+
+    // 2) 쓰기 — 시황게시물을 다시 읽어 이번 주 중복을 한 번 더 막고, 새 줄은 한 번에 추가(I=리포트·J=준비 → 쓰는 순간부터 숨김)
+    const writeClient = await getRawMaterialWriteClient_();
+    const now2 = await batchGetValues(readClient, SPREADSHEET_ID, [encodeURIComponent(SHEET_POST_NAME + '!A2:K')], { unformatted: true });
+    const postNow = (now2[0] && now2[0].values) || [];
+    const doneNow = reportPost.reportedThisWeek(postNow, due.date);
+    const createdSerial = reportPost.msToSerial(Date.now());
+    const newRows = [];
+    results.forEach(function (x) {
+      if (x.job.type !== 'new' || !x.r) return;
+      if (doneNow[x.job.t.postName]) { x.status = 'dup'; return; }
+      doneNow[x.job.t.postName] = true;
+      newRows.push(reportPost.buildRow({ id: crypto.randomUUID(), code: x.job.t.code, postName: x.job.t.postName, title: x.r.title, summary: x.r.summary,
+        link: reportPost.sunsirsLink(x.stats), pubDate: x.stats[0].date, createdSerial: createdSerial, k: x.r.k }));
+    });
+    let appendedAt = null;
+    if (newRows.length) {
+      const ar = await writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + '/values/' + encodeURIComponent(SHEET_POST_NAME + '!A:K') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
+        method: 'POST', data: { values: newRows } });
+      const m = /![A-Z]+(\d+)/.exec(String((ar && ar.data && ar.data.updates && ar.data.updates.updatedRange) || ''));
+      appendedAt = m ? parseInt(m[1], 10) : null;
+      if (appendedAt) {
+        try { // H(작성일) 칸을 날짜·시각 서식으로(Apps Script appendRow(new Date())와 같게 — 값만 쓰면 숫자로 보임)
+          const meta = await writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + '?fields=sheets.properties(sheetId,title)' });
+          const s = ((meta.data && meta.data.sheets) || []).find(function (x) { return x.properties && x.properties.title === SHEET_POST_NAME; });
+          if (s) await writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + ':batchUpdate', method: 'POST',
+            data: { requests: [{ repeatCell: { range: { sheetId: s.properties.sheetId, startRowIndex: appendedAt - 1, endRowIndex: appendedAt - 1 + newRows.length, startColumnIndex: 7, endColumnIndex: 8 },
+              cell: { userEnteredFormat: { numberFormat: { type: 'DATE_TIME', pattern: 'yyyy-mm-dd hh:mm:ss' } } }, fields: 'userEnteredFormat.numberFormat' } }] } });
+        } catch (fe) { console.error('[report] 작성일 서식 실패(값은 저장됨): ' + fe); }
+      }
+    }
+    // 숫자만 다시 채우기: ID로 줄을 다시 찾아 D·E·K만(성공) 또는 K만(실패 → 재시도 횟수 +1)
+    const upd = [];
+    results.forEach(function (x) {
+      if (x.job.type !== 'refill' || !x.r) return;
+      const i = postNow.findIndex(function (p) { return String((p || [])[0] || '').trim() === x.job.r.id; });
+      if (i < 0 || reportPost.refillCount((postNow[i] || [])[10]) !== x.job.r.tries) { x.status = 'stale'; return; }
+      const row = i + 2;
+      if (x.r.mode === 'ai') upd.push({ range: SHEET_POST_NAME + '!D' + row + ':E' + row, values: [[x.r.title, x.r.summary]] }, { range: SHEET_POST_NAME + '!K' + row, values: [[x.r.k]] });
+      else upd.push({ range: SHEET_POST_NAME + '!K' + row, values: [[reportPost.nextNumbersK(x.job.r.k)]] });
+      x.status = x.r.mode === 'ai' ? 'refilled' : 'refill_failed';
+    });
+    if (upd.length) await writeClient.request({ url: 'https://sheets.googleapis.com/v4/spreadsheets/' + SPREADSHEET_ID + '/values:batchUpdate', method: 'POST', data: { valueInputOption: 'RAW', data: upd } });
+
+    // 3) 403이면 관리자 메일(하루 1번)
+    const forb = results.find(function (x) { return x.r && x.r.status === 'forbidden'; });
+    if (forb) { try { sum.alertMail = await sendReportForbiddenMail_(due.date, forb.r.error); } catch (me) { console.error('[report] 권한 오류 메일 실패: ' + me); } }
+
+    // 4) 기록 — 모두 처리했으면 오늘 끝 표시(다음 시간 호출은 DONE_TODAY)
+    const counts = {};
+    results.forEach(function (x) { counts[x.status] = (counts[x.status] || 0) + 1; });
+    const deferred = counts.deferred || 0;
+    Object.assign(sum, { written: newRows.length, appendedAt: appendedAt, counts: counts, doneToday: deferred === 0, totalMs: Date.now() - t0,
+      rows: results.map(function (x) { return { type: x.job.type, postName: x.job.t.postName, status: x.status, aiStatus: x.r ? x.r.status : null, error: x.r ? (x.r.error || null) : null,
+        searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, ms: x.r ? x.r.ms : null, tokens: x.r ? x.r.tokens : null }; }) });
+    try { await runRef.set({ done: deferred === 0, lastRun: sum, updatedAtMs: Date.now() }, { merge: true }); }
+    catch (he) { console.error('[report] 회차 기록 실패(무시): ' + he); }
+    console.log('[report] ' + JSON.stringify(Object.assign({}, sum, { rows: undefined })));
+    res.status(200).json(Object.assign({ ok: true }, sum));
+  } catch (err) {
+    sum.totalMs = Date.now() - t0;
+    console.error('[report] 실패: ' + String((err && err.message) || err).slice(0, 300) + ' ' + JSON.stringify(sum));
+    res.status(500).json({ ok: false, error: 'SERVER_ERROR', serverMs: Date.now() - t0 });
+  }
+};

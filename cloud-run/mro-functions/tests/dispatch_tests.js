@@ -48,10 +48,10 @@ function fakeFs(sessions, opts) {
   // 1) 분 → 할 일
   const exp = m => {
     const s = Math.floor((((m - 2) % 60) + 60) % 60 / 5);
-    const k = ['push']; if (s % 3 === 0) k.push('sweep'); if (s === 0) k.push('issueMail', 'cleanup'); return k.join(','); // 2026-11-27: reminder 뺌(메일로 대체)
+    const k = ['push']; if (s % 3 === 0) k.push('sweep'); if (s === 0) k.push('issueMail', 'report', 'cleanup'); return k.join(','); // 2026-11-27: reminder 뺌(메일로 대체) · 2026-12-23 4-나: report
   };
   const sched = [2, 7, 12, 17, 22, 27, 32, 37, 42, 47, 52, 57];
-  t('P1 :02 → push+sweep+issueMail+cleanup (2026-11-27 reminder 뺌)', d.planTargets(2).keys.join(',') === 'push,sweep,issueMail,cleanup', d.planTargets(2));
+  t('P1 :02 → push+sweep+issueMail+report+cleanup (2026-11-27 reminder 뺌, 2026-12-23 report)', d.planTargets(2).keys.join(',') === 'push,sweep,issueMail,report,cleanup', d.planTargets(2));
   t('P2 :07 → push만', d.planTargets(7).keys.join(',') === 'push');
   t('P3 :17/:32/:47 → push+sweep', [17, 32, 47].every(m => d.planTargets(m).keys.join(',') === 'push,sweep'));
   const sweepMins = sched.filter(m => d.planTargets(m).keys.includes('sweep'));
@@ -127,8 +127,9 @@ function fakeFs(sessions, opts) {
   {
     const f = fakeClients({}); const fs = fakeFs([mk('old', -48 * H)]);
     const r = await d.runDispatch({ getClient: f.getClient, firestore: fs }, kstMs(10, 2, 5));
-    t('R1 :02 → 3개 호출 + 정리, 모두 ok', r.allOk && r.results.length === 4 && f.calls.length === 3 && fs.st.deleted.join() === 'old', r);
-    t('R2 결과 순서 = 계획 순서', r.results.map(x => x.key).join(',') === 'push,sweep,issueMail,cleanup');
+    t('R1 :02 → 4개 호출 + 정리, 모두 ok', r.allOk && r.results.length === 5 && f.calls.length === 4 && fs.st.deleted.join() === 'old', r);
+    t('R2 결과 순서 = 계획 순서', r.results.map(x => x.key).join(',') === 'push,sweep,issueMail,report,cleanup');
+    t('R2b report 대기 290초·주소 reportbatchtest', d.DISPATCH_TIMEOUT_MS.report === 290000 && /reportbatchtest-tact3ecppq-du\.a\.run\.app\/$/.test(d.DISPATCH_TARGETS.report));
   }
   {
     const f = fakeClients({}); const fs = fakeFs([mk('old', -48 * H)]);
@@ -150,7 +151,7 @@ function fakeFs(sessions, opts) {
   {
     const f = fakeClients({});
     const r = await d.runDispatch({ getClient: f.getClient, firestore: fakeFs([]) }, kstMs(0, 2));
-    t('R6 자정 00:02도 매시 작업 포함', r.slot === 0 && f.calls.length === 3, r); // 2026-11-27: reminder 뺌(push·sweep·issueMail)
+    t('R6 자정 00:02도 매시 작업 포함', r.slot === 0 && f.calls.length === 4, r); // 2026-11-27: reminder 뺌(push·sweep·issueMail) · 2026-12-23 report 더함
   }
 
   // 2026-12-15 CPU 줄이기 A: push는 HTTP 대신 같은 함수 안에서(local)
@@ -165,7 +166,7 @@ function fakeFs(sessions, opts) {
     const f = fakeClients({});
     const r = await d.runDispatch({ getClient: f.getClient, firestore: fakeFs([]), local: { push: async () => { throw new Error('sheet down'); } } }, kstMs(10, 2));
     const p = r.results.find(x => x.key === 'push');
-    t('L2 local push 실패해도 sweep·issueMail은 HTTP로 그대로 · allOk=false', !p.ok && /sheet down/.test(p.error) && f.calls.length === 2 && !r.allOk, r);
+    t('L2 local push 실패해도 sweep·issueMail·report는 HTTP로 그대로 · allOk=false', !p.ok && /sheet down/.test(p.error) && f.calls.length === 3 && !r.allOk, r);
   }
   {
     const r = await d.runLocal('push', () => new Promise(res => setTimeout(() => res({ ok: true }), 300)), 50);

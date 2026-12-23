@@ -1,0 +1,322 @@
+// [DELIVERY] cloud-run/mro-functions/lib/reportPost.js 신규 — GitHub 커밋본이 곧 gcloud 배포 소스(단일본).
+// 2026-12-23 시황 리포트 4-나 (설계서 v1.14 §4): 요일별 리포트 게시물 만들기의 계산 부분(시트·네트워크 없음 — 시험하기 쉽게).
+// 실제 읽기·쓰기·AI 호출은 index.js reportBatchTest가 한다.
+//
+// 흐름: 설정 '리포트게시시각'(기본 6) 이후 첫 호출 → 그날 요일 계열(월 수지·화 용제·화학·수 금속·목 기초 화학품·금 목재·천연물)의
+//   원자재 중 관련 활성 품목이 1개 이상인 것 → 게시물 이름 정하기(시세 칸 이름에 시세가 있으면 주원자재, 아니면 기초 원료 1순위,
+//   둘 다 없으면 건너뜀) → 「시황-시세」로 1주·1개월·3개월 등락 → AI(Bedrock Responses + 웹 검색) 제목·요약 → 시황게시물 한 줄
+//   (I=리포트, J=준비, K=근거). AI가 끝내 안 되면 숫자만으로 만들고 K='숫자만' → 다음 날부터 최대 2번 AI로 다시 채움(②안).
+
+const WEEKDAY_SERIES = { 1: '수지', 2: '용제·화학', 3: '금속', 4: '기초 화학품', 5: '목재·천연물' }; // 0=일 … 6=토
+const REPORT_HOUR_KEY = '리포트게시시각';
+const REPORT_HOUR_DEFAULT = 6;
+const REPORT_KIND = '리포트';
+const REPORT_READY = '준비';
+const NUMBERS_ONLY = '숫자만';
+const REFILL_MAX = 2;            // 숫자만 게시물을 AI로 다시 채우는 최대 횟수(다음 날·그다음 날)
+const REFILL_WINDOW_DAYS = 7;    // 이보다 오래된 숫자만 게시물은 다시 채우지 않음
+const K_MAX = 5;                 // 근거 최대 개수
+const TITLE_MAX = 60;
+const SUMMARY_MAX = 300;
+const PRICE_SKIP = ['없음', 'AI 실패'];
+const REPORT_MODEL_DEFAULT = 'us.openai.gpt-6-luna';
+const REPORT_URL_DEFAULT = 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/responses';
+const SUNSIRS_ITEM_URL = 'https://www.sunsirs.com/commodity-price/petail-';
+const KST_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 86400000;
+
+function text_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+function splitNames(v) { return text_(v).split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+
+// 서울 기준 날짜·요일·시
+function kstParts(ms) {
+  const d = new Date(ms + KST_MS);
+  return { date: d.toISOString().slice(0, 10), weekday: d.getUTCDay(), hour: d.getUTCHours() };
+}
+function addDays(dateStr, n) { return new Date(Date.parse(dateStr + 'T00:00:00Z') + n * DAY_MS).toISOString().slice(0, 10); }
+// 그 주 월요일(서울 날짜)
+function weekStart(dateStr) {
+  const wd = new Date(dateStr + 'T00:00:00Z').getUTCDay();
+  return addDays(dateStr, -((wd + 6) % 7));
+}
+// 시트 시리얼(서울 시각) → 서울 날짜. 숫자가 아니면 ''.
+function serialToKstDate(serial) {
+  const n = Number(serial);
+  if (!isFinite(n) || n <= 0 || text_(serial) === '') return '';
+  return new Date((n - 25569) * DAY_MS).toISOString().slice(0, 10);
+}
+function msToSerial(ms) { return (ms + KST_MS) / DAY_MS + 25569; }
+
+// '6' → 6. 0~23 정수가 아니면 기본값.
+function parseHour(v, def) {
+  const t = text_(v);
+  if (!/^\d{1,2}$/.test(t)) return def;
+  const n = Number(t);
+  return n >= 0 && n <= 23 ? n : def;
+}
+
+// 오늘 할 일인지: 'NOT_YET'(시각 전) / 'DUE'
+function dueState(nowMs, settings) {
+  const p = kstParts(nowMs);
+  const hour = parseHour(settings && settings[REPORT_HOUR_KEY], REPORT_HOUR_DEFAULT);
+  return { date: p.date, weekday: p.weekday, hour: p.hour, reportHour: hour, series: WEEKDAY_SERIES[p.weekday] || null,
+    state: p.hour >= hour ? 'DUE' : 'NOT_YET' };
+}
+
+// 「시황-시세」 A2:K → 원자재명별 줄. 날짜는 글자('yyyy-mm-dd'), 값은 숫자인 줄만.
+function priceIndex(priceRows) {
+  const idx = {};
+  (priceRows || []).forEach(function (r) {
+    const d = text_(r[0]), name = text_(r[1]), v = Number(r[5]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !name || text_(r[5]) === '' || !isFinite(v)) return;
+    (idx[name] = idx[name] || []).push({ date: d, name: name, source: text_(r[2]), id: text_(r[3]), item: text_(r[4]), value: v, unit: text_(r[7]) });
+  });
+  return idx;
+}
+
+// 원자재 1개 → 게시물 대상. rawRow = 원자재마스터 [코드, 한글명, 키워드, 상태, 등록일, F 기초원료, G 계열, H 상태, I 시세]
+function decideTarget(rawRow, pidx) {
+  const name = text_(rawRow[1]);
+  const iNames = splitNames(rawRow[8]).filter(function (n) { return PRICE_SKIP.indexOf(n) < 0; });
+  const withData = iNames.filter(function (n) { return pidx[n] && pidx[n].length; });
+  if (withData.length) return { kind: 'main', postName: name, priceNames: withData.slice(0, 2) };
+  const f1 = splitNames(rawRow[5])[0] || '';
+  if (f1 && pidx[f1] && pidx[f1].length) {
+    return { kind: 'base', postName: f1, priceNames: [f1], why: iNames.length ? 'I_NO_DATA' : 'I_NONE' };
+  }
+  return { skip: true, why: iNames.length ? 'NO_PRICE_DATA' : (f1 ? 'BASE_NO_DATA' : 'NO_PRICE_NO_BASE') };
+}
+
+// 그날 계열의 대상 목록. 관련 활성 품목 = 품목마스터 G=활성이고 F 첫 이름 == 원자재명(설계서 4-1, 4-가 reportRelatedItems와 같은 주원자재 기준).
+function pickTargets(rawRows, itemRows, priceRows, series) {
+  const pidx = priceIndex(priceRows);
+  const itemCount = {};
+  (itemRows || []).forEach(function (it) {
+    if (text_(it[6]) !== '활성') return;
+    const m = splitNames(it[5])[0];
+    if (m) itemCount[m] = (itemCount[m] || 0) + 1;
+  });
+  const codeOf = {};
+  (rawRows || []).forEach(function (r) { const n = text_(r[1]); if (n && !codeOf[n]) codeOf[n] = text_(r[0]); });
+  const targets = [], skipped = [], seen = {};
+  (rawRows || []).forEach(function (r) {
+    const name = text_(r[1]);
+    if (!text_(r[0]) || !name || text_(r[3]) !== '활성' || text_(r[6]) !== series) return;
+    const n = itemCount[name] || 0;
+    if (!n) return; // 관련 활성 품목 없음 — 리포트 안 만듦(설계서 4장 1번)
+    const d = decideTarget(r, pidx);
+    if (d.skip) { skipped.push({ code: text_(r[0]), material: name, why: d.why }); return; }
+    if (seen[d.postName]) { seen[d.postName].from.push(name); return; } // 같은 게시물 이름은 1건(예: 유산반토→황산, 황산)
+    const t = { code: codeOf[d.postName] || text_(r[0]), material: name, from: [name], kind: d.kind, postName: d.postName,
+      priceNames: d.priceNames, items: n, why: d.why || null };
+    seen[d.postName] = t;
+    targets.push(t);
+  });
+  return { targets: targets, skipped: skipped, pidx: pidx };
+}
+
+// 등락(%) — 기준일 이전(같은 날 포함) 가장 가까운 값과 비교. 없으면 null.
+function pct_(series, latest, days) {
+  const cut = addDays(latest.date, -days);
+  let base = null;
+  series.forEach(function (p) { if (p.date <= cut && (!base || p.date > base.date)) base = p; });
+  if (!base || !base.value) return null;
+  return Math.round((latest.value - base.value) / base.value * 1000) / 10;
+}
+
+// 게시물 이름의 시세 이름들 → 항목별 요약(최대 2개 이름 × 이름당 항목 2개까지 = 4개)
+function priceStats(pidx, names) {
+  const out = [];
+  (names || []).forEach(function (n) {
+    const byId = {};
+    (pidx[n] || []).forEach(function (p) { (byId[p.id] = byId[p.id] || []).push(p); });
+    Object.keys(byId).slice(0, 2).forEach(function (id) {
+      const s = byId[id].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+      const latest = s[s.length - 1];
+      out.push({ name: n, id: id, item: latest.item, unit: latest.unit, date: latest.date, value: latest.value,
+        w1: pct_(s, latest, 7), m1: pct_(s, latest, 30), m3: pct_(s, latest, 90) });
+    });
+  });
+  return out;
+}
+
+function fmtNum(v) {
+  const r = Math.round(v * 100) / 100;
+  const parts = String(r).split('.');
+  return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts[1] ? '.' + parts[1] : '');
+}
+function fmtPct(p) { return p === null || p === undefined ? null : (p > 0 ? '+' : '') + p + '%'; }
+function label_(s, multi) { return multi ? s.name + (s.item && s.item !== s.name ? '(' + s.item + ')' : '') : s.name; }
+
+// AI에 보내는 글. 원자재명·공개 시세·날짜만(고객사·품목·담당·회사 숫자 없음 — 설계서 4-4).
+function buildPrompt(t, stats) {
+  const lines = stats.map(function (s) {
+    const ch = [['1주', s.w1], ['1개월', s.m1], ['3개월', s.m3]].filter(function (x) { return x[1] !== null; })
+      .map(function (x) { return x[0] + ' ' + fmtPct(x[1]); }).join(', ');
+    return '- ' + s.name + ' (SunSirs 항목 ' + s.item + ', 중국 내수 공장 출고가 · 부가세 포함): ' + fmtNum(s.value) + ' ' + s.unit + ' (' + s.date + ' 기준)' + (ch ? ' / 등락 ' + ch : ' / 등락 자료 아직 없음');
+  });
+  return [
+    '너는 한국 MRO 구매 담당자에게 원자재 시황을 알려 주는 분석가야.',
+    '아래는 우리가 매일 모은 "' + t.postName + '" 시세야(숫자는 이 값이 정답이니 바꾸지 마).',
+    lines.join('\n'),
+    '',
+    '웹 검색으로 이번 주 ' + t.postName + ' 가격이 이렇게 움직인 이유(공급·수요·원료·정책 등)를 찾아서, 한국어로 아래 JSON 하나만 답해.',
+    '{"title": "제목 한 줄(40자 이내, 원자재명과 1주 방향 포함)", "summary": "요약 2문장 이내(숫자는 위 값만 사용, 이유는 검색 근거가 있는 것만)"}',
+    '꾸밈 글자(**, #, 이모지)와 JSON 밖의 글은 쓰지 마. 이유를 못 찾으면 summary에 숫자 움직임만 써.'
+  ].join('\n');
+}
+
+// Bedrock Responses 응답 → { text, citations[{t,u}], searches, sourceUrls[] }
+function readResponses(json) {
+  const out = { text: '', citations: [], searches: 0, sourceUrls: [] };
+  ((json && json.output) || []).forEach(function (o) {
+    if (o && o.type === 'web_search_call') {
+      out.searches++;
+      const src = (o.action && o.action.sources) || [];
+      src.forEach(function (s) { if (s && s.url) out.sourceUrls.push(String(s.url)); });
+    }
+    ((o && o.content) || []).forEach(function (c) {
+      if (!c || c.type !== 'output_text') return;
+      out.text += (out.text ? '\n' : '') + String(c.text || '');
+      (c.annotations || []).forEach(function (a) {
+        if (a && a.type === 'url_citation' && a.url) out.citations.push({ t: text_(a.title), u: String(a.url) });
+      });
+    });
+  });
+  return out;
+}
+
+// AI 글 → { ok, title, summary } (JSON 한 개, 코드 울타리 허용)
+function parseAnswer(text) {
+  const t = String(text || '').replace(/```(?:json)?/gi, '');
+  const m = t.match(/\{[\s\S]*\}/);
+  if (!m) return { ok: false, why: 'NO_JSON' };
+  let j;
+  try { j = JSON.parse(m[0]); } catch (e) { return { ok: false, why: 'BAD_JSON' }; }
+  const clean = function (s) { return text_(s).replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim(); };
+  const title = clean(j.title), summary = clean(j.summary);
+  if (!title || !summary) return { ok: false, why: 'EMPTY_FIELD' };
+  return { ok: true, title: title.slice(0, TITLE_MAX), summary: summary.slice(0, SUMMARY_MAX) };
+}
+
+function hostOf_(u) { const m = String(u).match(/^https?:\/\/([^/]+)/i); return m ? m[1] : String(u).slice(0, 60); }
+
+// K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름). 같은 주소 1번, 최대 5개. 없으면 '[]'.
+function citationsK(read) {
+  const list = (read.citations && read.citations.length) ? read.citations
+    : (read.sourceUrls || []).map(function (u) { return { t: hostOf_(u), u: u }; });
+  const seen = {}, out = [];
+  list.forEach(function (c) {
+    const u = String(c.u || '').trim();
+    if (!/^https?:\/\//i.test(u) || seen[u] || out.length >= K_MAX) return;
+    seen[u] = true;
+    out.push({ t: (c.t || hostOf_(u)).slice(0, 120), u: u.slice(0, 500) });
+  });
+  return JSON.stringify(out);
+}
+
+// AI 결과 분류: ok / forbidden(401·403 — 다시 안 함) / retry(시간 초과·네트워크·429·5xx — 1번 더) / bad(형식 오류)
+function classify(r) {
+  if (!r) return 'retry';
+  if (r.httpStatus === 401 || r.httpStatus === 403) return 'forbidden';
+  if (r.error === 'TIMEOUT' || r.error === 'NETWORK' || r.httpStatus === 429 || r.httpStatus >= 500) return 'retry';
+  if (r.httpStatus >= 200 && r.httpStatus < 300 && r.json) return 'ok';
+  return 'bad';
+}
+
+// 숫자만 제목·요약(AI 없이)
+function numbersOnly(t, stats) {
+  const s0 = stats[0];
+  const w = s0 ? s0.w1 : null;
+  const title = t.postName + (w === null || w === undefined ? ' 이번 주 시세' : w === 0 ? ' 1주 보합' : ' 1주 ' + fmtPct(w));
+  const multi = stats.length > 1;
+  const parts = stats.slice(0, 2).map(function (s) {
+    const ch = [['1주', s.w1], ['1개월', s.m1]].filter(function (x) { return x[1] !== null; }).map(function (x) { return x[0] + ' ' + fmtPct(x[1]); }).join(', ');
+    return label_(s, multi) + ' ' + fmtNum(s.value) + ' ' + s.unit + '(' + s.date + ' 기준' + (ch ? ', ' + ch : '') + ')';
+  });
+  return { title: title.slice(0, TITLE_MAX), summary: (parts.join(', ') + '입니다.').slice(0, SUMMARY_MAX) };
+}
+
+// 출처 링크(F열) = 첫 항목의 SunSirs 품목 페이지(예: petail-PVC-107.html — 12/22 확인한 주소 모양)
+function sunsirsLink(stats) {
+  const s = stats[0];
+  if (!s || !s.id) return '';
+  const slug = text_(s.item).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return SUNSIRS_ITEM_URL + (slug ? slug + '-' : '') + s.id + '.html';
+}
+
+// 시황게시물 A~K 한 줄(H = 시트 시리얼 — 쓰고 나서 날짜·시각 서식을 붙임)
+function buildRow(o) {
+  return [o.id, o.code, o.postName, o.title, o.summary, o.link, o.pubDate, o.createdSerial, REPORT_KIND, REPORT_READY, o.k];
+}
+
+// 이번 주(월요일~) 이미 있는 리포트 원자재명. postRows = 시황게시물 A2:K(UNFORMATTED)
+function reportedThisWeek(postRows, today) {
+  const ws = weekStart(today), set = {};
+  (postRows || []).forEach(function (r) {
+    if (text_(r[8]) !== REPORT_KIND) return;
+    const d = serialToKstDate(r[7]);
+    if (d && d >= ws) set[text_(r[2])] = true;
+  });
+  return set;
+}
+
+// K 값 → 숫자만 재시도 횟수(숫자만=0, 숫자만·재시도1=1 …). 숫자만이 아니면 -1.
+function refillCount(k) {
+  const t = text_(k);
+  if (t === NUMBERS_ONLY) return 0;
+  const m = t.match(/^숫자만·재시도(\d+)$/);
+  return m ? Number(m[1]) : -1;
+}
+function nextNumbersK(k) { const n = refillCount(k); return NUMBERS_ONLY + '·재시도' + (Math.max(n, 0) + 1); }
+
+// 다시 채울 숫자만 게시물: 리포트·K=숫자만(재시도 2번 미만)·오늘 전에 만듦·7일 안
+function pickRefills(postRows, today) {
+  const out = [];
+  (postRows || []).forEach(function (r, i) {
+    if (text_(r[8]) !== REPORT_KIND) return;
+    const n = refillCount(r[10]);
+    if (n < 0 || n >= REFILL_MAX) return;
+    const d = serialToKstDate(r[7]);
+    if (!d || d >= today || d < addDays(today, -REFILL_WINDOW_DAYS)) return;
+    out.push({ rowNumber: i + 2, id: text_(r[0]), code: text_(r[1]), postName: text_(r[2]), k: text_(r[10]), tries: n });
+  });
+  return out;
+}
+
+// 게시물 1건의 제목·요약·근거(설계서 4-4 예외 4가지). o = { deadlineMs, reserveMs, callTimeoutMs, callAi(prompt, timeoutMs), now? }
+// 반환 { mode:'ai'|'numbers', title, summary, k, status, error?, searches, cites, ms, tokens, tries }
+//  ① 검색 0회 → AI 답 그대로(근거 '[]' — 화면은 F열 SunSirs 출처를 근거로 보여 줌) ② url_citation 없음 → 검색 결과 주소로 근거
+//  ③ 401/403 → 다시 안 함, 숫자만 ④ 시간 초과·네트워크·429·5xx → 1번 더, 그래도 안 되면 숫자만. 답 형식 오류도 숫자만(다시 안 물음).
+async function makeText(t, stats, o) {
+  const now = o.now || Date.now;
+  const prompt = buildPrompt(t, stats);
+  let last = null, tries = 0, ms = 0, tokens = 0, st = 'no_time';
+  while (tries < 2) {
+    const left = o.deadlineMs - now() - (o.reserveMs || 0);
+    if (left < 20000) break;
+    tries++;
+    last = await o.callAi(prompt, Math.min(o.callTimeoutMs || 120000, left));
+    ms += (last && last.ms) || 0; tokens += (last && last.tokens) || 0;
+    st = classify(last);
+    if (st === 'ok') {
+      const read = readResponses(last.json);
+      const ans = parseAnswer(read.text);
+      if (ans.ok) return { mode: 'ai', title: ans.title, summary: ans.summary, k: citationsK(read), status: 'ok', searches: read.searches, cites: read.citations.length, ms: ms, tokens: tokens, tries: tries };
+      st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
+      break;
+    }
+    if (st !== 'retry') break;
+  }
+  const n = numbersOnly(t, stats);
+  return { mode: 'numbers', title: n.title, summary: n.summary, k: NUMBERS_ONLY, status: st,
+    error: last ? (last.error || ('HTTP_' + last.httpStatus)) : 'NO_TIME', searches: 0, cites: 0, ms: ms, tokens: tokens, tries: tries };
+}
+
+module.exports = {
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
+  kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
+  priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
+  classify, makeText, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
+};

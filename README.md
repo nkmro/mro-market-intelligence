@@ -373,6 +373,8 @@ Cloud Run 함수들이 쓰는 Firestore 컬렉션 22개입니다(2026-11-13 `per
 | `weeklySalesMails` | `result_{주차키}`, 알림 job 키(`remind_…`·`mremind_…`·`confirm_…`) | `issueMailBatchTest`(`runWeeklySalesMail_`) | 주간 실적 메일 발송 기록(같은 메일 두 번 안 보냄, 파일 없음 알림 1번) |
 | `materialSweepFails` | `{날짜}_{행키}` | `materialSweepTest`(기록), Apps Script `mpAiFailDigest_`(어제 문서 읽기) | 같은 품목 행의 하루 실패 횟수(설정 `원자재추천일일실패한도`, 기본 3 — 넘으면 그날 건너뜀). 2026-12-21부터 `firstAtMs`(그날 첫 실패 시각)도 저장 — AI 실패 하루 요약 메일이 씀 |
 | `baseMaterialSweepFails` | `{날짜}_{원자재코드}` · 시세 칸은 `{날짜}_{원자재코드}_price` | `materialSweepTest`(기록), Apps Script `mpAiFailDigest_`(어제 문서 읽기) | 원자재마스터 기초 원료(F·G·H) 줄의 하루 실패 횟수(2026-12-21 시황 리포트 2-다). 품목 쪽과 따로 세고 한도는 같은 설정 `원자재추천일일실패한도`. 2026-12-22 2-마: 원자재마스터 I열 「시세」를 AI로 물은 줄도 같은 컬렉션에 `_price`를 붙여 따로 셈. 필드 `count`·`firstAtMs`·`lastStatus` 등 |
+| `reportRuns` | `{서울날짜}` | `reportBatchTest` | 시황 리포트 4-나(2026-12-23): 그날 리포트를 다 만들었는지(`done`)와 마지막 회차 요약(`lastRun`). `done`이면 그날 다음 호출은 DONE_TODAY |
+| `reportAlerts` | `{서울날짜}_forbidden` | `reportBatchTest` | Bedrock 웹 검색이 401/403일 때 관리자 메일을 하루 1번만 보내기 위한 표시(`create` — 이미 있으면 안 보냄) |
 | `confirmedSalesMails` | `upload_{연도}_{월}_{팀}`·`done_{연도}_{월}_{팀}` | `saveWeeklySalesTest`(올림·모두 확정 때 예약), `issueMailBatchTest`(`runConfirmedMail_`) | 확정 실적 알림 메일 예약·발송 기록(위 "실적 관리(확정 실적) 구조" 절) |
 | `stockPresalesMails` | `lib/stockMail.js` `docId(kind, ym, team)` | `saveWeeklySalesTest`(올림 때 올림·재촉 예약, 모두 입력 완료 때 완료 예약), `issueMailBatchTest`(`runStockMail_`) | 재고·선매출 알림 메일(올림·기한 재촉·모두 완료) 예약·발송 기록 |
 | `stockPresalesState` | `finals` | `saveWeeklySalesTest`(`stockFinal`), `getWeeklySalesTest`(view=stock) | 팀별 마지막 최종 확정(임원 메뉴 NEW) |

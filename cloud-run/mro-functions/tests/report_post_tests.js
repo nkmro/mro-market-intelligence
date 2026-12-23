@@ -1,0 +1,290 @@
+// 2026-12-23 시황 리포트 4-나 시험 — lib/reportPost.js + index.js reportBatchTest 모양(원본 글 확인)
+// 실행: node tests/report_post_tests.js   (네트워크·시트 없음. 값은 모두 가짜 예시)
+const fs = require('fs');
+const path = require('path');
+const R = require('../lib/reportPost');
+
+let pass = 0, fail = 0;
+function t(name, ok, extra) { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra).slice(0, 400) : '')); } }
+const KST = 9 * 3600 * 1000;
+const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 3600000 + (m || 0) * 60000; // 서울 시각 → ms
+
+(async () => {
+  // 1) 시각·요일
+  {
+    const mon6 = at('2026-12-28', 6, 2), mon5 = at('2026-12-28', 5, 2);
+    const d1 = R.dueState(mon6, {}), d0 = R.dueState(mon5, {});
+    t('D1 설정 없음 → 6시 기본 · 월 6:02 = DUE · 계열 수지', d1.reportHour === 6 && d1.state === 'DUE' && d1.series === '수지', d1);
+    t('D2 월 5:02 = NOT_YET', d0.state === 'NOT_YET', d0);
+    t('D3 설정 8 → 7:02 NOT_YET, 8:02 DUE', R.dueState(at('2026-12-28', 7, 2), { 리포트게시시각: '8' }).state === 'NOT_YET' && R.dueState(at('2026-12-28', 8, 2), { 리포트게시시각: 8 }).state === 'DUE');
+    t('D4 잘못된 값(25·abc·빈칸) → 6', ['25', 'abc', '', '6.5'].every(v => R.dueState(mon6, { 리포트게시시각: v }).reportHour === 6));
+    const days = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map(d => R.dueState(at(d, 6, 2), {}).series);
+    t('D5 월 수지·화 용제·화학·수 금속·목 기초 화학품·금 목재·천연물·토일 없음', JSON.stringify(days) === JSON.stringify(['수지', '용제·화학', '금속', '기초 화학품', '목재·천연물', null, null]), days);
+    t('D6 주 시작(월) — 수 12/30 → 12/28, 일 1/3 → 12/28, 월 12/28 → 12/28', R.weekStart('2026-12-30') === '2026-12-28' && R.weekStart('2027-01-03') === '2026-12-28' && R.weekStart('2026-12-28') === '2026-12-28');
+    const ser = R.msToSerial(at('2026-12-28', 6, 3));
+    t('D7 시리얼 ↔ 서울 날짜', R.serialToKstDate(ser) === '2026-12-28' && R.serialToKstDate('') === '' && R.serialToKstDate('abc') === '');
+  }
+
+  // 2) 대상 고르기 (원자재마스터 [코드, 이름, 키워드, 상태, 등록일, F, G, H, I])
+  const raw = [
+    ['RM005', 'PP', '', '활성', '', '프로필렌', '수지', 'AI제안', 'PP(섬유용), PP(연신용)'],
+    ['RM008', '폴리에틸렌', '', '활성', '', '나프타', '수지', 'AI제안', 'LLDPE, LDPE'],
+    ['RM090', '폴리머', '', '활성', '', '나프타', '수지', 'AI제안', '없음'],
+    ['RM055', '재생 폴리에틸렌', '', '활성', '', '', '수지', '해당 없음', '없음'],
+    ['RM091', '폴리올', '', '활성', '', '프로필렌', '수지', 'AI제안', '없음'],
+    ['RM092', '소석회류', '', '활성', '', '', '수지', '해당 없음', '소석회'],          // 시세 이름은 있으나 시세 줄 없음(사용=N)
+    ['RM093', '안쓰는수지', '', '활성', '', '', '수지', '', 'PP(섬유용)'],             // 관련 품목 없음
+    ['RM094', '비활성수지', '', '비활성', '', '', '수지', '', 'PP(섬유용)'],
+    ['RM009', '철', '', '활성', '', '철광석, 고철', '금속', 'AI제안', '선재, 열연강판'],
+    ['RM095', '나프타', '', '활성', '', '', '기초 화학품', '', '나프타']
+  ];
+  const items = [
+    ['I1', '', 'PP 포대', '', '동부', 'PP', '활성'], ['I2', '', 'PP 끈', '', '동부', 'PP, 폴리에틸렌', '활성'],
+    ['I3', '', 'PE 봉투', '', '동부', '폴리에틸렌', '활성'], ['I4', '', '폴리머 A', '', '동부', '폴리머', '활성'],
+    ['I5', '', '재생 PE 봉투', '', '동부', '재생 폴리에틸렌', '활성'], ['I6', '', '폴리올 B', '', '동부', '폴리올', '활성'],
+    ['I7', '', '석회', '', '동부', '소석회류', '활성'], ['I8', '', '옛 품목', '', '동부', '안쓰는수지', '비활성'],
+    ['I9', '', '비활성 원자재 품목', '', '동부', '비활성수지', '활성'], ['I10', '', '철선', '', '동부', '철', '활성']
+  ];
+  const P = (d, n, id, item, v) => [d, n, 'SunSirs', id, item, v, 'CNY', '위안/톤', 'Y', '', ''];
+  const prices = [
+    P('2026-12-14', 'PP(섬유용)', '1001', 'PP fiber', 7000), P('2026-12-21', 'PP(섬유용)', '1001', 'PP fiber', 7140), P('2026-12-22', 'PP(섬유용)', '1001', 'PP fiber', 7210),
+    P('2026-12-22', 'PP(연신용)', '1002', 'PP drawing', 7300),
+    P('2026-12-22', 'LLDPE', '435', 'LLDPE', 9300), P('2026-12-22', '나프타', '882', 'Naphtha', 7800),
+    P('2026-12-22', '프로필렌', '263', 'Propylene', 6900), P('2026-12-22', '선재', '740', 'Wire Rod', 3500),
+    ['날짜아님', 'PP(섬유용)', 'SunSirs', '1001', 'PP fiber', 1, 'CNY', '위안/톤', 'Y', '', ''], P('2026-12-22', 'PP(섬유용)', '1001', 'PP fiber', '')
+  ];
+  {
+    const pk = R.pickTargets(raw, items, prices, '수지');
+    const names = pk.targets.map(x => x.postName + ':' + x.kind);
+    t('T1 수지 대상 = PP(주원자재)·폴리에틸렌(주원자재)·나프타(폴리머의 기초 원료)·프로필렌(폴리올의 기초 원료)', JSON.stringify(names) === JSON.stringify(['PP:main', '폴리에틸렌:main', '나프타:base', '프로필렌:base']), names);
+    const pp = pk.targets[0], pe = pk.targets[1];
+    t('T2 PP 시세 이름 2개 · 관련 품목 2개(주원자재 = F 첫 이름)', pp.priceNames.join() === 'PP(섬유용),PP(연신용)' && pp.items === 2, pp);
+    t('T3 폴리에틸렌: 시세가 있는 이름만(LDPE는 시세 줄 없음 → 뺌)', pe.priceNames.join() === 'LLDPE' && pe.items === 1, pe);
+    const sk = pk.skipped.map(x => x.material + ':' + x.why).sort();
+    t('T4 건너뜀 = 재생 PE(시세·기초 원료 없음), 소석회류(시세 이름은 있으나 시세 줄 없음)', JSON.stringify(sk) === JSON.stringify(['소석회류:NO_PRICE_DATA', '재생 폴리에틸렌:NO_PRICE_NO_BASE']), sk);
+    t('T5 관련 품목 없음·비활성 원자재는 대상도 건너뜀 목록도 아님', !names.some(n => /안쓰는|비활성/.test(n)) && !sk.some(n => /안쓰는|비활성/.test(n)));
+    const nap = pk.targets.find(x => x.postName === '나프타');
+    t('T6 기초 원료 게시물 코드 = 원자재마스터에 그 이름이 있으면 그 코드(나프타 RM095)', nap.code === 'RM095' && nap.from.join() === '폴리머', nap);
+    const pro = pk.targets.find(x => x.postName === '프로필렌');
+    t('T7 원자재마스터에 없는 기초 원료면 원래 원자재 코드(폴리올 RM091)', pro.code === 'RM091', pro);
+    const pk2 = R.pickTargets(raw, items.concat([['I11', '', '폴리머 B', '', '동부', '폴리머', '활성']]), prices, '수지');
+    t('T8 같은 게시물 이름은 1건', pk2.targets.filter(x => x.postName === '나프타').length === 1);
+    const pk3 = R.pickTargets(raw, items, prices, '금속');
+    t('T9 금속: 철 → 선재(시세 있는 이름만, 열연강판 없음)', pk3.targets.length === 1 && pk3.targets[0].postName === '철' && pk3.targets[0].priceNames.join() === '선재', pk3.targets);
+    t('T10 날짜·값이 이상한 시세 줄은 안 씀', R.priceIndex(prices)['PP(섬유용)'].length === 3);
+  }
+
+  // 3) 등락
+  {
+    const pidx = R.priceIndex(prices);
+    const st = R.priceStats(pidx, ['PP(섬유용)', 'PP(연신용)']);
+    t('S1 최신값 12/22 7210 · 1주(12/15 이전 가장 가까운 12/14 7000) +3%', st[0].value === 7210 && st[0].date === '2026-12-22' && st[0].w1 === 3, st[0]);
+    t('S2 기간 자료 없음 → null(1개월·3개월, 연신용 1주)', st[0].m1 === null && st[0].m3 === null && st[1].w1 === null, st);
+    t('S3 숫자 표기 7,210 / 9,291.67 / +3% / -0.4%', R.fmtNum(7210) === '7,210' && R.fmtNum(9291.666) === '9,291.67' && R.fmtPct(3) === '+3%' && R.fmtPct(-0.4) === '-0.4%');
+    const pr = R.buildPrompt({ postName: 'PP' }, st);
+    t('S4 프롬프트: 원자재명·값·날짜·JSON 요청만 · 고객사·품목·담당 없음', /PP\(섬유용\)/.test(pr) && /7,210/.test(pr) && /2026-12-22/.test(pr) && /"title"/.test(pr) && !/포대|PP 끈|동부|I1|고객사/.test(pr), pr); // '구매 담당자에게'라는 역할 말만 있음(이름·품목·고객사 없음)
+  }
+
+  // 4) 응답 읽기·근거
+  const resp = (text, anns, searches, sources) => ({ output: [].concat(Array.from({ length: searches || 0 }, () => ({ type: 'web_search_call', action: { type: 'search', sources: (sources || []).map(u => ({ type: 'url', url: u })) } })))
+    .concat([{ type: 'message', content: [{ type: 'output_text', text: text, annotations: anns || [] }] }]), usage: { total_tokens: 1800 } });
+  const ANS = '```json\n{"title":"**PP 1주 +3%**","summary":"PP 섬유용은 7,210위안으로 1주 3% 올랐습니다. 원료 프로필렌 강세 영향입니다."}\n```';
+  const cite = (u, title) => ({ type: 'url_citation', url: u, title: title || 'T', start_index: 0, end_index: 1 });
+  {
+    const rd = R.readResponses(resp(ANS, [cite('https://a.com/1', '기사1'), cite('https://a.com/1', '같은 주소'), cite('https://b.com/2', '기사2')], 3));
+    t('C1 검색 수·근거 읽기', rd.searches === 3 && rd.citations.length === 3, rd);
+    const k = JSON.parse(R.citationsK(rd));
+    t('C2 K: 같은 주소 1번 · {t,u}', k.length === 2 && k[0].t === '기사1' && k[0].u === 'https://a.com/1', k);
+    const many = Array.from({ length: 8 }, (_, i) => cite('https://x.com/' + i));
+    t('C3 K 최대 5개', JSON.parse(R.citationsK(R.readResponses(resp(ANS, many, 1)))).length === 5);
+    const k2 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://news.example.com/a', 'https://news.example.com/a', 'ftp://bad']))));
+    t('C4 url_citation 없음 → 검색 결과 주소(제목 = 사이트 이름), 이상한 주소 뺌', k2.length === 1 && k2[0].t === 'news.example.com' && k2[0].u === 'https://news.example.com/a', k2);
+    t('C5 검색 0회·근거 없음 → K = []', R.citationsK(R.readResponses(resp(ANS, [], 0))) === '[]');
+    const a = R.parseAnswer(ANS);
+    t('C6 답: 코드 울타리·꾸밈 글자(**) 제거', a.ok && a.title === 'PP 1주 +3%' && /7,210위안/.test(a.summary), a);
+    t('C7 답 형식 오류 → ok:false', !R.parseAnswer('그냥 글').ok && !R.parseAnswer('{"title":""}').ok && !R.parseAnswer('{bad json}').ok);
+    const long = R.parseAnswer(JSON.stringify({ title: 'x'.repeat(100), summary: 'y'.repeat(500) }));
+    t('C8 제목 60자·요약 300자 자름', long.title.length === 60 && long.summary.length === 300);
+  }
+
+  // 5) 예외 4가지 (makeText) — callAi를 가짜로
+  const stats = R.priceStats(R.priceIndex(prices), ['PP(섬유용)']);
+  const T = { postName: 'PP' };
+  const mk = (seq) => { let i = 0; const calls = []; return { calls, fn: async (p, to) => { calls.push(to); const r = seq[Math.min(i, seq.length - 1)]; i++; return typeof r === 'function' ? r() : r; } }; };
+  const opt = (f, extra) => Object.assign({ deadlineMs: 1e15, reserveMs: 15000, callTimeoutMs: 120000, callAi: f.fn, now: () => 0 }, extra || {});
+  {
+    const f = mk([{ httpStatus: 200, ms: 30000, tokens: 1800, json: resp(ANS, [cite('https://a.com/1')], 3) }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E0 정상: AI 제목·요약 · K 근거 JSON · 1번 호출', r.mode === 'ai' && r.status === 'ok' && JSON.parse(r.k).length === 1 && r.searches === 3 && f.calls.length === 1 && r.ms === 30000, r);
+  }
+  {
+    const f = mk([{ httpStatus: 200, ms: 10, json: resp(ANS, [], 0) }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E1 검색 0회 → 실패 아님 · AI 답 그대로 · K = []', r.mode === 'ai' && r.k === '[]' && r.searches === 0, r);
+  }
+  {
+    const f = mk([{ httpStatus: 200, ms: 10, json: resp(ANS, [], 2, ['https://s.com/a']) }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E2 url_citation 없음 → 검색 결과 주소로 K', r.mode === 'ai' && JSON.parse(r.k)[0].u === 'https://s.com/a', r);
+  }
+  for (const code of [403, 401]) {
+    const f = mk([{ httpStatus: code, ms: 50, error: 'HTTP_' + code }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E3 ' + code + ' → 다시 안 함(1번) · 숫자만 · status forbidden', r.mode === 'numbers' && r.status === 'forbidden' && f.calls.length === 1 && r.k === '숫자만' && r.error === 'HTTP_' + code, r);
+  }
+  {
+    const f = mk([{ httpStatus: 0, ms: 120000, error: 'TIMEOUT' }, { httpStatus: 200, ms: 20000, json: resp(ANS, [cite('https://a.com/1')], 1) }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E4a 시간 초과 → 1번 더 → 성공', r.mode === 'ai' && f.calls.length === 2 && r.tries === 2 && r.ms === 140000, r);
+  }
+  for (const bad of [{ httpStatus: 0, error: 'TIMEOUT' }, { httpStatus: 0, error: 'NETWORK' }, { httpStatus: 503 }, { httpStatus: 429 }]) {
+    const f = mk([bad]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E4b ' + (bad.error || bad.httpStatus) + ' 2번 → 숫자만(그 이상 안 함)', r.mode === 'numbers' && r.status === 'retry' && f.calls.length === 2, r);
+  }
+  {
+    const f = mk([{ httpStatus: 400, ms: 5, error: 'HTTP_400' }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E5 400 등 → 다시 안 함 · 숫자만 · status bad', r.mode === 'numbers' && r.status === 'bad' && f.calls.length === 1, r);
+  }
+  {
+    const f = mk([{ httpStatus: 200, ms: 5, json: resp('JSON 아님', [], 1) }]);
+    const r = await R.makeText(T, stats, opt(f));
+    t('E6 답 형식 오류 → 다시 안 묻고 숫자만', r.mode === 'numbers' && r.status === 'bad' && /PARSE_/.test(r.error) && f.calls.length === 1, r);
+  }
+  {
+    let clock = 0;
+    const f = mk([() => { clock += 100000; return { httpStatus: 0, error: 'TIMEOUT', ms: 100000 }; }]);
+    const r = await R.makeText(T, stats, opt(f, { deadlineMs: 130000, now: () => clock }));
+    t('E7 남은 시간이 모자라면 두 번째는 안 함 · 호출 대기 = 남은 시간 이하', r.mode === 'numbers' && f.calls.length === 1 && f.calls[0] === 115000, { r, calls: f.calls });
+    const f2 = mk([{ httpStatus: 200, json: {} }]);
+    const r2 = await R.makeText(T, stats, opt(f2, { deadlineMs: 10000 }));
+    t('E8 처음부터 시간 없음 → 호출 0번 · 숫자만(NO_TIME)', r2.mode === 'numbers' && f2.calls.length === 0 && r2.error === 'NO_TIME', r2);
+  }
+  {
+    const n = R.numbersOnly({ postName: 'PP' }, stats);
+    t('N1 숫자만: 제목 "PP 1주 +3%" · 요약에 값·기준일·등락', n.title === 'PP 1주 +3%' && /7,210 위안\/톤\(2026-12-22 기준, 1주 \+3%\)/.test(n.summary), n);
+    const z = R.numbersOnly({ postName: '나프타' }, R.priceStats(R.priceIndex(prices), ['나프타']));
+    t('N2 등락 자료 없음 → "이번 주 시세"', z.title === '나프타 이번 주 시세' && !/1주/.test(z.summary), z);
+    const two = R.numbersOnly({ postName: 'PP' }, R.priceStats(R.priceIndex(prices), ['PP(섬유용)', 'PP(연신용)']));
+    t('N3 이름 2개면 둘 다(항목 이름 함께)', /PP\(섬유용\)\(PP fiber\)/.test(two.summary) && /PP\(연신용\)/.test(two.summary), two);
+  }
+
+  // 6) 링크·줄·중복·다시 채우기
+  {
+    t('L1 SunSirs 주소 모양(petail-이름-번호.html)', R.sunsirsLink([{ item: 'PVC', id: '107' }]) === 'https://www.sunsirs.com/commodity-price/petail-PVC-107.html'
+      && R.sunsirsLink([{ item: 'Calcium carbide', id: '640' }]) === 'https://www.sunsirs.com/commodity-price/petail-Calcium-carbide-640.html' && R.sunsirsLink([]) === '');
+    const row = R.buildRow({ id: 'id1', code: 'RM005', postName: 'PP', title: 'T', summary: 'S', link: 'L', pubDate: '2026-12-22', createdSerial: 46019.25, k: '[]' });
+    t('L2 A~K 11칸 · I=리포트 · J=준비(4-가 숨김 대상) · H=시리얼', row.length === 11 && row[8] === '리포트' && row[9] === '준비' && row[7] === 46019.25 && row[6] === '2026-12-22', row);
+    const ser = d => R.msToSerial(at(d, 6, 3));
+    const posts = [
+      ['p1', 'RM005', 'PP', '', '', '', '', ser('2026-12-28'), '리포트', '준비', '[]'],
+      ['p2', 'RM008', '폴리에틸렌', '', '', '', '', ser('2026-12-21'), '리포트', '준비', '[]'],   // 지난주
+      ['p3', 'RM001', '고무', '', '', '', '', ser('2026-12-29'), '', '', ''],                        // 뉴스
+      ['p4', 'RM009', '철', '', '', '', '', ser('2026-12-29'), '리포트', '공개', '숫자만'],
+      ['p5', 'RM010', '구리', '', '', '', '', ser('2026-12-28'), '리포트', '준비', '숫자만·재시도1'],
+      ['p6', 'RM011', '아연', '', '', '', '', ser('2026-12-27'), '리포트', '준비', '숫자만·재시도2'],
+      ['p7', 'RM012', '니켈', '', '', '', '', ser('2026-12-21'), '리포트', '준비', '숫자만'],       // 7일 넘음(12/30 기준 9일)
+      ['p8', 'RM013', '주석', '', '', '', '', ser('2026-12-30'), '리포트', '준비', '숫자만']        // 오늘 만듦
+    ];
+    const wk = R.reportedThisWeek(posts, '2026-12-30');
+    t('W1 이번 주(12/28~) 리포트 이름만 · 지난주·뉴스 제외', wk.PP && wk['철'] && wk['구리'] && wk['주석'] && !wk['폴리에틸렌'] && !wk['고무'] && !wk['아연'], wk);
+    const rf = R.pickRefills(posts, '2026-12-30');
+    t('W2 다시 채울 것 = 철(0번)·구리(1번) — 2번 다 쓴 아연, 7일 넘은 니켈, 오늘 만든 주석, 뉴스는 제외', JSON.stringify(rf.map(x => x.postName + x.tries + '@' + x.rowNumber)) === JSON.stringify(['철0@5', '구리1@6']), rf);
+    t('W3 재시도 표시: 숫자만 → ·재시도1 → ·재시도2, 근거 JSON은 -1', R.nextNumbersK('숫자만') === '숫자만·재시도1' && R.nextNumbersK('숫자만·재시도1') === '숫자만·재시도2' && R.refillCount('[]') === -1 && R.refillCount('숫자만·재시도2') === 2);
+  }
+
+  // 7) index.js·dispatch 원본 확인
+  {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    const h = src.slice(src.indexOf('exports.reportBatchTest'));
+    const call = src.slice(src.indexOf('async function callReportAi_'), src.indexOf('function makeReportText_'));
+    t('X1 요청 본문: Responses · web_search external_web_access:false · store:false · 기본 모델 gpt-6-luna', /tools: \[\{ type: 'web_search', external_web_access: false \}\]/.test(call) && /store: false/.test(call) && R.REPORT_MODEL_DEFAULT === 'us.openai.gpt-6-luna' && /\/openai\/v1\/responses$/.test(R.REPORT_URL_DEFAULT));
+    t('X2 키는 환경변수 OPENAI_API_KEY(값을 로그에 안 냄)', /process\.env\.OPENAI_API_KEY/.test(call) && !/console\.[a-z]+\([^)]*apiKey/.test(call));
+    t('X3 NOT_YET·DONE_TODAY·dryRun은 쓰기 전에 끝남', h.indexOf("'NOT_YET'") < h.indexOf(':append') && h.indexOf("'DONE_TODAY'") < h.indexOf(':append') && h.indexOf('if (dryRun) {') < h.indexOf(':append'));
+    t('X4 쓰기 직전 시황게시물 다시 읽어 이번 주 중복 확인', /const doneNow = reportPost\.reportedThisWeek\(postNow/.test(h) && h.indexOf('doneNow') < h.indexOf(':append'));
+    t('X5 새 줄은 한 번에 append(A:K, RAW) + H 서식', /SHEET_POST_NAME \+ '!A:K'\) \+ ':append\?valueInputOption=RAW/.test(h) && /DATE_TIME/.test(h));
+    t('X6 다시 채우기: ID로 줄 찾고 재시도 수가 같을 때만 D·E·K', /refillCount\(\(postNow\[i\] \|\| \[\]\)\[10\]\) !== x\.job\.r\.tries/.test(h) && /'!D' \+ row \+ ':E' \+ row/.test(h));
+    t('X7 403 메일 하루 1번(reportAlerts 문서 create)', /collection\(REPORT_ALERTS\)\.doc\(today \+ '_forbidden'\)/.test(src) && /ref\.create\(/.test(src));
+    t('X8 새 게시물 먼저, 다시 채우기는 그다음', /fresh\.map\(function \(t\) \{ return \{ type: 'new'/.test(h) && /\.concat\(refills\.map/.test(h));
+    const d = require('../lib/dispatch');
+    t('X9 dispatch: 매시 2분(slot 0)에 report 호출 · 290초', d.planTargets(2).keys.includes('report') && !d.planTargets(7).keys.includes('report') && d.DISPATCH_TIMEOUT_MS.report === 290000);
+  }
+
+  // 8) Apps Script: 설정 두 줄 · 수집 시각 · 재시도 끝 시각 (Code.gs 함수를 그대로 꺼내 실행)
+  {
+    const vm = require('vm');
+    const code = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'apps-script', 'Code.gs'), 'utf8');
+    const fn = name => { const st = code.indexOf('\nfunction ' + name + '('); if (st < 0) throw new Error('없음 ' + name); const rest = code.slice(st + 1); const m = rest.slice(1).search(/\n(function [\w$]+\s*\(|\/\/ =====|const [A-Z_]+ =)/); return m < 0 ? rest : rest.slice(0, m + 1); };
+    const cst = name => { const m = new RegExp('\\nconst ' + name + (name === 'MP_SETTING_ROWS_' ? ' = \\[[\\s\\S]*?\\n\\];\\n' : ' = [^\\n]+\\n')).exec(code); if (!m) throw new Error('상수 없음 ' + name); return m[0]; };
+    const CONSTS = ['SHEET_SETTING', 'ADMIN_EMAIL', 'MP_SECTORS_', 'MP_LIST_URL_', 'MP_SRC_HEAD_', 'MP_PRICE_HEAD_', 'MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_PRICE_HOUR_KEY_', 'MP_REPORT_HOUR_KEY_', 'MP_PRICE_HOUR_DEFAULT_', 'MP_REPORT_HOUR_DEFAULT_', 'MP_TRIGGER_HOUR_PROP_', 'MP_SETTING_ROWS_'];
+    function env(opts) {
+      const e = { rows: (opts.settings || []).map(r => r.slice()), props: Object.assign({}, opts.props || {}), triggers: [], deleted: 0, mails: [], logs: [], installs: 0, inval: 0 };
+      const sheet = {
+        getLastRow: () => e.rows.length,
+        getRange: (r, c, nr, nc) => ({ getValues: () => e.rows.slice(r - 1, r - 1 + nr).map(x => x.slice(c - 1, c - 1 + nc)), setValues: v => { v.forEach((x, i) => { e.rows[r - 1 + i] = x; }); } })
+      };
+      e.ctx = {
+        JSON, String, Number, Object, Array, Math, Date, isNaN,
+        Logger: { log: s => e.logs.push(String(s)) },
+        PropertiesService: { getScriptProperties: () => ({ getProperty: k => e.props[k] === undefined ? null : e.props[k], setProperty: (k, v) => { e.props[k] = v; }, deleteProperty: k => { delete e.props[k]; } }) },
+        Utilities: { formatDate: (dt, tz, f) => f === 'H' ? String(opts.hour) : '12-28 0' + opts.hour + ':06' },
+        ScriptApp: {
+          newTrigger: h => ({ timeBased: () => ({ after: ms => ({ create: () => { e.triggers.push({ h, after: ms }); return { getUniqueId: () => 'R' }; } }),
+            atHour: hr => ({ everyDays: () => ({ inTimezone: () => ({ create: () => { e.triggers.push({ h, atHour: hr }); return {}; } }) }) }) }) }),
+          getProjectTriggers: () => [], deleteTrigger: () => { e.deleted++; }
+        },
+        MailApp: { sendEmail: (to, subj, body) => e.mails.push(subj + ' / ' + body) },
+        getSS_: () => { if (opts.ssThrows) throw new Error('시트 열기 실패 흉내'); // 정상 흐름: 받을 항목 0개(빈 시트) → 실패 없음
+          const empty = { getLastRow: () => 1, getRange: () => ({ getValues: () => [], setValues: () => {}, setNumberFormat: () => {}, setValue: () => {} }) };
+          return { getSheetByName: () => empty }; },
+        UrlFetchApp: { fetchAll: reqs => reqs.map(() => ({ getResponseCode: () => 200, getContentText: () => '' })) },
+        mpFx_: () => 7.1, mpParseList_: () => ({ dates: ['2026-12-26', '2026-12-27'], rows: { '1': [1, 2] } }),
+        getSheetObj_: () => sheet,
+        getSetting_: k => { const r = e.rows.find(x => x[0] === k); return r ? r[1] : null; },
+        invalidateSheetCache_: () => { e.inval++; },
+        mpClearRetry_: () => {}, mpAiFailDigest_: () => {}
+      };
+      vm.runInNewContext(CONSTS.map(cst).join('') + ['mpEnsureSettings_', 'mpHour_', 'mpHours_', 'installPriceCollectionTrigger', 'collectMarketPrices'].map(fn).join('\n')
+        + '\nthis.__ens = mpEnsureSettings_; this.__hours = mpHours_; this.__inst = installPriceCollectionTrigger; this.__col = collectMarketPrices;', e.ctx);
+      return e;
+    }
+    const HEAD = [['키', '값', '설명', '구분'], ['트리거시각', '1', '뉴스', '자재시황']];
+    let e = env({ settings: HEAD, hour: 2 });
+    const added = e.ctx.__ens();
+    t('A1 두 줄 없으면 맨 아래 추가(시세수집시각 2 · 리포트게시시각 6 · 구분 자재시황) + 캐시 비움', added.join() === '시세수집시각,리포트게시시각' && e.rows.length === 4
+      && e.rows[2][0] === '시세수집시각' && e.rows[2][1] === '2' && e.rows[3][0] === '리포트게시시각' && e.rows[3][1] === '6' && e.rows[3][3] === '자재시황' && e.inval === 1, e.rows);
+    e = env({ settings: HEAD.concat([['리포트게시시각', '7', '내가 바꾼 설명', '자재시황']]), hour: 2 });
+    e.ctx.__ens();
+    t('A2 있는 줄(리포트게시시각 7)은 값·설명 그대로, 없는 줄만 추가 · 다시 해도 추가 없음', e.rows.length === 4 && e.rows[2][1] === '7' && e.rows[2][2] === '내가 바꾼 설명' && e.rows[3][0] === '시세수집시각' && e.ctx.__ens().length === 0 && e.rows.length === 4, e.rows);
+    const H = (a, b) => env({ settings: HEAD.concat([['시세수집시각', a], ['리포트게시시각', b]]), hour: 2 }).ctx.__hours();
+    t('A3 시각 읽기: 3·7 그대로 / 잘못된 값 → 기본 / 수집 ≥ 리포트 → 둘 다 기본(2·6) + 메모', H('3', '7').price === 3 && H('3', '7').report === 7 && H('x', '').price === 2 && H('x', '').report === 6
+      && H('6', '6').price === 2 && H('6', '6').report === 6 && /맞지 않음/.test(H('7', '6').note) && JSON.stringify(env({ settings: HEAD, hour: 2 }).ctx.__hours()) === JSON.stringify({ price: 2, report: 6, note: '' }));
+    e = env({ settings: HEAD.concat([['시세수집시각', '3'], ['리포트게시시각', '7']]), hour: 2 });
+    e.ctx.__inst();
+    t('A4 예약 등록 = 설정 시각(3시) + 걸린 시각 기록', e.triggers.length === 1 && e.triggers[0].atHour === 3 && e.props.MP_PRICE_TRIGGER_HOUR === '3', { tr: e.triggers, props: e.props });
+    // 수집 실행(시트 오류로 실패 흉내) — 재시도 끝 = 리포트 시각 1시간 전
+    e = env({ settings: HEAD.concat([['시세수집시각', '2'], ['리포트게시시각', '8']]), hour: 6, ssThrows: true, props: { MP_PRICE_TRIGGER_HOUR: '2' } });
+    e.ctx.__col();
+    t('A5 리포트 8시면 6시 실패도 1시간 뒤 다시(예전엔 5시까지만)', e.triggers.some(x => x.after === 3600000) && e.mails.length === 0, { tr: e.triggers, mails: e.mails });
+    e = env({ settings: HEAD.concat([['시세수집시각', '2'], ['리포트게시시각', '6']]), hour: 5, ssThrows: true, props: { MP_PRICE_TRIGGER_HOUR: '2' } });
+    e.ctx.__col();
+    t('A6 리포트 6시면 5시 실패 → 다시 안 하고 메일("5시까지 … 내일 2시")', !e.triggers.some(x => x.after) && e.mails.length === 1 && /5시까지 다시 시도/.test(e.mails[0]) && /내일 2시에/.test(e.mails[0]), e.mails);
+    e = env({ settings: HEAD.concat([['시세수집시각', '2'], ['리포트게시시각', '6']]), hour: 4, ssThrows: true, props: { MP_PRICE_TRIGGER_HOUR: '3' } });
+    e.ctx.__col();
+    t('A7 다시 하기 예약을 건 날은 수집 예약을 바꾸지 않음', e.triggers.length === 1 && e.triggers[0].after === 3600000 && e.props.MP_PRICE_TRIGGER_HOUR === '3', { tr: e.triggers, props: e.props });
+    e = env({ settings: HEAD, hour: 2, props: {} });
+    e.ctx.__col();
+    t('A8 첫 실행: 두 줄을 만들고 · 걸린 시각 기록이 없으니 예약을 2시로 다시 걸고 기록', e.rows.length === 4 && e.triggers.some(x => x.atHour === 2) && e.props.MP_PRICE_TRIGGER_HOUR === '2', { rows: e.rows.length, tr: e.triggers, props: e.props });
+    e = env({ settings: HEAD.concat([['시세수집시각', '1'], ['리포트게시시각', '6']]), hour: 2, props: { MP_PRICE_TRIGGER_HOUR: '2' } });
+    e.ctx.__col();
+    t('A9 설정을 1시로 바꾸면 다음 수집 끝에 예약을 1시로(내일부터)', e.triggers.some(x => x.atHour === 1) && e.props.MP_PRICE_TRIGGER_HOUR === '1', { tr: e.triggers });
+    e = env({ settings: HEAD.concat([['시세수집시각', '2'], ['리포트게시시각', '6']]), hour: 2, props: { MP_PRICE_TRIGGER_HOUR: '2' } });
+    e.ctx.__col();
+    t('A10 설정과 예약이 같으면 예약을 건드리지 않음', e.triggers.length === 0 && e.deleted === 0, { tr: e.triggers });
+    t('A11 리포트 시각 키·기본값이 Cloud Run과 같음', /MP_REPORT_HOUR_KEY_ = '리포트게시시각'/.test(code) && R.REPORT_HOUR_KEY === '리포트게시시각' && /MP_REPORT_HOUR_DEFAULT_ = 6;/.test(code) && R.REPORT_HOUR_DEFAULT === 6);
+  }
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+})();
