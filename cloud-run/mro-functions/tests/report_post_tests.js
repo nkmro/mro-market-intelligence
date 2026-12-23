@@ -285,6 +285,16 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('A11 리포트 시각 키·기본값이 Cloud Run과 같음', /MP_REPORT_HOUR_KEY_ = '리포트게시시각'/.test(code) && R.REPORT_HOUR_KEY === '리포트게시시각' && /MP_REPORT_HOUR_DEFAULT_ = 6;/.test(code) && R.REPORT_HOUR_DEFAULT === 6);
   }
 
-  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  // 2026-12-23 첫 실제 실행 대응: summary 안 출처 링크 제거
+  {
+    const RP = require('../lib/reportPost');
+    const a = RP.parseAnswer(JSON.stringify({ title: '알루미늄, 약세', summary: '하락 흐름을 보였다. 낮은 재고가 하락 폭을 제한했다. ([sunsirs.com](https://www.sunsirs.com/es/prodetail-482.html), [mysteel.net](https://www.mysteel.net/analysis/1))' }));
+    t('L1 summary 끝 "([사이트](주소), …)" 묶음 제거', a.ok && a.summary === '하락 흐름을 보였다. 낮은 재고가 하락 폭을 제한했다.', a);
+    t('L2 글 속 [글](주소) → 글, 맨 주소 제거', RP.stripLinks_('시세 [SMM](https://x.com/a) 기준 https://y.com/b') === '시세 SMM 기준 ');
+    t('L3 링크 아닌 괄호(등락)는 그대로', RP.stripLinks_('19,716.67 위안/톤(1주 -0.6%)') === '19,716.67 위안/톤(1주 -0.6%)');
+    t('L4 프롬프트에 "출처 링크·사이트 주소는 summary에 넣지 마"', /출처 링크·사이트 주소는 summary에 넣지 마/.test(RP.buildPrompt({ postName: 'PP' }, [])));
+  }
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

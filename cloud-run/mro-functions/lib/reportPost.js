@@ -162,7 +162,7 @@ function buildPrompt(t, stats) {
     '',
     '웹 검색으로 이번 주 ' + t.postName + ' 가격이 이렇게 움직인 이유(공급·수요·원료·정책 등)를 찾아서, 한국어로 아래 JSON 하나만 답해.',
     '{"title": "제목 한 줄(40자 이내, 원자재명과 1주 방향 포함)", "summary": "요약 2문장 이내(숫자는 위 값만 사용, 이유는 검색 근거가 있는 것만)"}',
-    '꾸밈 글자(**, #, 이모지)와 JSON 밖의 글은 쓰지 마. 이유를 못 찾으면 summary에 숫자 움직임만 써.'
+    '꾸밈 글자(**, #, 이모지)와 JSON 밖의 글은 쓰지 마. 출처 링크·사이트 주소는 summary에 넣지 마(출처는 따로 받음). 이유를 못 찾으면 summary에 숫자 움직임만 써.'
   ].join('\n');
 }
 
@@ -186,6 +186,17 @@ function readResponses(json) {
   return out;
 }
 
+// 2026-12-23 첫 실제 실행(금속 5건)에서 AI가 summary 끝에 "([사이트](주소), …)" 출처 묶음을 붙여 300자에서 잘림 → 글에서 링크를 뺀다.
+// ① 괄호 안 링크 묶음 통째로 ② 남은 [글](주소) → 글 ③ 맨 주소 ④ 빈 괄호. (출처는 K열 근거로 따로 남음)
+function stripLinks_(s) {
+  return String(s)
+    .replace(/\(\s*\[[^\]]*\]\([^)]*\)(?:\s*[,;·]\s*\[[^\]]*\]\([^)]*\))*\s*\)/g, '')
+    .replace(/\[([^\]]*)\]\((?:https?:\/\/)[^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\(\s*[,;]?\s*\)/g, '')
+    .replace(/\s+([.,])/g, '$1');
+}
+
 // AI 글 → { ok, title, summary } (JSON 한 개, 코드 울타리 허용)
 function parseAnswer(text) {
   const t = String(text || '').replace(/```(?:json)?/gi, '');
@@ -193,7 +204,7 @@ function parseAnswer(text) {
   if (!m) return { ok: false, why: 'NO_JSON' };
   let j;
   try { j = JSON.parse(m[0]); } catch (e) { return { ok: false, why: 'BAD_JSON' }; }
-  const clean = function (s) { return text_(s).replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim(); };
+  const clean = function (s) { return stripLinks_(text_(s)).replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim(); };
   const title = clean(j.title), summary = clean(j.summary);
   if (!title || !summary) return { ok: false, why: 'EMPTY_FIELD' };
   return { ok: true, title: title.slice(0, TITLE_MAX), summary: summary.slice(0, SUMMARY_MAX) };
@@ -318,5 +329,5 @@ module.exports = {
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
-  classify, makeText, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
+  classify, makeText, stripLinks_, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };
