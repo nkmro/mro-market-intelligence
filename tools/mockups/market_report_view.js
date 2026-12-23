@@ -370,13 +370,98 @@
     const strip = `<div class="rp-card rp-strip"><span class="lb">기초 원료 1주</span>${[['원유', -2.1], ['나프타', -1.4], ['프로필렌', 0.6], ['파라자일렌', -2.6], ['메탄올', 3.6]].map(function (r) { return `<span class="it"><b>${r[0]}</b>${pct(r[1])}</span>`; }).join('')}<span class="sr">출처: SunSirs · 12/11</span><span class="mo">자세히 ›</span></div>`;
     return `<div class="rp">${head()}${strip}</div>${c1}${c2}`;
   }
+  const G_CSS = `
+  .g-row { display:grid; grid-template-columns: 1fr auto; gap:4px 12px; align-items:center; padding:12px 18px; border-top:1px solid var(--border); }
+  .g-row.checked { background:#f4eef9; } .g-who { display:flex; align-items:center; gap:9px; font-weight:700; font-size:14px; }
+  .g-who .cnt { font-size:12px; font-weight:700; color:#5a3d8a; background:#efe9fa; border-radius:10px; padding:1px 8px; }
+  .g-st { display:flex; align-items:center; gap:6px; font-size:13px; justify-self:end; } .g-st .dot { width:18px; height:18px; border-radius:50%; display:inline-grid; place-items:center; font-size:11px; font-weight:800; border:1.5px solid #c9c3da; color:#c9c3da; }
+  .g-row.checked .g-st .dot { border-color:#5a3d8a; color:#5a3d8a; } .g-row.checked .g-st { color:#5a3d8a; font-weight:700; }
+  .g-its { grid-column:1/-1; display:flex; flex-direction:column; gap:3px; margin:2px 0 0 39px; }
+  .g-its .it { font-size:13px; display:flex; gap:8px; align-items:baseline; } .g-its .it .cu { color:var(--text-muted); font-size:12px; min-width:62px; } .g-its .it .ok { margin-left:auto; color:#5a3d8a; font-size:11.5px; }
+  .g-ch { grid-column:1/-1; margin-left:39px; }
+  .g-hint { grid-column:1/-1; margin-left:39px; font-size:12px; color:var(--text-muted); }
+  .g-hint b { color:#5a3d8a; }
+  .g-av { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:#3d2f6b; color:#fff; font-weight:800; font-size:12px; flex:none; }
+  .g-av.n { background:#d9d4e6; color:#4d3f8f; }
+  .items-box-head .sub { font-weight:400; color:var(--text-muted); margin-left:6px; }
+  .g-chain { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 18px; background:#ece5fa; border-top:1px solid #d9cdf2; border-bottom:1px solid #d9cdf2; border-left:5px solid #5a3d8a; font-size:13.5px; }
+  .g-chain .rq-ch { font-size:13.5px; color:#3d2f6b; } .g-chain .rq-ch .m, .g-chain .rq-ch .r { font-size:13px; padding:3px 10px; } .g-chain .rq-ch .m { background:#5a3d8a; color:#fff; } .g-chain .rq-ch .ar { color:#5a3d8a; font-size:15px; }
+  .g-chain .lb { font-size:12.5px; font-weight:800; color:#fff; background:#3d2f6b; border-radius:6px; padding:4px 10px; } .g-chain .rq-ch { margin-top:0; } .g-chain .nt { margin-left:auto; color:#5a3d8a; font-size:11.5px; font-weight:600; }
+  .g-thread { margin-left:57px !important; border-left:2px solid #d9d0ec; padding-left:6px !important; background:transparent !important; }
+  .g-thread::before { content:'💬 이 담당의 댓글 (품목별 답변 권장)'; display:block; font-size:11px; font-weight:700; color:#5a3d8a; margin:2px 0 4px 10px; }
+  @media (max-width:700px){ .g-thread { margin:0 12px 12px 12px !important; } .g-row, .g-row.checked { padding:12px 12px 8px; } .g-chain { display:grid; grid-template-columns:auto 1fr; align-items:center; padding:10px 12px; } .g-chain .lb { grid-column:1; grid-row:1; } .g-chain .nt { grid-column:2; grid-row:1; } .g-chain .rq-ch { grid-column:1 / -1; grid-row:2; } .items-box-head { display:block !important; } .items-box-head .sub { display:block; margin-left:0; margin-top:2px; } .g-chain .lb { font-size:11.5px; padding:3px 8px; } .g-chain .nt { margin-left:8px; font-size:11px; } .g-chain .rq-ch { display:flex; flex-wrap:nowrap; white-space:nowrap; overflow-x:auto; margin-top:2px; font-size:12.5px; gap:5px; } .g-chain .rq-ch .m, .g-chain .rq-ch .r { font-size:12.5px; padding:3px 8px; } }
+  .g-grp { border-top:6px solid #f1eef7; } .g-grp:first-of-type { border-top:0; }
+  .g-row, .g-row.checked { background:#fff !important; border-top:0; padding:14px 18px 10px; }
+  .g-row.checked .g-who .g-av { background:#3d2f6b; }
+  .g-its { background:#f6f5f9; border:1px solid #ebe8f1; border-radius:9px; padding:8px 12px 9px; gap:4px; }
+  .g-its-lb { font-size:11px; font-weight:800; color:#7a7590; margin-bottom:2px; }
+  .g-thread { margin:0 18px 14px 57px !important; border:1px solid #ddd3f0 !important; border-left:4px solid #5a3d8a !important; border-radius:10px; padding:8px 10px 4px 6px !important; background:#fdfcff !important; }
+  .g-thread::before { margin:2px 0 6px 6px !important; }
+  .items-box-head .sub::before { content:'— '; }
+  @media (max-width:700px){ .items-box-head .sub::before { content:''; } .items-box-head .sub { font-size:11.5px; color:#5a3d8a; font-weight:600; }
+    #rp-view .comment-thread.g-thread { margin:0 12px 12px 12px !important; } #rp-view .g-thread .comment-item { margin-left:0 !important; } #rp-view .g-thread .comment-item + .comment-item { margin-left:18px !important; } }
+  #rp-view .g-grp { margin:14px 16px; border:1.5px solid #d6cdea; border-radius:14px; overflow:hidden; background:#fff; box-shadow:0 1px 4px rgba(60,40,110,.07); }
+  #rp-view .g-grp:first-of-type { border-top:1.5px solid #d6cdea; }
+  #rp-view .g-grp .g-row { background:#f5f1fc !important; border-bottom:1px solid #e6def5; padding:13px 16px 13px; }
+  #rp-view .g-grp.ok { border-color:#8f7ac4; } #rp-view .g-grp .g-its { background:#fff; }
+  #rp-view .g-grp .comment-thread.g-thread { margin:12px 14px 12px 57px !important; }
+  #rp-view .items-box { padding-bottom:4px; }
+  @media (max-width:700px){
+    #rp-view .g-grp { margin:12px 10px; border:1.5px solid #d6cdea; border-radius:14px; overflow:hidden; background:#fff; box-shadow:0 1px 4px rgba(60,40,110,.07); }
+    #rp-view .g-grp:first-of-type { border-top:1.5px solid #d6cdea; }
+    #rp-view .g-grp .g-row { background:#f5f1fc !important; border-bottom:1px solid #e6def5; padding:11px 12px 12px; }
+    #rp-view .g-grp.ok { border-color:#8f7ac4; }
+    #rp-view .g-grp .g-its { background:#fff; }
+    #rp-view .g-grp .comment-thread.g-thread { margin:10px 10px 10px 10px !important; }
+    #rp-view .items-box .g-grp + .g-grp { margin-top:14px; }
+    #rp-view .items-box { padding-bottom:4px; } }
+  .rp-band { background:#2b2340; color:#fff; font-weight:700; padding:9px 14px; border-radius:9px; font-size:13.5px; margin-bottom:12px; }
+  @media (max-width:700px){ .g-its, .g-ch, .g-hint { margin-left:0; } .g-its .it .cu { min-width:0; } }`;
+  function rpost5() {
+    const th = rqCmt('박', '담당', '박도윤', '12/14 10:12', '○○화학 영업 담당 통화 — 1월 출하분부터 kg당 50원 인상 검토 중. 한빛정밀·대성기공 1월 발주분 이번 주 확정 권유 예정.', 0, '', true)
+      + rqCmt('한', '팀장', '한지훈', '12/14 11:40', '두 곳 다 1월 물량 미리 잡아 두는 게 좋겠습니다. 단가 확정되면 공유해 주세요.', 1, '박도윤', false);
+    const th2 = rqCmt('곽', '담당', '곽민수', '12/16 09:20', '선재 가격 거의 그대로라 이번 달 철선·와이어류 단가는 그대로 유지 예상. 세화산업 2월 견적 때 다시 확인.', 0, '', true);
+    function grp(av, name, items, ok, chain, t, me) {
+      const its = items.map(function (x) { return `<div class="it"><span class="cu">${x[0]}</span><span>${x[1]}</span>${ok ? '<span class="ok">✓</span>' : ''}</div>`; }).join('');
+      return `<div class="g-grp ${ok ? 'ok' : ''}"><div class="g-row ${ok ? 'checked' : 'unchecked'}"><div class="g-who"><div class="g-av ${ok ? '' : 'n'}">${av}</div>${name}<span class="cnt">품목 ${items.length}건</span></div>
+        <div class="g-st"><span class="dot">${ok ? '✓' : '○'}</span><span>${ok ? '확인' : '아직'}</span></div>
+        <div class="g-its"><div class="g-its-lb">📦 품목</div>${its}</div>
+        ${ok ? '' : `<div class="g-hint">${me ? '<b>댓글 1번</b>이면 위 품목 ' + items.length + '건이 모두 확인됩니다' : '첫 댓글 전'}</div>`}</div>${t ? `<div class="comment-thread open g-thread">${t}</div>` : ''}</div>`; }
+    const pe = '<span>주원자재</span><span class="m">폴리에틸렌</span><span class="ar">←</span><span>기초 원료</span><span class="r rk cur">나프타 ›</span>';
+    const fe = '<span>주원자재</span><span class="m">철</span><span class="ar">←</span><span>기초 원료</span><span class="r rk cur">철광석 ›</span><span class="r rk">고철 ›</span>';
+    function card(o) { return `<div class="post-card" style="margin-top:16px"><div class="post-head"><div class="bot-icon"><img src="bot-icon.png" alt=""></div><div class="bot-name">AI 시황봇</div><span class="post-time">${o.day}</span></div>
+      ${t4(Object.assign({ nm: o.nm, kind: o.kind }, o.tk))}<div class="t4-src">${o.src}</div><div class="post-title">${o.title}</div>
+      <button type="button" class="report-prompt-btn">📝 AI 보고서 프롬프트 생성</button>
+      <div class="ai4">${o.ai}</div><div class="ai4-src"><em>요약 근거</em>${o.refs.map(function (r) { return `<span>${r}</span>`; }).join('')}</div>
+      <div class="items-box"><div class="items-box-head">${o.head}</div><div class="g-chain"><span class="lb">원가 사슬</span><span class="rq-ch">${o.chain}</span><span class="nt">이 게시물의 모든 품목 공통</span></div>${o.rows}</div></div>`; }
+    const c1 = card({ nm: '폴리에틸렌', kind: '주원자재', day: '12/14(월) 06:02',
+      tk: { cls: 'cn', lb: '중국 · SunSirs', sub: '12/11 종가 · 매일 수집', now: '1,339', unit: '달러/t', raw: '부가세 제외 · 원래 9,240위안', cells: [['1주', -0.6], ['1개월', 1.2], ['3개월', null]], ext: null, sp: [9180, 9220, 9300, 9291, 9466, 9300, 9240], spl: '최근 2주' },
+      src: '출처: <a>SunSirs</a> LLDPE (중국 내수 공장 출고가) · 등락은 원래 위안 값 기준',
+      title: '폴리에틸렌 1주 -0.6% — 연말 수요 둔화',
+      ai: 'LLDPE는 톤당 9,240위안으로 1주 0.6% 내렸습니다. 연말 포장재 수요가 줄며 중국 내 재고가 늘었다는 보도가 있습니다. PE 필름·포대류 공급사 단가는 당분간 보합 가능성이 큽니다.',
+      refs: ['업계 보도 2건 (웹 검색)', '시세 기록 (우리 시트)'],
+      chain: pe, head: '📊 이 원자재를 쓰는 품목 5건 · 담당 2명 · 확인 1/2<span class="sub">담당별로 묶어 댓글 1번</span>',
+      rows: grp('박', '박도윤', [['한빛정밀', '방청 청비닐 봉투'], ['한빛정밀', 'PE 포대 25kg용'], ['대성기공', 'PE 필름 롤 0.05mm'], ['대성기공', '비닐 커버 대형']], true, pe, th)
+        + grp('김', '김하늘', [['가온테크', 'PE 지퍼백 대형']], false, pe, '', true) });
+    const c2 = card({ nm: '철', kind: '주원자재', day: '12/16(수) 06:02',
+      tk: { cls: 'cn', lb: '중국 · SunSirs', sub: '12/15 종가 · 매일 수집', now: '494', unit: '달러/t', raw: '선재 · 원래 3,310위안', cells: [['1주', 0.3], ['1개월', null], ['3개월', null]], ext: null, sp: [3300, 3320, 3310, 3305, 3310], spl: '최근 2주' },
+      src: '출처: <a>SunSirs</a> 선재(Wire Rod) · 열연강판(Hot rolled coil) — 시세 칸에 정한 2개',
+      title: '철 1주 +0.3% — 선재 소폭 상승, 열연 제자리',
+      ai: '선재는 톤당 3,310위안으로 1주 0.3% 올랐고, 열연강판은 3,116위안으로 1주 전과 같습니다. 중국 철강 비수기로 거래가 적어 움직임이 작았습니다.',
+      refs: ['업계 보도 1건 (웹 검색)'],
+      chain: fe, head: '📊 이 원자재를 쓰는 품목 6건 · 담당 2명 · 확인 1/2<span class="sub">담당별로 묶어 댓글 1번</span>',
+      rows: grp('곽', '곽민수', [['세화산업', '아연도 철선 2.0mm'], ['세화산업', 'CO2 WIRE 1.2'], ['세화산업', '철밴드 19mm']], true, fe, th2)
+        + grp('박', '박도윤', [['대성기공', 'BAND SAW 블레이드'], ['대성기공', 'ㄷ형강 75×40'], ['한빛정밀', 'CUT WIRE 0.8']], false, fe, '', true) });
+    const band = '<div class="rp-band">👁 재홍님(관리자) 화면 — 바뀐 점: 같은 원자재 게시물 안에서 품목을 <u>담당별로 묶음</u> · 담당은 댓글 1번으로 자기 품목 전부 확인(✓)</div>';
+    return `${band}<div class="rp">${head()}</div>${c1}${c2}`;
+  }
   window.__rpDraw = function (screen) {
-    let st = document.getElementById('rp-css'); if (!st) { st = document.createElement('style'); st.id = 'rp-css'; st.textContent = CSS + RP_CSS2 + SRC2_CSS + IT_CSS + V3_CSS + V4_CSS; document.head.appendChild(st); }
+    let st = document.getElementById('rp-css'); if (!st) { st = document.createElement('style'); st.id = 'rp-css'; st.textContent = CSS + RP_CSS2 + SRC2_CSS + IT_CSS + V3_CSS + V4_CSS + G_CSS; document.head.appendChild(st); }
     document.querySelectorAll('.main > div').forEach(function (d) { d.style.display = 'none'; });
     let v = document.getElementById('rp-view'); if (!v) { v = document.createElement('div'); v.id = 'rp-view'; document.querySelector('.main').appendChild(v); }
-    v.style.display = ''; v.innerHTML = screen === 'src3' ? src3() : screen === 'rpost3' ? rpost3() : (screen === 'items' || screen === 'itemform') ? items() : rpost4();
+    v.style.display = ''; v.innerHTML = screen === 'src3' ? src3() : screen === 'rpost3' ? rpost3() : (screen === 'items' || screen === 'itemform') ? items() : screen === 'rpost5' ? rpost5() : rpost4();
     if (screen === 'itemform') { const d = document.createElement('div'); d.innerHTML = itemForm(); document.body.appendChild(d.firstElementChild); }
-    if (screen !== 'rpost3' && screen !== 'rpost4') document.querySelector('.main').classList.add('main-wide'); else { document.querySelector('.main').classList.remove('main-wide'); v.style.maxWidth = '760px'; }
+    if (screen !== 'rpost3' && screen !== 'rpost4' && screen !== 'rpost5') document.querySelector('.main').classList.add('main-wide'); else { document.querySelector('.main').classList.remove('main-wide'); v.style.maxWidth = '760px'; }
     const tb = document.querySelector('.topbar'); if (tb) tb.style.display = 'none';
     const pa = document.getElementById('pinned-area'); if (pa) pa.style.display = 'none';
     // 사이드바: MRO 자재 시황 묶음에 새 메뉴 2개(관리자만) — 시황 설정 아래

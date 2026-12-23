@@ -40,7 +40,10 @@ function shapeItem(s) {
     commentCount: s.commentCount,
     lastCommentAuthorEmail: s.lastCommentAuthorEmail,
     lastCommentAt: s.lastCommentAtMs !== null ? new Date(s.lastCommentAtMs).toISOString() : null,
-    comments: s.comments.map(shapeComment)
+    comments: s.comments.map(shapeComment),
+    // 4-7(2026-12-23): 리포트 담당 묶음일 때만 붙는다 — 뉴스 응답 모양은 그대로(JSON에서 undefined는 빠짐)
+    repItemId: s.repItemId,
+    groupSize: s.groupSize
   };
 }
 
@@ -59,6 +62,7 @@ function shapeEntryAsPost(e) {
     confirmedCount: e.confirmedCount,
     totalCount: e.totalCount,
     needsAttention: e.needsAttention,
+    viewOnly: e.viewOnly, // 4-5(2026-12-23): 보기 전용 리포트만 true, 그 밖엔 빠짐
     items: e.items.map(shapeItem)
   };
 }
@@ -101,7 +105,7 @@ function buildGetFeedResponse(entries, opts) {
 // 활성 담당은 본인 것만 남기는 품목 필터 재적용(Code.gs 2956~2971행) + 알림 전용 필드로 축약.
 // needsAttention은 품목 필터 재적용 후에도 다시 계산하지 않는다(원본과 동일).
 function buildGetNotificationsResponse(entries, viewer, allUsers) {
-  let workingEntries = entries;
+  let workingEntries = entries.filter(function (e) { return !e.viewOnly; }); // 4-5(2026-12-23): 보기 전용 리포트는 알림 대상 아님
 
   if (viewer.role === '담당') {
     const activeManagersByName = {};
@@ -111,7 +115,7 @@ function buildGetNotificationsResponse(entries, viewer, allUsers) {
         activeManagersByName[name] = String(u.status || '').trim() === '활성';
       }
     });
-    workingEntries = entries.map(function (e) {
+    workingEntries = workingEntries.map(function (e) {
       const items = e.items.filter(function (it) {
         const managerName = String(it.manager || '').trim();
         if (!activeManagersByName[managerName]) return true;

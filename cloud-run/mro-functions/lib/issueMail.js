@@ -13,6 +13,8 @@
 
 const { sheetSerialToMs } = require('./feedEngine');
 const teamsLib = require('./teams');
+const reportPost = require('./reportPost');
+const feedEngine = require('./feedEngine'); // 2026-12-23 4-다: 리포트 카드 「이번 주 값」(priceIndex·priceStats·fmtNum·fmtPct 재사용)
 
 const APP_URL = 'https://nkmro.github.io/mro-market-intelligence/feed.html';
 const C = { accent:'#3a2f6e', headerEnd:'#7c5aa8', blue:'#2f5fd0', blueSoft:'#e8eefc', blueBorder:'#c9d9f7',
@@ -53,6 +55,31 @@ function commentLink(e){
   return APP_URL+'?post='+encodeURIComponent(e.postId||'')+'&item='+encodeURIComponent(e.itemId||'')+'&comment='+encodeURIComponent(e.commentId||'');
 }
 
+// 2026-12-23 4-다(설계서 v1.15 §4-6): 리포트 게시물의 「이번 주 값」 — 출처 링크(F열, …-{항목번호}.html)의 SunSirs 항목 1개를
+// 시황-시세에서 찾아 최신 값·기준일·1주 등락. 못 찾으면 null(메일은 값 줄 없이 나감).
+function reportWeekValue(link, pidx) {
+  const m = String(link || '').match(/-(\d+)\.html(?:[?#].*)?$/);
+  if (!m || !pidx) return null;
+  const id = m[1];
+  const name = Object.keys(pidx).find(function (n) { return pidx[n].some(function (p) { return p.id === id; }); });
+  if (!name) return null;
+  const st = reportPost.priceStats(pidx, [name]).find(function (x) { return x.id === id; });
+  return st ? { item: st.item, value: st.value, unit: st.unit, date: st.date, w1: st.w1 } : null;
+}
+// 4-7: 리포트 고정 댓글의 품목 줄 = 대표 품목명 + " 외 n건(○○ 담당)". 연결 품목 계산에 원자재마스터(rawMap)가 필요 —
+// 5단계에서 연결하기 전(rawMap 없음)에는 빈 글(품목명만 나감).
+function reportGroupText(post, item, allItems, rawMap) {
+  if (!rawMap) return '';
+  const mgr = String(item.manager || '').trim();
+  const n = feedEngine.relatedActiveItems(post, allItems || [], rawMap).filter(function (it) { return String(it.manager || '').trim() === mgr; }).length;
+  return n > 1 ? ' 외 ' + (n - 1) + '건(' + mgr + ' 담당)' : '';
+}
+function weekValueText(w) {
+  if (!w) return '';
+  const p = reportPost.fmtPct(w.w1);
+  return w.item + ' ' + reportPost.fmtNum(w.value) + ' ' + w.unit + ' (' + w.date + ' 기준, ' + (p ? '1주 ' + p : '1주 등락 자료 아직 없음') + ')';
+}
+
 // 2026-11-02 같은 시황 게시물의 이슈 댓글은 카드 하나로 합친다(재홍님). 게시물 머리(아이콘·배지·요약·제목·기사 링크)는 한 번,
 // 그 아래 댓글마다 [품목 줄 + 이슈 댓글 상자 + 앱에서 이 댓글 보기] — 품목·버튼 주소는 댓글마다 다르다.
 function groupByPost(entries){
@@ -66,7 +93,7 @@ function groupByPost(entries){
 }
 function spacer(h){return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="'+h+'" style="height:'+h+'px;line-height:'+h+'px;font-size:1px;">&nbsp;</td></tr></table>';}
 function commentBlock(e,o){
-  const item=e.itemName?'<div style="font-size:12px;color:'+C.muted+';margin:0 0 10px;">📊 품목 · '+esc(e.customer?e.customer+' / ':'')+esc(e.itemName)+'</div>':'';
+  const item=e.itemName?'<div style="font-size:12px;color:'+C.muted+';margin:0 0 10px;">📊 품목 · '+esc(e.customer?e.customer+' / ':'')+esc(e.itemName)+esc(e.groupText||'')+'</div>':'';
   return item+
    // 이슈 댓글(앱 .comment-item.pinned-highlight 배경 + 아바타)
    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:'+C.dangerSoft+';border-radius:8px;" bgcolor="'+C.dangerSoft+'"><tr><td style="padding:10px 12px 12px;">'+
@@ -101,7 +128,9 @@ function card(g,o){
    // post-title(굵게 = 요약) / post-summary(회색 = 제목) — 앱과 같은 배치
    '<div style="font-size:16px;font-weight:700;color:'+C.text+';line-height:1.4;margin:2px 0 6px;">'+esc(e.postSummary||e.postTitle)+'</div>'+
    (e.postSummary&&e.postTitle?'<div style="font-size:14px;color:'+C.muted+';line-height:1.6;margin-bottom:8px;">'+esc(e.postTitle)+'</div>':'')+
-   (link?'<div style="margin-bottom:12px;"><a href="'+esc(link)+'" style="font-size:13px;color:'+C.blue+';text-decoration:none;"><span style="color:'+C.blue+';">🔗 기사 원문 보기</span></a></div>':'')+
+   // 4-다: 리포트는 「📈 이번 주 값」 줄 + 「🔗 출처 보기 (SunSirs)」, 뉴스는 예전 그대로 「🔗 기사 원문 보기」
+   (e.isReport&&e.weekValue?'<div style="font-size:13px;color:'+C.text+';margin-bottom:6px;">📈 이번 주 값 · '+esc(weekValueText(e.weekValue))+'</div>':'')+
+   (link?'<div style="margin-bottom:12px;"><a href="'+esc(link)+'" style="font-size:13px;color:'+C.blue+';text-decoration:none;"><span style="color:'+C.blue+';">'+(e.isReport?'🔗 출처 보기 (SunSirs)':'🔗 기사 원문 보기')+'</span></a></div>':'')+
    g.entries.map(function(x){return commentBlock(x,o);}).join(COMMENT_DIVIDER)+
   '</td></tr></table>';
 }
@@ -131,12 +160,13 @@ function buildText(r){
   const groups=groupByPost(r.entries);
   return r.name+'님, 오늘 선정된 이슈 댓글 '+r.entries.length+'건입니다.'+(groups.length<r.entries.length?' (시황 '+groups.length+'건)':'')+'\n\n'+groups.map(function(g,i){
     const p=g.post; const link=safeUrl(p.link); const one=g.entries.length===1;
+    const linkLabel=p.isReport?'출처 보기(SunSirs)':'기사 원문'; // 4-다
     // 댓글 1건인 게시물은 예전과 똑같은 모양(기사 원문 줄이 댓글 아래), 2건 이상이면 기사 원문은 게시물 줄 바로 아래 한 번
-    return (i+1)+'. ['+(p.materialName||'')+'] '+(p.postSummary||p.postTitle)+(!one&&link?'\n   기사 원문: '+link:'')+'\n'+
+    return (i+1)+'. ['+(p.materialName||'')+'] '+(p.postSummary||p.postTitle)+(p.isReport&&p.weekValue?'\n   이번 주 값: '+weekValueText(p.weekValue):'')+(!one&&link?'\n   '+linkLabel+': '+link:'')+'\n'+
       g.entries.map(function(e){
-        return (e.itemName?'   품목: '+(e.customer?e.customer+' / ':'')+e.itemName+'\n':'')+
+        return (e.itemName?'   품목: '+(e.customer?e.customer+' / ':'')+e.itemName+(e.groupText||'')+'\n':'')+
           '   '+e.authorName+' '+(e.authorRole||'')+': '+String(e.content).replace(/\n/g,'\n   ')+
-          (one&&link?'\n   기사 원문: '+link:'')+'\n   (📌 '+e.pinnedByName+' '+(e.pinnedByRole||'')+' 선정)'+
+          (one&&link?'\n   '+linkLabel+': '+link:'')+'\n   (📌 '+e.pinnedByName+' '+(e.pinnedByRole||'')+' 선정)'+
           '\n   앱에서 이 댓글 보기: '+commentLink(e);
       }).join('\n\n');
   }).join('\n\n')+'\n\n(자동 발송 메일입니다. 회신은 관리자에게 전달되며, 업무 의견은 앱 댓글로 남겨주세요.)';
@@ -175,6 +205,7 @@ function planIssueMail(input) {
   (input.allItems || []).forEach(function (it) { itemById[String(it.itemId).trim()] = it; });
   const commentById = {};
   (input.allComments || []).forEach(function (c) { commentById[String(c.commentId)] = c; });
+  const pidx = input.priceRows ? reportPost.priceIndex(input.priceRows) : null; // 4-다: 리포트 고정 댓글이 있을 때만 받음
 
   const excluded = [];
   const byRecipient = {};
@@ -202,7 +233,10 @@ function planIssueMail(input) {
     } else {
       excluded.push({ commentId: pin.commentId, reason: 'PINNER_ROLE_' + (pinner.role || 'NONE') }); return;
     }
-    const post = postById[String(pin.postId)] || {};
+    // 4-다: 게시물이 안 보이면(준비 중 리포트 — rowsToPosts가 모두에게서 뺌, 또는 60일 삭제) 메일에서 뺀다. 예전엔 빈 카드로 나갈 수 있었음
+    const post = postById[String(pin.postId)];
+    if (!post) { excluded.push({ commentId: pin.commentId, reason: 'POST_NOT_VISIBLE' }); return; }
+    const isReport = post.kind === reportPost.REPORT_KIND;
     const item = pin.itemId ? itemById[String(pin.itemId).trim()] : null;
     const entry = {
       commentId: pin.commentId,
@@ -213,8 +247,11 @@ function planIssueMail(input) {
       postSummary: post.summary || '',
       postTitle: post.title || '',
       link: post.link || '',
+      isReport: isReport,
+      weekValue: isReport ? reportWeekValue(post.link, pidx) : null,
       customer: item ? (item.customer || '') : '',
       itemName: item ? (item.itemName || '') : '',
+      groupText: (isReport && item) ? reportGroupText(post, item, input.allItems, input.rawMap) : '', // 4-7: 외 n건(담당)
       authorName: original.authorName || '',
       authorRole: original.authorRole || '',
       content: pin.contentSnapshot != null ? pin.contentSnapshot : (original.content || ''),
@@ -243,4 +280,4 @@ function planIssueMail(input) {
   return { todayPinCount: todayPins.length, recipients: recipients, excluded: excluded };
 }
 
-module.exports = { planIssueMail, parseSendHour, kstDateStr, kstDayStartMs, buildSubject, buildHtml, buildText, safeUrl, groupByPost };
+module.exports = { reportWeekValue, weekValueText, planIssueMail, parseSendHour, kstDateStr, kstDayStartMs, buildSubject, buildHtml, buildText, safeUrl, groupByPost };

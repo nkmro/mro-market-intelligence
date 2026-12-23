@@ -218,12 +218,48 @@ function needsAttentionFor(viewer, itemSummaries, lastCheckedMs) {
 
 // [신규] Apps Script buildFeedEntry_의 게시물 1개 버전과 동일. 뷰어가 볼 수 있는 품목이
 // 하나도 없으면 null(품목 자체가 안 보이면 이 게시물은 통째로 안 보인다 — 원본과 동일).
-function buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail) {
-  const candidateItems = relatedActiveItems(post, allItems);
+// ───── 2026-12-23 시황 리포트 4-다(설계서 v1.15 §4-5·4-7) ─────
+// 담당 묶음(리포트만): 같은 게시물의 품목을 품목 담당 이름(품목마스터 D열, 앞뒤 공백 제거)으로 묶는다.
+// 대표 품목ID = 묶음 안에서 가장 작은 품목ID(숫자까지 비교). 댓글은 대표 ID로 저장되고,
+// 읽을 때는 묶음 안 어느 품목ID 댓글이든 묶음 댓글로 본다(대표가 바뀌어도 옛 댓글 유지).
+// 숫자로 읽히면 숫자 크기로('9' < '12'), 아니면 글자 순 — localeCompare 옵션(지역 설정)에 기대지 않음, Code.gs compareItemIdNum_와 같은 식
+function compareItemId(a, b) {
+  a = String(a); b = String(b);
+  const na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+  if (na && nb) return Number(a) - Number(b);
+  if (na !== nb) return na ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function managerGroups(items) {
+  const groups = {};
+  items.forEach(function (it) {
+    const k = String(it.manager || '').trim();
+    (groups[k] = groups[k] || []).push(String(it.itemId));
+  });
+  Object.keys(groups).forEach(function (k) { groups[k].sort(compareItemId); });
+  return groups; // { 담당이름: [품목ID…(작은 것부터)] }
+}
+// 보기 전용(§4-5): 볼 수 있는 팀 범위 안에 활성 품목이 0개. 임원은 해당 없음(모든 품목이 보임).
+function isViewOnlyViewer(viewer, allItems, leadScope) {
+  if (viewer.role === '임원') return false;
+  return !(allItems || []).some(function (it) {
+    return it.status === '활성' && teamScopeAllows(viewer.role, teamsLib.viewTeams(viewer), it.team, leadScope);
+  });
+}
+
+function buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail, rawMap) {
+  const isReport = !!(post && post.kind === REPORT_KIND);
+  const candidateItems = relatedActiveItems(post, allItems, rawMap);
   const viewableItems = candidateItems.filter(function (it) {
     return teamScopeAllows(viewer.role, teamsLib.viewTeams(viewer), it.team, leadScope);
   });
-  if (viewableItems.length === 0) return null;
+  if (viewableItems.length === 0) {
+    // 4-5 보기 전용: 리포트 + 우리 팀 활성 품목 0개 → 품목·댓글 없이 카드만. 알림·리마인더·푸시에는 안 잡힘(items 빈칸, needsAttention false)
+    if (isReport && isViewOnlyViewer(viewer, allItems, leadScope)) {
+      return { post: post, items: [], confirmedCount: 0, totalCount: 0, needsAttention: false, viewOnly: true };
+    }
+    return null;
+  }
 
   const postComments = commentsByPost[String(post.id)] || [];
   const byItemId = {};
@@ -232,8 +268,17 @@ function buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamB
     (byItemId[k] = byItemId[k] || []).push(c);
   });
 
+  // 4-7 담당 묶음(리포트만). 묶음은 연결된 품목 전체(candidateItems)로 만든다.
+  const groups = isReport ? managerGroups(candidateItems) : null;
   const items = viewableItems.map(function (it) {
-    return summarizeItemFull(it, byItemId[String(it.itemId)] || [], viewer.role, teamsLib.viewTeams(viewer), leadScope, teamByEmail);
+    if (!isReport) return summarizeItemFull(it, byItemId[String(it.itemId)] || [], viewer.role, teamsLib.viewTeams(viewer), leadScope, teamByEmail);
+    const gk = String(it.manager || '').trim();
+    const ids = groups[gk] || [String(it.itemId)];
+    const groupComments = [];
+    ids.forEach(function (id) { (byItemId[id] || []).forEach(function (c) { groupComments.push(c); }); });
+    const s = summarizeItemFull(it, groupComments, viewer.role, teamsLib.viewTeams(viewer), leadScope, teamByEmail);
+    s.groupKey = gk; s.repItemId = ids[0]; s.groupSize = ids.length;
+    return s;
   });
 
   const confirmedCount = items.filter(function (s) { return s.confirmed; }).length;
@@ -243,14 +288,17 @@ function buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamB
   return { post: post, items: items, confirmedCount: confirmedCount, totalCount: items.length, needsAttention: needsAttention };
 }
 
+// 4-7: 알림·리마인더에서 같은 담당 묶음은 1건으로 센다(리포트만). 뉴스는 repItemId가 없어 품목마다 1건(지금 그대로).
+function countUnitKey(postId, it) { return postId + '-' + (it.repItemId || it.itemId); }
+
 // [신규] 전체 게시물 버전. getFeedTest/getNotificationsTest/pollSignalTest(리팩터링)가
 // 공통으로 호출한다. getPostByIdTest는 게시물 1개만 필요하므로 buildFeedEntry를 직접
 // 호출한다(NOT_FOUND/FORBIDDEN을 구분해야 해서 — index.js 쪽 설명 참고).
-function buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail) {
+function buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail, rawMap) {
   const commentsByPost = groupCommentsByPost(allComments);
   const entries = [];
   allPosts.forEach(function (post) {
-    const entry = buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail);
+    const entry = buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail, rawMap);
     if (entry) entries.push(entry);
   });
   return entries;
@@ -280,7 +328,7 @@ function hasUnreadReply(viewer, postId, item, threadSeenMap, adminEmail) {
   const sorted = comments.slice().sort(function (a, b) { return sheetSerialToMs(a.createdAtRaw) - sheetSerialToMs(b.createdAtRaw); });
   const last = sorted[sorted.length - 1];
   if (last.authorEmail === viewer.email) return false;
-  const key = postId + '-' + item.itemId;
+  const key = postId + '-' + (item.repItemId || item.itemId); // 4-7: 리포트 담당 묶음은 대표 품목ID로 읽음 기록
   const seenAt = threadSeenMap[key];
   if (!seenAt) return true;
   return sheetSerialToMs(last.createdAtRaw) > new Date(seenAt).getTime();
@@ -296,7 +344,7 @@ function hasAwaitingReply(viewer, postId, item, threadSeenMap) {
   const sorted = comments.slice().sort(function (a, b) { return sheetSerialToMs(a.createdAtRaw) - sheetSerialToMs(b.createdAtRaw); });
   const last = sorted[sorted.length - 1];
   if (last.authorEmail !== viewer.email) return false;
-  const key = postId + '-' + item.itemId;
+  const key = postId + '-' + (item.repItemId || item.itemId); // 4-7: 리포트 담당 묶음은 대표 품목ID로 읽음 기록
   const seenAt = threadSeenMap[key];
   if (!seenAt) return true;
   return sheetSerialToMs(last.createdAtRaw) > new Date(seenAt).getTime();
@@ -308,10 +356,12 @@ function hasAwaitingReply(viewer, postId, item, threadSeenMap) {
 function countNotificationsForViewer(viewer, entries, threadSeenMap, adminEmail) {
   let newPosts = 0, needsReply = 0, awaitingReply = 0;
   entries.forEach(function (entry) {
-    if (entry.needsAttention) {
-      newPosts += entry.items.filter(function (it) { return !it.confirmed; }).length;
-    }
+    const seen = {}; // 4-7: 리포트 담당 묶음은 1건(뉴스는 품목마다 1건 — 지금과 같음)
     entry.items.forEach(function (it) {
+      const u = countUnitKey(entry.post.id, it);
+      if (seen[u]) return;
+      seen[u] = true;
+      if (entry.needsAttention && !it.confirmed) newPosts++;
       if (hasUnreadReply(viewer, entry.post.id, it, threadSeenMap, adminEmail)) needsReply++;
       if (hasAwaitingReply(viewer, entry.post.id, it, threadSeenMap)) awaitingReply++;
     });
@@ -356,15 +406,19 @@ function parseReminderHours(raw) {
 // "새 게시물" 배지 계산(newItemsCount, feed.html 1419~1424행)과 근본적으로 같은 재료를 쓰되,
 // "이 사람이 담당인 품목"으로 한 번 더 좁힌 것이다. 매니저 이름 비교는 품목 관리 팝업의
 // 담당 드롭다운 버그 수정(52ae8c1) 때와 동일하게 trim()으로 공백을 방어한다.
-function computeReminderItemsForManager(viewer, allPosts, allItems, allComments, leadScope, teamByEmail) {
+function computeReminderItemsForManager(viewer, allPosts, allItems, allComments, leadScope, teamByEmail, rawMap) {
   if (viewer.role !== '담당') return [];
-  const entries = buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail);
+  const entries = buildFeedEntries(viewer, allPosts, allItems, allComments, leadScope, teamByEmail, rawMap); // rawMap: 4-다 시험용(5단계에서 실제 연결)
   const result = [];
   const viewerName = String(viewer.name || '').trim();
   entries.forEach(function (entry) {
+    const seen = {}; // 4-7: 리포트 담당 묶음은 1건
     entry.items.forEach(function (it) {
       if (String(it.manager || '').trim() === viewerName && !it.confirmed) {
-        result.push({ postId: entry.post.id, itemId: it.itemId, itemName: it.itemName });
+        const u = countUnitKey(entry.post.id, it);
+        if (seen[u]) return;
+        seen[u] = true;
+        result.push({ postId: entry.post.id, itemId: it.repItemId || it.itemId, itemName: it.itemName });
       }
     });
   });
@@ -387,6 +441,9 @@ module.exports = {
   needsAttentionFor,
   buildFeedEntry,
   buildFeedEntries,
+  managerGroups,
+  isViewOnlyViewer,
+  countUnitKey,
   hasUnreadReply,
   hasAwaitingReply,
   countNotificationsForViewer,

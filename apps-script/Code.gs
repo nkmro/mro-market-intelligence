@@ -3758,12 +3758,47 @@ return !cutoff || new Date(post.createdAt) >= new Date(cutoff);
 });
 }
 
-function buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmail) {
-const related = getRelatedItems_(post, allItems);
+// ───── 2026-12-23 시황 리포트 4-다(설계서 v1.15 §4-5·4-7) — Cloud Run feedEngine.js와 같은 규칙 ─────
+// 담당 묶음(리포트만): 품목 담당 이름(앞뒤 공백 제거)으로 묶고, 대표 품목ID = 가장 작은 품목ID(숫자까지 비교).
+function reportManagerGroups_(items) {
+const groups = {};
+items.forEach(function (it) {
+const k = String(it.manager || '').trim();
+(groups[k] = groups[k] || []).push(String(it.itemId));
+});
+Object.keys(groups).forEach(function (k) {
+groups[k].sort(compareItemIdNum_);
+});
+return groups;
+}
+// 숫자로 읽히면 숫자 크기로('9' < '12'), 아니면 글자 순 — feedEngine.js compareItemId와 같은 식
+function compareItemIdNum_(a, b) {
+a = String(a); b = String(b);
+const na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+if (na && nb) return Number(a) - Number(b);
+if (na !== nb) return na ? -1 : 1;
+return a < b ? -1 : a > b ? 1 : 0;
+}
+// 보기 전용(§4-5): 볼 수 있는 팀 범위 안에 활성 품목 0개. 임원은 해당 없음.
+function isViewOnlyUser_(user, allItems) {
+if (user.role === '임원') return false;
+return !allItems.some(function (it) { return it.status === '활성' && canViewComment_(user, it.team); });
+}
+
+function buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmail, rawMap) {
+const isReport = !!(post && post.kind === '리포트');
+const related = getRelatedItems_(post, allItems, rawMap);
 const visibleItems = related.filter(function (it) {
 return canViewComment_(user, it.team);
 });
-if (visibleItems.length === 0) return null;
+if (visibleItems.length === 0) {
+// 4-5 보기 전용: 리포트 + 우리 팀 활성 품목 0개 → 품목·댓글 없이 카드만(알림·리마인더·푸시 대상 아님)
+if (isReport && isViewOnlyUser_(user, allItems)) {
+return { post: post, items: [], confirmedCount: 0, totalCount: 0, needsAttention: false, viewOnly: true };
+}
+return null;
+}
+const groups = isReport ? reportManagerGroups_(related) : null;
 
 const postComments = commentsByPost[String(post.id)] || [];
 const commentsByItem = {};
@@ -3774,7 +3809,11 @@ commentsByItem[key].push(c);
 });
 
 const itemStatuses = visibleItems.map(function (it) {
-const itemComments = commentsByItem[String(it.itemId)] || [];
+// 4-7: 리포트는 같은 담당 묶음의 댓글을 모두 모아 본다(대표 ID로 저장, 옛 품목ID 댓글도 포함). 뉴스는 품목 댓글 그대로.
+const groupIds = isReport ? (groups[String(it.manager || '').trim()] || [String(it.itemId)]) : null;
+const itemComments = isReport
+? groupIds.reduce(function (acc, id) { return acc.concat(commentsByItem[id] || []); }, [])
+: (commentsByItem[String(it.itemId)] || []);
 let lastComment = null;
 itemComments.forEach(function (c) {
 if (!lastComment || new Date(c.createdAt) > new Date(lastComment.createdAt)) lastComment = c;
@@ -3797,7 +3836,9 @@ confirmed: itemComments.length > 0,
 commentCount: itemComments.length,
 lastCommentAuthorEmail: lastComment ? lastComment.authorEmail : null,
 lastCommentAt: lastComment ? lastComment.createdAt : null,
-comments: visibleComments
+comments: visibleComments,
+repItemId: isReport ? groupIds[0] : undefined, // 4-7: 읽음 기록·알림 묶음 키(뉴스는 없음 — 응답 모양 그대로)
+groupSize: isReport ? groupIds.length : undefined
 };
 });
 
@@ -3952,6 +3993,7 @@ createdAt: e.post.createdAt,
 confirmedCount: e.confirmedCount,
 totalCount: e.totalCount,
 needsAttention: e.needsAttention,
+viewOnly: e.viewOnly, // 4-5(2026-12-23): 보기 전용 리포트만 true, 그 밖엔 빠짐
 items: e.items
 };
 }),
@@ -4084,7 +4126,7 @@ if (email && !(email in teamByEmail)) teamByEmail[email] = getUserTeam_(email);
 const entries = [];
 allPosts.forEach(function (post) {
 const entry = buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmail);
-if (entry) entries.push(entry);
+if (entry && !entry.viewOnly) entries.push(entry); // 4-5: 보기 전용은 알림 대상 아님
 });
 
 entries.sort(function (a, b) { return new Date(b.post.createdAt) - new Date(a.post.createdAt); });

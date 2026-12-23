@@ -1,0 +1,116 @@
+// 2026-12-23 시황 리포트 4-다 시험 — 담당당 댓글 1번(설계서 v1.15 §4-7) + 보기 전용(§4-5), Cloud Run feedEngine
+// 실행: node tests/report_group_tests.js   (가짜 값만)
+const F = require('../lib/feedEngine');
+
+let pass = 0, fail = 0;
+function t(name, ok, extra) { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name + (extra !== undefined ? '  → ' + JSON.stringify(extra).slice(0, 400) : '')); } }
+const SER = d => Date.parse(d + 'T00:00:00Z') / 86400000 + 25569; // 시트 시리얼(대략)
+
+// 품목: 동부 박도윤 4건(그중 1건은 다른 원자재) · 동부 김하늘 1건 · 서부 이서준 1건
+const IT = (id, mgr, team, mat) => ({ itemId: id, customer: 'C' + id, itemName: '품목' + id, manager: mgr, team: team, materials: mat, status: '활성', registeredAtRaw: SER('2026-01-01'), materialsUpdatedAtRaw: '' });
+const items = [IT('12', '박도윤', '동부', '폴리에틸렌'), IT('9', '박도윤', '동부', '폴리에틸렌'), IT('30', '박도윤', '동부', '폴리에틸렌, 나프타'), IT('40', '박도윤', '동부', 'PP'),
+  IT('15', '김하늘', '동부', '폴리에틸렌'), IT('50', '이서준', '서부', '폴리에틸렌')];
+const rawMap = F.rawMaterialLinkMap([['RM008', '폴리에틸렌', '', '활성', '', '나프타', '수지', 'AI제안', 'LLDPE'], ['RM005', 'PP', '', '활성', '', '프로필렌', '수지', 'AI제안', 'PP(섬유용)']]);
+const rep = { id: 'R1', materialName: '폴리에틸렌', kind: '리포트', createdAtRaw: SER('2026-12-28') };
+const news = { id: 'N1', materialName: '폴리에틸렌', kind: '', createdAtRaw: SER('2026-12-28') };
+const C = (id, post, item, email, ts, parent) => ({ commentId: id, postId: post, itemId: item, authorEmail: email, authorRole: email.indexOf('lead') === 0 ? '팀장' : '담당', parentCommentId: parent || '', createdAtRaw: SER('2026-12-28') + ts / 24 });
+const V = (name, email, role, team, last) => ({ name: name, email: email, role: role, team: team, lastCheckedAtRaw: last || 0 });
+const park = V('박도윤', 'park@x', '담당', '동부'), kim = V('김하늘', 'kim@x', '담당', '동부'), lead = V('한지훈', 'lead@x', '팀장', '동부');
+const tbe = { 'park@x': '동부', 'kim@x': '동부', 'lead@x': '동부' };
+
+// 1) 묶음
+{
+  const g = F.managerGroups(items.filter(x => x.materials.indexOf('폴리에틸렌') >= 0));
+  t('G1 담당 이름으로 묶고 품목ID는 숫자 순(9 < 12 < 30) — 대표 = 9', JSON.stringify(g['박도윤']) === JSON.stringify(['9', '12', '30']) && g['김하늘'].join() === '15', g);
+  t('G2 이름 앞뒤 공백은 같은 담당', F.managerGroups([{ itemId: '1', manager: ' 박도윤 ' }, { itemId: '2', manager: '박도윤' }])['박도윤'].length === 2);
+}
+
+// 2) 리포트: 담당 댓글 1번 → 묶음 전체 ✓
+{
+  const cm = { R1: [C('c1', 'R1', '9', 'park@x', 10)] };
+  const e = F.buildFeedEntry(lead, rep, items, cm, '팀', tbe, rawMap);
+  const parks = e.items.filter(x => x.manager === '박도윤'), kimI = e.items.find(x => x.manager === '김하늘');
+  t('R1 박도윤 품목 3건(폴리에틸렌만, PP 품목 제외) 모두 ✓ · 대표 9 · 묶음 3', parks.length === 3 && parks.every(x => x.confirmed && x.repItemId === '9' && x.groupSize === 3), parks);
+  t('R2 김하늘은 ✓ 아님(다른 묶음)', kimI && !kimI.confirmed && kimI.repItemId === '15');
+  t('R3 서부 품목은 동부 팀장(팀 범위)에게 안 보임', !e.items.some(x => x.team === '서부'));
+  const cm2 = { R1: [C('c2', 'R1', '30', 'park@x', 10)] };
+  const e2 = F.buildFeedEntry(lead, rep, items, cm2, '팀', tbe, rawMap);
+  t('R4 대표가 아닌 품목ID(30)로 달린 옛 댓글도 묶음 댓글로 봄', e2.items.filter(x => x.manager === '박도윤').every(x => x.confirmed && x.comments.length === 1));
+  const cm3 = { R1: [C('c1', 'R1', '9', 'park@x', 10), C('c3', 'R1', '9', 'lead@x', 11, 'c1')] };
+  const e3 = F.buildFeedEntry(lead, rep, items, cm3, '팀', tbe, rawMap);
+  t('R5 팀장 답장도 같은 묶음 스레드(마지막 댓글 = 팀장)', e3.items.filter(x => x.manager === '박도윤').every(x => x.comments.length === 2 && x.lastCommentAuthorEmail === 'lead@x'));
+  t('R6 rawMap 없으면(지금 운영 — 5단계에서 연결) 리포트 연결 품목 0 → 동부 팀장은 카드 없음', F.buildFeedEntry(lead, rep, items, cm, '팀', tbe) === null);
+}
+
+// 3) 뉴스는 그대로(품목당 댓글 1번)
+{
+  const cm = { N1: [C('n1', 'N1', '9', 'park@x', 10)] };
+  const e = F.buildFeedEntry(lead, news, items, cm, '팀', tbe, rawMap);
+  const parks = e.items.filter(x => x.manager === '박도윤');
+  t('N1 뉴스: 댓글 단 품목(9)만 ✓, 같은 담당 다른 품목(12·30)은 ✓ 아님 · repItemId 없음', parks.find(x => x.itemId === '9').confirmed && !parks.find(x => x.itemId === '12').confirmed && parks.every(x => x.repItemId === undefined), parks.map(x => [x.itemId, x.confirmed]));
+}
+
+// 4) 알림 건수·리마인더: 리포트 묶음은 1건, 뉴스는 품목마다
+{
+  const ents = [F.buildFeedEntry(park, rep, items, {}, '팀', tbe, rawMap), F.buildFeedEntry(park, news, items, {}, '팀', tbe, rawMap)];
+  const n = F.countNotificationsForViewer(park, ents, {}, 'admin@x');
+  // 리포트: 박도윤 묶음 1 + 김하늘 묶음 1 = 2 (담당 화면에도 같은 팀 품목은 보임) / 뉴스: 동부 품목 4건(9·12·30·15)
+  t('A1 새 글 건수 = 리포트 묶음 2 + 뉴스 품목 4 = 6', n.newPosts === 6, n);
+  const rem = F.computeReminderItemsForManager(park, [rep, news], items, [], '팀', tbe, rawMap);
+  t('A2 리마인더(박도윤): 리포트 1건(대표 9) + 뉴스 3건(9·12·30) = 4', rem.length === 4 && rem.filter(x => x.postId === 'R1').length === 1 && rem.find(x => x.postId === 'R1').itemId === '9', rem);
+}
+{
+  const r = F.computeReminderItemsForManager(park, [rep], items, [], '팀', tbe);
+  t('A3 rawMap 없이 부르면(지금 운영 경로) 리포트는 리마인더에 안 잡힘', r.length === 0);
+}
+
+// 5) 읽음 기록 키: 리포트 = 게시물ID-대표ID, 뉴스 = 게시물ID-품목ID
+{
+  const cm = { R1: [C('c1', 'R1', '9', 'park@x', 10), C('c3', 'R1', '9', 'lead@x', 11, 'c1')] };
+  const e = F.buildFeedEntry(park, rep, items, cm, '팀', tbe, rawMap);
+  const it12 = e.items.find(x => x.itemId === '12');
+  const seenNow = {}; seenNow['R1-9'] = new Date(Date.parse('2026-12-28T12:00:00Z') + 3600e3 * 24).toISOString();
+  t('K1 팀장 답장 → 박도윤 안 읽음(묶음의 어느 품목 줄에서 봐도 같음)', F.hasUnreadReply(park, 'R1', it12, {}, 'admin@x') === true);
+  t('K2 대표 키 R1-9로 읽음 기록이 있으면 품목 12 줄도 읽음', F.hasUnreadReply(park, 'R1', it12, seenNow, 'admin@x') === false);
+  const n = F.countNotificationsForViewer(park, [e], {}, 'admin@x');
+  t('K3 안 읽은 답장 건수 = 묶음 1건(품목 3건이 아니라)', n.needsReply === 1, n);
+  t('K4 뉴스 키는 품목ID 그대로', F.countUnitKey('N1', { itemId: '12' }) === 'N1-12' && F.countUnitKey('R1', { itemId: '12', repItemId: '9' }) === 'R1-9');
+}
+
+// 6) 보기 전용: 우리 팀 활성 품목 0개 → 리포트만 카드(품목·댓글 없음), 알림 0
+{
+  const south = V('최남부', 'south@x', '담당', '남부');
+  const e = F.buildFeedEntry(south, rep, items, { R1: [C('c1', 'R1', '9', 'park@x', 10)] }, '팀', tbe, rawMap);
+  t('V1 남부(품목 0개) → 리포트 보기 전용 카드 · 품목·댓글 없음 · 확인 필요 아님', e && e.viewOnly === true && e.items.length === 0 && e.needsAttention === false, e);
+  t('V2 뉴스는 보기 전용 없음(지금처럼 안 보임)', F.buildFeedEntry(south, news, items, {}, '팀', tbe, rawMap) === null);
+  t('V3 보기 전용은 알림 0건', JSON.stringify(F.countNotificationsForViewer(south, [e], {}, 'admin@x')) === JSON.stringify({ newPosts: 0, needsReply: 0, awaitingReply: 0 }));
+  const westLead = V('김서준', 'west@x', '팀장', '서부');
+  const ew = F.buildFeedEntry(westLead, { id: 'R2', materialName: 'PP', kind: '리포트', createdAtRaw: SER('2026-12-28') }, items, {}, '팀', tbe, rawMap);
+  t('V4 품목이 있는 팀(서부)은 자기 품목이 안 붙은 리포트를 보기 전용으로도 안 봄', ew === null);
+  t('V5 임원은 보기 전용 판단 안 함', F.isViewOnlyViewer(V('최임원', 'ex@x', '임원', '본사'), items, '팀') === false);
+  const inactive = items.map(x => Object.assign({}, x, { status: x.team === '서부' ? '비활성' : x.status }));
+  t('V6 비활성 품목만 있는 팀은 품목 0개로 봄', F.isViewOnlyViewer(V('이서준', 'lee@x', '담당', '서부'), inactive, '팀') === true);
+}
+
+// 7) 알림 응답(getNotificationsTest)에서 보기 전용 제외
+{
+  const R = require('../lib/feedResponses');
+  const south = V('최남부', 'south@x', '담당', '남부');
+  const e = F.buildFeedEntry(south, rep, items, {}, '팀', tbe, rawMap);
+  const out = R.buildGetNotificationsResponse([e], south, []);
+  t('V7 알림 응답 목록에 보기 전용 리포트 없음', JSON.stringify(out).indexOf('"R1"') < 0, out);
+}
+
+// 8) 응답 모양: 리포트만 repItemId·viewOnly, 뉴스는 예전과 같은 필드
+{
+  const R = require('../lib/feedResponses');
+  const eR = F.buildFeedEntry(lead, rep, items, {}, '팀', tbe, rawMap), eN = F.buildFeedEntry(lead, news, items, {}, '팀', tbe, rawMap);
+  const jR = JSON.parse(JSON.stringify(R.shapeEntryAsPost(eR))), jN = JSON.parse(JSON.stringify(R.shapeEntryAsPost(eN)));
+  t('S1 리포트 품목에 repItemId·groupSize', jR.items[0].repItemId && jR.items[0].groupSize >= 1);
+  t('S2 뉴스 응답엔 repItemId·groupSize·viewOnly 없음(모양 그대로)', !('repItemId' in jN.items[0]) && !('groupSize' in jN.items[0]) && !('viewOnly' in jN));
+  const eV = F.buildFeedEntry(V('최남부', 'south@x', '담당', '남부'), rep, items, {}, '팀', tbe, rawMap);
+  t('S3 보기 전용은 viewOnly:true, items []', JSON.parse(JSON.stringify(R.shapeEntryAsPost(eV))).viewOnly === true);
+}
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

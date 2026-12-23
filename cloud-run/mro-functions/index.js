@@ -3498,7 +3498,15 @@ exports.issueMailBatchTest = async (req, res) => {
       };
     });
     const testRecipient = String(settings['이슈댓글메일테스트수신자'] || '').trim();
-    const plan = issueMail.planIssueMail({ nowMs, pins, allUsers, allPosts, allItems, allComments, testRecipient });
+    // 2026-12-23 4-다: 오늘 고정된 댓글 중 리포트 게시물이 있을 때만 「시황-시세」를 더 읽는다(이번 주 값 줄). 뉴스뿐이면 읽기 없음 — 지금과 같음
+    let priceRows = null;
+    const postKindById = {};
+    allPosts.forEach(function (p) { postKindById[String(p.id)] = p.kind; });
+    if (pins.some(function (p) { return postKindById[String(p.postId)] === '리포트'; })) {
+      const pv = await batchGetValues(client, SPREADSHEET_ID, [encodeURIComponent('시황-시세!A2:K')], { unformatted: true });
+      priceRows = (pv[0] && pv[0].values) || [];
+    }
+    const plan = issueMail.planIssueMail({ nowMs, pins, allUsers, allPosts, allItems, allComments, testRecipient, priceRows });
 
     const summary = { today, sendHour, testMode: !!testRecipient, todayPinCount: plan.todayPinCount, excluded: plan.excluded };
     if (plan.recipients.length === 0) {
