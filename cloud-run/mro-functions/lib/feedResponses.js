@@ -30,7 +30,7 @@ function shapeComment(c) {
 }
 
 function shapeItem(s) {
-  return {
+  const out = {
     itemId: s.itemId,
     customer: s.customer,
     itemName: s.itemName,
@@ -40,17 +40,19 @@ function shapeItem(s) {
     commentCount: s.commentCount,
     lastCommentAuthorEmail: s.lastCommentAuthorEmail,
     lastCommentAt: s.lastCommentAtMs !== null ? new Date(s.lastCommentAtMs).toISOString() : null,
-    comments: s.comments.map(shapeComment),
-    // 4-7(2026-12-23): 리포트 담당 묶음일 때만 붙는다 — 뉴스 응답 모양은 그대로(JSON에서 undefined는 빠짐)
-    repItemId: s.repItemId,
-    groupSize: s.groupSize
+    comments: s.comments.map(shapeComment)
   };
+  // 4-7(2026-12-23): 리포트 담당 묶음일 때만 칸을 붙인다 — 뉴스 응답 모양은 그대로.
+  // 값이 없을 때 칸 자체를 만들지 않는다: undefined 칸은 Firestore(writeIdempotency 응답 저장)가 거부해
+  // 12/23 13:47 댓글 쓰기 500의 원인이었음(시트엔 저장되고 응답만 실패).
+  if (s.repItemId !== undefined) { out.repItemId = s.repItemId; out.groupSize = s.groupSize; }
+  return out;
 }
 
 // getFeed/getPostById 공통 게시물 모양. Code.gs의 handleGetFeed_ 응답 posts[]와
 // handleGetPostById_ 응답 post가 정확히 같은 필드 집합을 쓰는 것과 동일하게 맞췄다.
 function shapeEntryAsPost(e) {
-  return {
+  const out = {
     id: e.post.id,
     materialCode: e.post.materialCode,
     materialName: e.post.materialName,
@@ -62,9 +64,10 @@ function shapeEntryAsPost(e) {
     confirmedCount: e.confirmedCount,
     totalCount: e.totalCount,
     needsAttention: e.needsAttention,
-    viewOnly: e.viewOnly, // 4-5(2026-12-23): 보기 전용 리포트만 true, 그 밖엔 빠짐
     items: e.items.map(shapeItem)
   };
+  if (e.viewOnly) out.viewOnly = true; // 4-5(2026-12-23): 보기 전용 리포트만 — 값 없는 칸은 만들지 않음(Firestore 거부, shapeItem 참고)
+  return out;
 }
 
 // getFeedTest: 기간 컷오프 + hasUnconfirmed 예외 + 최신순 정렬 + cursor/limit 페이지네이션.

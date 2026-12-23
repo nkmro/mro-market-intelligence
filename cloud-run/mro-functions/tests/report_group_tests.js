@@ -112,5 +112,24 @@ const tbe = { 'park@x': '동부', 'kim@x': '동부', 'lead@x': '동부' };
   t('S3 보기 전용은 viewOnly:true, items []', JSON.parse(JSON.stringify(R.shapeEntryAsPost(eV))).viewOnly === true);
 }
 
+// 9) Firestore 규칙: 응답 안에 undefined 값이 하나도 없어야 함(댓글 쓰기·수정·삭제 응답은 writeIdempotency가 Firestore에 저장 — 12/23 13:47 500 재발 방지)
+{
+  const R = require('../lib/feedResponses');
+  const undefPaths = (o, p, out) => { out = out || []; if (o === undefined) { out.push(p); return out; } if (o && typeof o === 'object') Object.keys(o).forEach(k => undefPaths(o[k], p + '.' + k, out)); if (Array.isArray(o)) o.forEach((v, i) => undefPaths(v, p + '[' + i + ']', out)); return out; };
+  // 시트에서 읽은 것과 같은 칸을 모두 채운 가짜 값(빈 칸은 시트처럼 '')
+  const full = p => Object.assign({ materialCode: 'RM008', title: '제목', summary: '요약', link: '', pubDate: '' }, p);
+  const fc = c => Object.assign({ authorName: '박도윤', content: '내용' }, c);
+  const nF = full(news), rF = full(rep);
+  const cm = { R1: [fc(C('c1', 'R1', '9', 'park@x', 10))], N1: [fc(C('n1', 'N1', '9', 'park@x', 10))] };
+  const eN = F.buildFeedEntry(lead, nF, items, cm, '팀', tbe, rawMap), eR = F.buildFeedEntry(lead, rF, items, cm, '팀', tbe, rawMap);
+  const eV = F.buildFeedEntry(V('최남부', 'south@x', '담당', '남부'), rF, items, {}, '팀', tbe, rawMap);
+  const eN0 = F.buildFeedEntry(lead, nF, items, cm, '팀', tbe); // 지금 운영 호출(rawMap 없음)
+  const bad = [['뉴스', R.shapeEntryAsPost(eN)], ['리포트', R.shapeEntryAsPost(eR)], ['보기 전용', R.shapeEntryAsPost(eV)], ['뉴스(rawMap 없음)', R.shapeEntryAsPost(eN0)],
+    ['알림', R.buildGetNotificationsResponse([eN, eR, eV], lead, [])]].map(x => [x[0], undefPaths(x[1], '')]).filter(x => x[1].length);
+  t('F1 응답(뉴스·리포트·보기 전용·알림) 어디에도 undefined 값 없음 — Firestore 저장 가능', bad.length === 0, bad);
+  const jN = R.shapeEntryAsPost(eN0);
+  t('F2 뉴스 응답 칸 이름이 4-다 전과 같음(repItemId·groupSize·viewOnly 칸 자체가 없음)', !('viewOnly' in jN) && jN.items.every(i => !('repItemId' in i) && !('groupSize' in i)));
+}
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
