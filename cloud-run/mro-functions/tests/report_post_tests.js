@@ -285,6 +285,29 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('A11 리포트 시각 키·기본값이 Cloud Run과 같음', /MP_REPORT_HOUR_KEY_ = '리포트게시시각'/.test(code) && R.REPORT_HOUR_KEY === '리포트게시시각' && /MP_REPORT_HOUR_DEFAULT_ = 6;/.test(code) && R.REPORT_HOUR_DEFAULT === 6);
   }
 
+  // 2026-12-24 ①·② 근거 보완: 근거(url_citation·검색 주소)가 없을 때만 요약에서 지운 링크를 K열로
+  {
+    const LNK = '{"title":"염산, 1주 상승","summary":"염산은 톤당 486위안으로 1주 2% 올랐다. ([sunsirs.com](https://www.sunsirs.com/es/prodetail-1234.html)) 자세히는 https://news.example.cn/a/88."}';
+    const k1 = JSON.parse(R.citationsK(R.readResponses(resp(LNK, [], 2)), R.parseAnswer(LNK).strippedUrls));
+    t('K1 근거 0개 + 요약에 링크 → K에 지운 주소 2개, 제목 = 사이트 이름({t,u} 모양 그대로)', k1.length === 2 && k1[0].t === 'www.sunsirs.com' && k1[0].u === 'https://www.sunsirs.com/es/prodetail-1234.html' && k1[1].u === 'https://news.example.cn/a/88' && k1.every(x => Object.keys(x).join() === 't,u'), k1);
+    t('K2 요약 글에는 링크가 남지 않음', !/https?:|\]\(/.test(R.parseAnswer(LNK).summary), R.parseAnswer(LNK).summary);
+    const ODD = '{"title":"형석 보합","summary":"형석은 보합. 출처 [x](https://totally-made-up-source.xyz/price?id=1)"}';
+    const k3 = JSON.parse(R.citationsK(R.readResponses(resp(ODD, [], 1)), R.parseAnswer(ODD).strippedUrls));
+    t('K3 이상한(지어낸 듯한) 도메인이라도 근거가 0개면 K에 넣음(사용자 결정 12/24)', k3.length === 1 && k3[0].u === 'https://totally-made-up-source.xyz/price?id=1' && k3[0].t === 'totally-made-up-source.xyz', k3);
+    const k4 = JSON.parse(R.citationsK(R.readResponses(resp(LNK, [cite('https://real.com/1', '기사')], 1)), R.parseAnswer(LNK).strippedUrls));
+    t('K4 url_citation이 있으면 지운 링크는 안 씀', k4.length === 1 && k4[0].u === 'https://real.com/1', k4);
+    const k5 = JSON.parse(R.citationsK(R.readResponses(resp(LNK, [], 1, ['https://src.com/9'])), R.parseAnswer(LNK).strippedUrls));
+    t('K5 검색 주소가 있으면 지운 링크는 안 씀', k5.length === 1 && k5[0].u === 'https://src.com/9', k5);
+    t('K6 링크도 근거도 없으면 K = [] (예전 그대로)', R.citationsK(R.readResponses(resp(ANS, [], 2)), R.parseAnswer(ANS).strippedUrls) === '[]');
+    t('K7 기존 호출(두 번째 값 없이)은 예전과 같은 결과', R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://src.com/9']))) === JSON.stringify([{ t: 'src.com', u: 'https://src.com/9' }]));
+    t('K8 근거 출처 표시: citation / search / text / none', R.kSource(R.readResponses(resp(ANS, [cite('https://a.com')], 1)), []) === 'citation' && R.kSource(R.readResponses(resp(ANS, [], 1, ['https://b.com'])), []) === 'search'
+      && R.kSource(R.readResponses(resp(ANS, [], 1)), ['https://c.com']) === 'text' && R.kSource(R.readResponses(resp(ANS, [], 1)), []) === 'none');
+    const st = [{ name: '염산', item: 'Hydrochloric acid', id: '1234', value: 486, unit: '위안/톤', date: '2026-12-23', w1: 2, m1: null, m3: null }];
+    const mk = await R.makeText({ postName: '염산' }, st, { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now,
+      callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(LNK, [], 3), tokens: 10 }) });
+    t('K9 makeText ②: searches 3 · cites 0 · sources 0 · kFrom text · kCount 2 를 돌려줌', mk.mode === 'ai' && mk.searches === 3 && mk.cites === 0 && mk.sources === 0 && mk.kFrom === 'text' && mk.kCount === 2 && JSON.parse(mk.k).length === 2, mk);
+  }
+
   // 2026-12-23 첫 실제 실행 대응: summary 안 출처 링크 제거
   {
     const RP = require('../lib/reportPost');

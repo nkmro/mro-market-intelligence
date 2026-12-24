@@ -7055,7 +7055,17 @@ const REPORT_WRITE_RESERVE_MS = 15000;
 const REPORT_READ_RANGES = [POLL_SETTINGS_RANGE, encodeURIComponent('원자재마스터!A2:I'), encodeURIComponent(SHEET_ITEM_NAME + '!A2:I'),
   encodeURIComponent('시황-시세!A2:K'), encodeURIComponent(SHEET_POST_NAME + '!A2:K')];
 
+// 2026-12-24: 검색 결과 주소는 include에 'web_search_call.action.sources'를 넣어야 응답에 실림(OpenAI Responses 문서 — create의 include 값).
+// 12/24 기초 화학품 24건: 검색은 1~4번씩 했는데(reportRuns/2026-12-24 rows.searches) url_citation 0개·검색 주소 0개 → K열 23건 빈칸.
+// Bedrock이 include를 모르면 400일 수 있어, 400이면 include 없이 같은 요청을 1번 더 보냄(예전과 똑같은 요청).
 async function callReportAi_(prompt, timeoutMs) {
+  const first = await callReportAiOnce_(prompt, timeoutMs, true);
+  if (first.httpStatus !== 400) return first;
+  const second = await callReportAiOnce_(prompt, Math.max(20000, timeoutMs - (first.ms || 0)), false);
+  return Object.assign(second, { includeFallback: true, ms: (second.ms || 0) + (first.ms || 0) });
+}
+
+async function callReportAiOnce_(prompt, timeoutMs, withSources) {
   const t0 = Date.now();
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return { httpStatus: 0, ms: 0, error: 'NO_API_KEY' };
@@ -7067,7 +7077,8 @@ async function callReportAi_(prompt, timeoutMs) {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-      body: JSON.stringify({ model: model, input: prompt, tools: [{ type: 'web_search', external_web_access: false }], store: false }),
+      body: JSON.stringify(Object.assign({ model: model, input: prompt, tools: [{ type: 'web_search', external_web_access: false }], store: false },
+        withSources ? { include: ['web_search_call.action.sources'] } : {})),
       signal: controller.signal
     });
     if (res.status < 200 || res.status >= 300) return { httpStatus: res.status, ms: Date.now() - t0, error: 'HTTP_' + res.status };
@@ -7140,7 +7151,7 @@ exports.reportBatchTest = async (req, res) => {
         out.sample = { postName: t.postName, stats: stats, link: reportPost.sunsirsLink(stats), result: r };
       }
       sum.totalMs = Date.now() - t0;
-      console.log('[report] ' + JSON.stringify(Object.assign({ dryRun: true, sample: out.sample ? { mode: out.sample.result.mode, status: out.sample.result.status, ms: out.sample.result.ms, tokens: out.sample.result.tokens, searches: out.sample.result.searches, cites: out.sample.result.cites } : null }, sum)));
+      console.log('[report] ' + JSON.stringify(Object.assign({ dryRun: true, sample: out.sample ? { mode: out.sample.result.mode, status: out.sample.result.status, ms: out.sample.result.ms, tokens: out.sample.result.tokens, searches: out.sample.result.searches, cites: out.sample.result.cites, sources: out.sample.result.sources, kFrom: out.sample.result.kFrom, kCount: out.sample.result.kCount } : null }, sum)));
       res.status(200).json(Object.assign({ ok: true }, sum, out)); return;
     }
 
@@ -7214,10 +7225,13 @@ exports.reportBatchTest = async (req, res) => {
     const deferred = counts.deferred || 0;
     Object.assign(sum, { written: newRows.length, appendedAt: appendedAt, counts: counts, doneToday: deferred === 0, totalMs: Date.now() - t0,
       rows: results.map(function (x) { return { type: x.job.type, postName: x.job.t.postName, status: x.status, aiStatus: x.r ? x.r.status : null, error: x.r ? (x.r.error || null) : null,
-        searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, ms: x.r ? x.r.ms : null, tokens: x.r ? x.r.tokens : null }; }) });
+        searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, sources: x.r ? (x.r.sources || 0) : null,
+        kFrom: x.r ? (x.r.kFrom || null) : null, kCount: x.r ? (x.r.kCount || 0) : null, ms: x.r ? x.r.ms : null, tokens: x.r ? x.r.tokens : null }; }) });
     try { await runRef.set({ done: deferred === 0, lastRun: sum, updatedAtMs: Date.now() }, { merge: true }); }
     catch (he) { console.error('[report] 회차 기록 실패(무시): ' + he); }
     console.log('[report] ' + JSON.stringify(Object.assign({}, sum, { rows: undefined })));
+    // ② 2026-12-24: 게시물마다 [이름, 상태, 검색 수, url_citation 수, 검색 주소 수, 근거 출처, K 개수] — 로그에서 바로 봄(전체는 reportRuns/{날짜}.lastRun.rows)
+    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.kFrom, r.kCount]; })));
     res.status(200).json(Object.assign({ ok: true }, sum));
   } catch (err) {
     sum.totalMs = Date.now() - t0;

@@ -197,6 +197,17 @@ function stripLinks_(s) {
     .replace(/\s+([.,])/g, '$1');
 }
 
+// 글 속 주소(마크다운 [글](주소)·맨 주소) — 끝의 괄호·마침표는 뺌. 같은 주소 1번.
+function linksIn_(s) {
+  const out = [];
+  String(s || '').replace(/https?:\/\/[^\s)\]<>"']+/gi, function (u) {
+    u = u.replace(/[.,;:!?]+$/, '');
+    if (out.indexOf(u) < 0) out.push(u);
+    return u;
+  });
+  return out;
+}
+
 // AI 글 → { ok, title, summary } (JSON 한 개, 코드 울타리 허용)
 function parseAnswer(text) {
   const t = String(text || '').replace(/```(?:json)?/gi, '');
@@ -207,15 +218,25 @@ function parseAnswer(text) {
   const clean = function (s) { return stripLinks_(text_(s)).replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim(); };
   const title = clean(j.title), summary = clean(j.summary);
   if (!title || !summary) return { ok: false, why: 'EMPTY_FIELD' };
-  return { ok: true, title: title.slice(0, TITLE_MAX), summary: summary.slice(0, SUMMARY_MAX) };
+  // 2026-12-24 ①: 글에서 지운 링크 주소를 모아 둠 — 근거(url_citation·검색 결과)가 하나도 없을 때만 K열에 씀(citationsK)
+  return { ok: true, title: title.slice(0, TITLE_MAX), summary: summary.slice(0, SUMMARY_MAX), strippedUrls: linksIn_(text_(j.title) + ' ' + text_(j.summary)) };
 }
 
 function hostOf_(u) { const m = String(u).match(/^https?:\/\/([^/]+)/i); return m ? m[1] : String(u).slice(0, 60); }
 
-// K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름). 같은 주소 1번, 최대 5개. 없으면 '[]'.
-function citationsK(read) {
-  const list = (read.citations && read.citations.length) ? read.citations
-    : (read.sourceUrls || []).map(function (u) { return { t: hostOf_(u), u: u }; });
+// K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름),
+// 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
+// 지운 링크는 AI가 쓴 주소라 실제 출처라는 보장은 없다 — 근거가 하나도 없을 때만 쓰고, 화면은 그대로 근거 칩으로 보여 줌.
+function kSource(read, extraUrls) {
+  if (read.citations && read.citations.length) return 'citation';
+  if (read.sourceUrls && read.sourceUrls.length) return 'search';
+  if (extraUrls && extraUrls.length) return 'text';
+  return 'none';
+}
+function citationsK(read, extraUrls) {
+  const from = kSource(read, extraUrls);
+  const list = from === 'citation' ? read.citations
+    : (from === 'search' ? read.sourceUrls : (from === 'text' ? extraUrls : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
   const seen = {}, out = [];
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
@@ -313,7 +334,12 @@ async function makeText(t, stats, o) {
     if (st === 'ok') {
       const read = readResponses(last.json);
       const ans = parseAnswer(read.text);
-      if (ans.ok) return { mode: 'ai', title: ans.title, summary: ans.summary, k: citationsK(read), status: 'ok', searches: read.searches, cites: read.citations.length, ms: ms, tokens: tokens, tries: tries };
+      if (ans.ok) {
+        const k = citationsK(read, ans.strippedUrls);
+        // ② 게시물마다 검색 수·근거 수·근거 출처(citation|search|text|none) — 실행 기록에 남김
+        return { mode: 'ai', title: ans.title, summary: ans.summary, k: k, status: 'ok', searches: read.searches, cites: read.citations.length,
+          sources: (read.sourceUrls || []).length, kFrom: kSource(read, ans.strippedUrls), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
+      }
       st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
       break;
     }
@@ -329,5 +355,5 @@ module.exports = {
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
-  classify, makeText, stripLinks_, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
+  classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };
