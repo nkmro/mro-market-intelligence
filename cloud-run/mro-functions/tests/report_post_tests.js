@@ -308,6 +308,30 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('K9 makeText ②: searches 3 · cites 0 · sources 0 · kFrom text · kCount 2 를 돌려줌', mk.mode === 'ai' && mk.searches === 3 && mk.cites === 0 && mk.sources === 0 && mk.kFrom === 'text' && mk.kCount === 2 && JSON.parse(mk.k).length === 2, mk);
   }
 
+  // 2026-12-24 다안: K열 근거 사이트 목록(화이트리스트)
+  {
+    const A = R.allowList({}).list;
+    t('W1 설정 줄 없음 → 기본 목록(sunsirs.com 포함, 15곳)', R.allowList({}).from === 'default' && A.indexOf('sunsirs.com') >= 0 && A.length === 15, A);
+    const s1 = R.allowList({ '리포트근거사이트': ' https://www.ICIS.com/x , sunsirs.com\nlme.com; 잘못된값 ' });
+    t('W2 설정 B칸 → 소문자·www·주소 꼬리 정리, 잘못된 값 버림', s1.from === 'sheet' && JSON.stringify(s1.list) === '["icis.com","sunsirs.com","lme.com"]', s1);
+    t('W3 B칸이 비면 기본 목록', R.allowList({ '리포트근거사이트': '  ' }).from === 'default');
+    t('W4 하위 주소 허용(corp.sunsirs.com) · 닮은 주소 거절(xsunsirs.com·sunsirs.com.evil.cn)', R.isAllowed_('https://corp.sunsirs.com/a', A) && R.isAllowed_('https://www.icis.com/p', A)
+      && !R.isAllowed_('https://xsunsirs.com/a', A) && !R.isAllowed_('https://sunsirs.com.evil.cn/a', A) && !R.isAllowed_('ftp://sunsirs.com', A));
+    const pulp = ['https://biz.chunichi.co.jp/a', 'https://sugar-rinsan.stores.jp/b', 'https://jwba.or.jp/c', 'https://shopping.yahoo.co.jp/d', 'https://corp.sunsirs.com/e'];
+    const kp = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 4, pulp)), [], A));
+    t('W5 검색 주소는 목록에 있는 것만(펄프 시험 5개 → sunsirs 1개)', kp.length === 1 && kp[0].t === 'corp.sunsirs.com', kp);
+    const kc = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [cite('https://blog.example.jp/x', '블로그')], 1, pulp)), [], A));
+    t('W6 url_citation은 목록과 상관없이 그대로(목록 밖 사이트여도)', kc.length === 1 && kc[0].u === 'https://blog.example.jp/x', kc);
+    const kt = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://shopping.yahoo.co.jp/d'])), ['https://www.chemanalyst.com/n/1', 'https://made-up.xyz/p'], A));
+    t('W7 검색 주소가 다 걸러지면 → 지운 링크 중 목록에 있는 것', kt.length === 1 && kt[0].u === 'https://www.chemanalyst.com/n/1' && R.kSource(R.readResponses(resp(ANS, [], 2, ['https://shopping.yahoo.co.jp/d'])), ['https://www.chemanalyst.com/n/1'], A) === 'text', kt);
+    t('W8 다 걸러지면 K = [] · 근거 출처 none', R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://shopping.yahoo.co.jp/d'])), ['https://made-up.xyz/p'], A) === '[]'
+      && R.kSource(R.readResponses(resp(ANS, [], 2, ['https://shopping.yahoo.co.jp/d'])), ['https://made-up.xyz/p'], A) === 'none');
+    t('W9 목록을 안 주면(예전 호출) 거르지 않음 — K3(이상한 도메인)·C 시험과 같은 결과', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, pulp)))).length === 5);
+    const mk = await R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-23', w1: 1, m1: null, m3: null }],
+      { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 4, pulp), tokens: 10 }) });
+    t('W10 makeText: 검색 4번×5주소 = sources 20 · 목록 통과 4(같은 주소 반복 포함 — 5-가-1과 같은 세는 법) · kFrom search · K 1개(같은 주소 1번)', mk.sources === 20 && mk.sourcesAllowed === 4 && mk.kFrom === 'search' && mk.kCount === 1, mk);
+  }
+
   // 2026-12-23 첫 실제 실행 대응: summary 안 출처 링크 제거
   {
     const RP = require('../lib/reportPost');

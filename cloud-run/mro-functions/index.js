@@ -7093,8 +7093,8 @@ async function callReportAiOnce_(prompt, timeoutMs, withSources) {
 }
 
 // 게시물 1건의 제목·요약·근거 — 예외 처리는 lib/reportPost.js makeText(시험 가능하게 AI 호출을 넘겨줌)
-function makeReportText_(t, stats, deadlineMs) {
-  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_ });
+function makeReportText_(t, stats, deadlineMs, allow) {
+  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_, allow: allow });
 }
 
 async function sendReportForbiddenMail_(today, detail) {
@@ -7119,7 +7119,8 @@ exports.reportBatchTest = async (req, res) => {
     const vr = await batchGetValues(readClient, SPREADSHEET_ID, REPORT_READ_RANGES, { unformatted: true });
     const settings = parseSettings((vr[0] && vr[0].values) || []);
     const due = reportPost.dueState(t0, settings);
-    Object.assign(sum, { date: due.date, reportHour: due.reportHour, series: due.series });
+    const allow = reportPost.allowList(settings); // K열 근거 사이트 목록(「설정」 리포트근거사이트, 없으면 기본)
+    Object.assign(sum, { date: due.date, reportHour: due.reportHour, series: due.series, allowFrom: allow.from, allowCount: allow.list.length });
     if (dryRun && typeof body.series === 'string' && body.series) sum.series = due.series = body.series;
     if (!dryRun && due.state === 'NOT_YET') {
       sum.totalMs = Date.now() - t0; console.log('[report] ' + JSON.stringify(Object.assign({ skipped: true, reason: 'NOT_YET' }, sum)));
@@ -7147,11 +7148,11 @@ exports.reportBatchTest = async (req, res) => {
       const n = Math.min(Number(body.aiSample) || 0, 1);
       if (n && fresh.length) {
         const t = fresh[0], stats = reportPost.priceStats(pick.pidx, t.priceNames);
-        const r = await makeReportText_(t, stats, deadlineMs);
+        const r = await makeReportText_(t, stats, deadlineMs, allow.list);
         out.sample = { postName: t.postName, stats: stats, link: reportPost.sunsirsLink(stats), result: r };
       }
       sum.totalMs = Date.now() - t0;
-      console.log('[report] ' + JSON.stringify(Object.assign({ dryRun: true, sample: out.sample ? { mode: out.sample.result.mode, status: out.sample.result.status, ms: out.sample.result.ms, tokens: out.sample.result.tokens, searches: out.sample.result.searches, cites: out.sample.result.cites, sources: out.sample.result.sources, kFrom: out.sample.result.kFrom, kCount: out.sample.result.kCount } : null }, sum)));
+      console.log('[report] ' + JSON.stringify(Object.assign({ dryRun: true, sample: out.sample ? { mode: out.sample.result.mode, status: out.sample.result.status, ms: out.sample.result.ms, tokens: out.sample.result.tokens, searches: out.sample.result.searches, cites: out.sample.result.cites, sources: out.sample.result.sources, sourcesAllowed: out.sample.result.sourcesAllowed, kFrom: out.sample.result.kFrom, kCount: out.sample.result.kCount } : null }, sum)));
       res.status(200).json(Object.assign({ ok: true }, sum, out)); return;
     }
 
@@ -7168,7 +7169,7 @@ exports.reportBatchTest = async (req, res) => {
       if (deadlineMs - Date.now() < REPORT_MIN_START_MS) return { job: job, status: 'deferred' };
       const stats = reportPost.priceStats(pick.pidx, job.t.priceNames);
       if (!stats.length) return { job: job, status: 'no_price' };
-      const r = await makeReportText_(job.t, stats, deadlineMs);
+      const r = await makeReportText_(job.t, stats, deadlineMs, allow.list);
       return { job: job, stats: stats, r: r, status: r.mode };
     });
 
@@ -7225,13 +7226,13 @@ exports.reportBatchTest = async (req, res) => {
     const deferred = counts.deferred || 0;
     Object.assign(sum, { written: newRows.length, appendedAt: appendedAt, counts: counts, doneToday: deferred === 0, totalMs: Date.now() - t0,
       rows: results.map(function (x) { return { type: x.job.type, postName: x.job.t.postName, status: x.status, aiStatus: x.r ? x.r.status : null, error: x.r ? (x.r.error || null) : null,
-        searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, sources: x.r ? (x.r.sources || 0) : null,
+        searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, sources: x.r ? (x.r.sources || 0) : null, sourcesAllowed: x.r ? (x.r.sourcesAllowed || 0) : null,
         kFrom: x.r ? (x.r.kFrom || null) : null, kCount: x.r ? (x.r.kCount || 0) : null, ms: x.r ? x.r.ms : null, tokens: x.r ? x.r.tokens : null }; }) });
     try { await runRef.set({ done: deferred === 0, lastRun: sum, updatedAtMs: Date.now() }, { merge: true }); }
     catch (he) { console.error('[report] 회차 기록 실패(무시): ' + he); }
     console.log('[report] ' + JSON.stringify(Object.assign({}, sum, { rows: undefined })));
-    // ② 2026-12-24: 게시물마다 [이름, 상태, 검색 수, url_citation 수, 검색 주소 수, 근거 출처, K 개수] — 로그에서 바로 봄(전체는 reportRuns/{날짜}.lastRun.rows)
-    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.kFrom, r.kCount]; })));
+    // ② 2026-12-24: 게시물마다 [이름, 상태, 검색 수, url_citation 수, 검색 주소 수, 그중 목록 통과 수, 근거 출처, K 개수] — 로그에서 바로 봄(전체는 reportRuns/{날짜}.lastRun.rows)
+    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.sourcesAllowed, r.kFrom, r.kCount]; })));
     res.status(200).json(Object.assign({ ok: true }, sum));
   } catch (err) {
     sum.totalMs = Date.now() - t0;

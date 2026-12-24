@@ -9,6 +9,11 @@
 
 const WEEKDAY_SERIES = { 1: '수지', 2: '용제·화학', 3: '금속', 4: '기초 화학품', 5: '목재·천연물' }; // 0=일 … 6=토
 const REPORT_HOUR_KEY = '리포트게시시각';
+// 2026-12-24 재홍님 결정(다안): K열 근거 사이트 목록. 「설정」 B칸에 쉼표로 구분한 주소(예: sunsirs.com, icis.com). 줄이 없거나 B칸이 비면 아래 기본 목록.
+// url_citation(AI가 글에 직접 단 근거)은 목록과 상관없이 그대로 쓴다. 목록은 검색 결과 주소·지운 링크에만 적용.
+const SOURCE_ALLOW_KEY = '리포트근거사이트';
+const SOURCE_ALLOW_DEFAULT = ['sunsirs.com', 'chemanalyst.com', 'tradingeconomics.com', 'procurementresource.com', 'ptonline.com', 'stats.gov.cn',
+  'icis.com', 'argusmedia.com', 'spglobal.com', 'fastmarkets.com', 'chemorbis.com', 'lme.com', 'mysteel.net', 'mysteel.com', 'pps.go.kr'];
 const REPORT_HOUR_DEFAULT = 6;
 const REPORT_KIND = '리포트';
 const REPORT_READY = '준비';
@@ -224,19 +229,39 @@ function parseAnswer(text) {
 
 function hostOf_(u) { const m = String(u).match(/^https?:\/\/([^/]+)/i); return m ? m[1] : String(u).slice(0, 60); }
 
+// 설정값(쉼표·줄바꿈·공백 구분) → 사이트 목록(소문자, 앞 'www.'·'http(s)://'·뒤 '/' 정리). 비었으면 기본 목록.
+function allowList(settings) {
+  const raw = settings && settings[SOURCE_ALLOW_KEY];
+  const list = String(raw === undefined || raw === null ? '' : raw).split(/[\s,;]+/).map(function (d) {
+    return d.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '').trim();
+  }).filter(function (d) { return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d); });
+  return { list: list.length ? list : SOURCE_ALLOW_DEFAULT.slice(), from: list.length ? 'sheet' : 'default' };
+}
+// 주소의 사이트가 목록에 있는지: 같은 사이트 또는 그 하위(corp.sunsirs.com → sunsirs.com 허용). 'xsunsirs.com'은 안 됨.
+function isAllowed_(u, list) {
+  const m = String(u).match(/^https?:\/\/([^/:?#]+)/i); if (!m) return false;
+  const h = m[1].toLowerCase();
+  return list.some(function (d) { return h === d || h.slice(-(d.length + 1)) === '.' + d; });
+}
+// 검색 결과 주소·지운 링크를 목록으로 거름. allow가 없으면(예전 호출) 거르지 않음.
+function allowedUrls_(urls, allow) {
+  return allow ? (urls || []).filter(function (u) { return isAllowed_(u, allow); }) : (urls || []);
+}
+
 // K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름),
 // 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
 // 지운 링크는 AI가 쓴 주소라 실제 출처라는 보장은 없다 — 근거가 하나도 없을 때만 쓰고, 화면은 그대로 근거 칩으로 보여 줌.
-function kSource(read, extraUrls) {
+// allow(사이트 목록 배열)가 있으면 검색 주소·지운 링크는 목록에 있는 것만 센다(2026-12-24 다안). url_citation은 거르지 않음.
+function kSource(read, extraUrls, allow) {
   if (read.citations && read.citations.length) return 'citation';
-  if (read.sourceUrls && read.sourceUrls.length) return 'search';
-  if (extraUrls && extraUrls.length) return 'text';
+  if (allowedUrls_(read.sourceUrls, allow).length) return 'search';
+  if (allowedUrls_(extraUrls, allow).length) return 'text';
   return 'none';
 }
-function citationsK(read, extraUrls) {
-  const from = kSource(read, extraUrls);
+function citationsK(read, extraUrls, allow) {
+  const from = kSource(read, extraUrls, allow);
   const list = from === 'citation' ? read.citations
-    : (from === 'search' ? read.sourceUrls : (from === 'text' ? extraUrls : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
+    : (from === 'search' ? allowedUrls_(read.sourceUrls, allow) : (from === 'text' ? allowedUrls_(extraUrls, allow) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
   const seen = {}, out = [];
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
@@ -335,10 +360,12 @@ async function makeText(t, stats, o) {
       const read = readResponses(last.json);
       const ans = parseAnswer(read.text);
       if (ans.ok) {
-        const k = citationsK(read, ans.strippedUrls);
+        const allow = o.allow || null; // 사이트 목록(배열). 없으면 거르지 않음(시험·예전 호출)
+        const k = citationsK(read, ans.strippedUrls, allow);
         // ② 게시물마다 검색 수·근거 수·근거 출처(citation|search|text|none) — 실행 기록에 남김
         return { mode: 'ai', title: ans.title, summary: ans.summary, k: k, status: 'ok', searches: read.searches, cites: read.citations.length,
-          sources: (read.sourceUrls || []).length, kFrom: kSource(read, ans.strippedUrls), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
+          sources: (read.sourceUrls || []).length, sourcesAllowed: allowedUrls_(read.sourceUrls, allow).length,
+          kFrom: kSource(read, ans.strippedUrls, allow), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
       }
       st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
       break;
@@ -351,7 +378,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
