@@ -243,6 +243,14 @@ function isAllowed_(u, list) {
   const h = m[1].toLowerCase();
   return list.some(function (d) { return h === d || h.slice(-(d.length + 1)) === '.' + d; });
 }
+// 사이트 이름(같은 사이트 판단용): 목록에 걸린 항목(corp.sunsirs.com·www.sunsirs.com → sunsirs.com), 목록이 없으면 주소 이름에서 앞 'www.'만 뺌.
+function siteKey_(u, allow) {
+  const m = String(u).match(/^https?:\/\/([^/:?#]+)/i); if (!m) return '';
+  const h = m[1].toLowerCase();
+  const hit = (allow || []).filter(function (d) { return h === d || h.slice(-(d.length + 1)) === '.' + d; })
+    .sort(function (a, b) { return b.length - a.length; })[0];
+  return hit || h.replace(/^www\./, '');
+}
 // 검색 결과 주소·지운 링크를 목록으로 거름. allow가 없으면(예전 호출) 거르지 않음.
 function allowedUrls_(urls, allow) {
   return allow ? (urls || []).filter(function (u) { return isAllowed_(u, allow); }) : (urls || []);
@@ -252,6 +260,7 @@ function allowedUrls_(urls, allow) {
 // 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
 // 지운 링크는 AI가 쓴 주소라 실제 출처라는 보장은 없다 — 근거가 하나도 없을 때만 쓰고, 화면은 그대로 근거 칩으로 보여 줌.
 // allow(사이트 목록 배열)가 있으면 검색 주소·지운 링크는 목록에 있는 것만 센다(2026-12-24 다안). url_citation은 거르지 않음.
+// 2026-12-24 나안(재홍님 확정): 검색 주소·지운 링크는 같은 사이트 1개만(처음 나온 페이지). url_citation은 사이트가 겹쳐도 그대로(같은 주소만 1번).
 function kSource(read, extraUrls, allow) {
   if (read.citations && read.citations.length) return 'citation';
   if (allowedUrls_(read.sourceUrls, allow).length) return 'search';
@@ -262,11 +271,13 @@ function citationsK(read, extraUrls, allow) {
   const from = kSource(read, extraUrls, allow);
   const list = from === 'citation' ? read.citations
     : (from === 'search' ? allowedUrls_(read.sourceUrls, allow) : (from === 'text' ? allowedUrls_(extraUrls, allow) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
-  const seen = {}, out = [];
+  const seen = {}, seenSite = {}, out = [];
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
     if (!/^https?:\/\//i.test(u) || seen[u] || out.length >= K_MAX) return;
-    seen[u] = true;
+    const site = from === 'citation' ? '' : siteKey_(u, allow);
+    if (site && seenSite[site]) return;
+    seen[u] = true; if (site) seenSite[site] = true;
     out.push({ t: (c.t || hostOf_(u)).slice(0, 120), u: u.slice(0, 500) });
   });
   return JSON.stringify(out);
@@ -378,7 +389,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,

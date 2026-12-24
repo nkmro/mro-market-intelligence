@@ -332,6 +332,24 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('W10 makeText: 검색 4번×5주소 = sources 20 · 목록 통과 4(같은 주소 반복 포함 — 5-가-1과 같은 세는 법) · kFrom search · K 1개(같은 주소 1번)', mk.sources === 20 && mk.sourcesAllowed === 4 && mk.kFrom === 'search' && mk.kCount === 1, mk);
   }
 
+  // 2026-12-24 나안: 같은 사이트는 K열에 1개만(검색 주소·지운 링크). url_citation은 그대로.
+  {
+    const A = R.allowList({}).list;
+    const pp = ['https://www.ptonline.com/a', 'https://tradingeconomics.com/b', 'https://www.sunsirs.com/c', 'https://sunsirs.com/d', 'https://corp.sunsirs.com/e', 'https://www.ptonline.com/f', 'https://shopping.example.jp/g'];
+    const k1 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 3, pp)), [], A));
+    t('S1 같은 사이트 여러 페이지 → 처음 1개만(sunsirs 3곳·ptonline 2곳 → 각 1), 다른 사이트는 유지 · 순서 그대로', k1.length === 3
+      && k1.map(x => x.u).join() === 'https://www.ptonline.com/a,https://tradingeconomics.com/b,https://www.sunsirs.com/c', k1);
+    t('S2 www·하위 주소도 같은 사이트로 봄(www.sunsirs.com·corp.sunsirs.com → sunsirs.com)', R.siteKey_('https://www.sunsirs.com/x', A) === 'sunsirs.com' && R.siteKey_('https://corp.sunsirs.com/x', A) === 'sunsirs.com'
+      && R.siteKey_('https://jp.tradingeconomics.com/x', A) === 'tradingeconomics.com' && R.siteKey_('https://www.other.org/x', null) === 'other.org');
+    const k3 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [cite('https://www.icis.com/1', '기사1'), cite('https://www.icis.com/2', '기사2')], 1, pp)), [], A));
+    t('S3 url_citation은 같은 사이트라도 그대로(2개 유지) · 화이트리스트도 안 봄', k3.length === 2 && k3[1].u === 'https://www.icis.com/2', k3);
+    const k4 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, ['https://shopping.example.jp/g'])), ['https://www.chemanalyst.com/1', 'https://chemanalyst.com/2', 'https://icis.com/3'], A));
+    t('S4 지운 링크(text)에도 사이트 1개 규칙', k4.length === 2 && k4[0].u === 'https://www.chemanalyst.com/1' && k4[1].u === 'https://icis.com/3', k4);
+    const many = ['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com'].map(d => 'https://' + d + '/p');
+    t('S5 사이트가 6곳이면 최대 5개(K_MAX 그대로)', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, many)))).length === 5);
+    t('S6 목록 없이 부른 예전 호출도 같은 사이트 1개(www만 뺀 이름 기준)', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, ['https://www.x.com/1', 'https://x.com/2', 'https://y.com/3'])))).length === 2);
+  }
+
   // 2026-12-23 첫 실제 실행 대응: summary 안 출처 링크 제거
   {
     const RP = require('../lib/reportPost');
