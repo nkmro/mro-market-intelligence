@@ -60,7 +60,14 @@ function isHiddenReportRow(row) {
     && String(row[9] === undefined || row[9] === null ? '' : row[9]).trim() !== REPORT_OPEN;
 }
 function rowsToPosts(rows) {
-  return rows.filter(function (row) { return !isHiddenReportRow(row); }).map(function (row) {
+  return rows.filter(function (row) { return !isHiddenReportRow(row); }).map(postFromRow_);
+}
+// 2026-12-24 5-가-2: 준비 중 리포트까지 포함한 전체 게시물(관리자 전용 경로 — 리포트 화면·관리자 시험 댓글·AI 프롬프트만).
+// ready = 준비 중 리포트(I=리포트·J≠공개). 다른 경로는 계속 rowsToPosts(준비 숨김)만 쓴다.
+function rowsToPostsAll(rows) {
+  return rows.map(function (row) { const p = postFromRow_(row); p.ready = isHiddenReportRow(row); return p; });
+}
+function postFromRow_(row) {
     return {
       id: row[0],
       materialCode: row[1],
@@ -72,7 +79,6 @@ function rowsToPosts(rows) {
       createdAtRaw: row[7],
       kind: String(row[8] === undefined || row[8] === null ? '' : row[8]).trim() // '' = 뉴스, '리포트'
     };
-  });
 }
 
 // 품목마스터 (!A2:I) : itemId,customer,itemName,manager,team,materials,status,registeredAt(H),
@@ -139,6 +145,7 @@ module.exports = {
   batchGetValues,
   rowsToUsers,
   rowsToPosts,
+  rowsToPostsAll,
   isHiddenReportRow,
   REPORT_KIND,
   rowsToItems,

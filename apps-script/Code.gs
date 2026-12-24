@@ -3260,11 +3260,12 @@ Logger.log('t1 vs t4 (다른 사안): ' + titleOverlap_(t1, t4).toFixed(2));
 /**
 * 시황게시물 조회 (uuid 기준).
 */
-function findPost_(postId) {
+function findPost_(postId, includeReady) {
 const data = getSheetValues_(SHEET_POST);
 
 for (let i = 1; i < data.length; i++) {
-if (isHiddenReportRow_(data[i])) continue; // 2026-12-22 4-가: 준비 중 리포트는 없는 게시물로(Cloud Run rowsToPosts와 같음)
+const ready = isHiddenReportRow_(data[i]);
+if (ready && !includeReady) continue; // 2026-12-22 4-가: 준비 중 리포트는 없는 게시물로(Cloud Run rowsToPosts와 같음). 5-가-2: 관리자 경로만 includeReady
 if (String(data[i][0]).trim() === String(postId).trim()) {
 return {
 id: data[i][0],
@@ -3274,11 +3275,21 @@ title: data[i][3],
 summary: data[i][4],
 link: data[i][5],
 pubDate: data[i][6],
-createdAt: data[i][7]
+createdAt: data[i][7],
+kind: String(data[i][8] === undefined || data[i][8] === null ? '' : data[i][8]).trim(), // 2026-12-24 5-가-2: '' = 뉴스, '리포트'
+ready: ready
 };
 }
 }
 return null;
+}
+
+// 2026-12-24 5-가-2: 관리자 = ADMIN_EMAIL(Cloud Run isAdminViewer_와 같음). 원자재마스터 → 리포트 연결 규칙용 rawMap.
+function isAdminUser_(user) { return String((user && user.email) || '').trim().toLowerCase() === ADMIN_EMAIL; }
+function getRawLinkMap_() { return rawMaterialLinkMap_(getSheetValues_('원자재마스터').slice(1)); }
+// 리포트 게시물에 연결된 활성 품목인지(완전 일치 규칙 — Cloud Run isLinkedReportItem_과 같음)
+function isLinkedReportItem_(post, itemId, allItems, rawMap) {
+return reportRelatedItems_(post, allItems, rawMap).some(function (it) { return String(it.itemId).trim() === String(itemId).trim(); });
 }
 
 /**
@@ -3359,6 +3370,8 @@ function isManagerForItem_(user, itemId, post) {
 const item = getItemById_(itemId);
 if (!item) return false;
 if (String(item.manager).trim() !== String(user.name).trim()) return false;
+// 2026-12-24 5-가-2(설계서 4-7): 리포트는 부분 일치 대신 연결 규칙(완전 일치·기초 원료 1순위) — Cloud Run isManagerForItem_과 같음. 뉴스는 그대로
+if (post && post.kind === '리포트') return isLinkedReportItem_(post, itemId, getAllItems_(), getRawLinkMap_());
 if (post && String(item.materials).indexOf(post.materialName) === -1) return false;
 return true;
 }
@@ -3410,10 +3423,14 @@ if (!postId || !content) {
 return jsonResponse_({ ok: false, error: 'MISSING_FIELDS' });
 }
 
-const post = findPost_(postId);
+// 2026-12-24 5-가-2: 관리자는 준비 중 리포트에도 시험 댓글(Cloud Run postCommentAction_과 같음)
+const isAdmin = isAdminUser_(user);
+const post = findPost_(postId, isAdmin);
 if (!post) {
 return jsonResponse_({ ok: false, error: 'POST_NOT_FOUND' });
 }
+const adminReady = isAdmin && post.ready && post.kind === '리포트';
+const rawMap = post.kind === '리포트' ? getRawLinkMap_() : undefined;
 
 const existingForPost = getCommentsForPost_(postId);
 
@@ -3423,11 +3440,18 @@ return String(c.itemId) === String(itemId);
 });
 
 if (existingForItem.length === 0) {
+if (adminReady) {
+// 관리자 시험 댓글: 담당 확인은 건너뛰되 그 리포트에 연결된 품목에만(✓는 담당 본인 댓글만 — buildFeedEntry_)
+if (!isLinkedReportItem_(post, itemId, getAllItems_(), rawMap)) {
+return jsonResponse_({ ok: false, error: 'ITEM_NOT_LINKED' });
+}
+} else {
 if (user.role !== '담당') {
 return jsonResponse_({ ok: false, error: 'FIRST_COMMENT_MANAGER_ONLY' });
 }
 if (!isManagerForItem_(user, itemId, post)) {
 return jsonResponse_({ ok: false, error: 'NOT_ASSIGNED_MANAGER' });
+}
 }
 if (parentCommentId) {
 return jsonResponse_({ ok: false, error: 'FIRST_COMMENT_CANNOT_HAVE_PARENT' });
@@ -3480,7 +3504,7 @@ updatedForPost.forEach(function (c) {
 const email = String(c.authorEmail || '');
 if (email && !(email in teamByEmailLocal)) teamByEmailLocal[email] = getUserTeam_(email);
 });
-const updatedEntry = buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmailLocal);
+const updatedEntry = buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmailLocal, rawMap);
 const updatedPost = updatedEntry ? {
 id: updatedEntry.post.id,
 materialCode: updatedEntry.post.materialCode,
@@ -3832,7 +3856,10 @@ customer: it.customer,
 itemName: it.itemName,
 manager: it.manager,
 team: it.team,
-confirmed: itemComments.length > 0,
+// 2026-12-24 5-가-2(재홍님): 리포트 ✓는 그 묶음 담당 본인 댓글이 있을 때만(관리자 시험 댓글로는 ✓ 안 됨). 뉴스는 그대로 — feedEngine과 같음
+confirmed: isReport
+? itemComments.some(function (c) { return String(c.authorName || '').trim() === String(it.manager || '').trim(); })
+: itemComments.length > 0,
 commentCount: itemComments.length,
 lastCommentAuthorEmail: lastComment ? lastComment.authorEmail : null,
 lastCommentAt: lastComment ? lastComment.createdAt : null,
@@ -4272,6 +4299,11 @@ function handleGenerateReportPrompt_(user, body) {
 const postId = body.postId;
 if (!postId) return jsonResponse_({ ok: false, error: 'MISSING_POST_ID' });
 
+// 2026-12-24 5-가-2: 관리자는 리포트(준비 중 포함)에서 바로 생성 — 리포트 화면은 관리자 전용이고, 준비 리포트는 getAllPosts_에 없다.
+// 템플릿·AI 호출은 같다. 관리자가 아니거나 뉴스면 예전 그대로(피드에서 보이는 게시물만).
+const adminPost = isAdminUser_(user) ? findPost_(postId, true) : null;
+if (adminPost && adminPost.kind === '리포트') return jsonResponse_(reportPromptFor_(adminPost, postId));
+
 const allPosts = getAllPosts_();
 const post = allPosts.find(function (p) { return p.id === postId; });
 if (!post) return jsonResponse_({ ok: false, error: 'NOT_FOUND' });
@@ -4291,11 +4323,15 @@ if (email && !(email in teamByEmail)) teamByEmail[email] = getUserTeam_(email);
 });
 const entry = buildFeedEntry_(user, post, allItems, commentsByPost, teamByEmail);
 if (!entry) return jsonResponse_({ ok: false, error: 'FORBIDDEN' });
+return jsonResponse_(reportPromptFor_(post, postId));
+}
 
+// 템플릿({원자재명}/{제목}/{AI요약}/{링크}) → AI 한 번 → { ok, prompt } (handleGenerateReportPrompt_에서 나눔 — 내용 그대로)
+function reportPromptFor_(post, postId) {
 const template = getSetting_('보고서프롬프트템플릿');
 if (!template) {
 console.error('handleGenerateReportPrompt_: 설정 시트에 "보고서프롬프트템플릿" 값이 없음');
-return jsonResponse_({ ok: false, error: 'TEMPLATE_NOT_CONFIGURED' });
+return { ok: false, error: 'TEMPLATE_NOT_CONFIGURED' };
 }
 
 const metaPrompt = template
@@ -4307,10 +4343,10 @@ const metaPrompt = template
 const generatedPrompt = callAI_(metaPrompt);
 if (!generatedPrompt) {
 console.error('handleGenerateReportPrompt_: callAI_ 실패 (postId=' + postId + ')');
-return jsonResponse_({ ok: false, error: 'AI_GENERATE_FAILED' });
+return { ok: false, error: 'AI_GENERATE_FAILED' };
 }
 
-return jsonResponse_({ ok: true, prompt: generatedPrompt.trim() });
+return { ok: true, prompt: generatedPrompt.trim() };
 }
 
 /**

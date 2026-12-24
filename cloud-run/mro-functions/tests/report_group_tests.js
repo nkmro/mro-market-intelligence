@@ -13,7 +13,8 @@ const items = [IT('12', '박도윤', '동부', '폴리에틸렌'), IT('9', '박�
 const rawMap = F.rawMaterialLinkMap([['RM008', '폴리에틸렌', '', '활성', '', '나프타', '수지', 'AI제안', 'LLDPE'], ['RM005', 'PP', '', '활성', '', '프로필렌', '수지', 'AI제안', 'PP(섬유용)']]);
 const rep = { id: 'R1', materialName: '폴리에틸렌', kind: '리포트', createdAtRaw: SER('2026-12-28') };
 const news = { id: 'N1', materialName: '폴리에틸렌', kind: '', createdAtRaw: SER('2026-12-28') };
-const C = (id, post, item, email, ts, parent) => ({ commentId: id, postId: post, itemId: item, authorEmail: email, authorRole: email.indexOf('lead') === 0 ? '팀장' : '담당', parentCommentId: parent || '', createdAtRaw: SER('2026-12-28') + ts / 24 });
+const NAME = { 'park@x': '박도윤', 'kim@x': '김하늘', 'lead@x': '한지훈', 'admin@x': '관리자' }; // 2026-12-24 5-가-2: 리포트 ✓는 작성자 이름 = 묶음 담당일 때만 → 댓글에 이름(실제 댓글 시트 E열과 같음)
+const C = (id, post, item, email, ts, parent) => ({ commentId: id, postId: post, itemId: item, authorEmail: email, authorName: NAME[email], authorRole: email.indexOf('lead') === 0 ? '팀장' : '담당', parentCommentId: parent || '', createdAtRaw: SER('2026-12-28') + ts / 24 });
 const V = (name, email, role, team, last) => ({ name: name, email: email, role: role, team: team, lastCheckedAtRaw: last || 0 });
 const park = V('박도윤', 'park@x', '담당', '동부'), kim = V('김하늘', 'kim@x', '담당', '동부'), lead = V('한지훈', 'lead@x', '팀장', '동부');
 const tbe = { 'park@x': '동부', 'kim@x': '동부', 'lead@x': '동부' };
@@ -40,6 +41,24 @@ const tbe = { 'park@x': '동부', 'kim@x': '동부', 'lead@x': '동부' };
   const e3 = F.buildFeedEntry(lead, rep, items, cm3, '팀', tbe, rawMap);
   t('R5 팀장 답장도 같은 묶음 스레드(마지막 댓글 = 팀장)', e3.items.filter(x => x.manager === '박도윤').every(x => x.comments.length === 2 && x.lastCommentAuthorEmail === 'lead@x'));
   t('R6 rawMap 없으면(지금 운영 — 5단계에서 연결) 리포트 연결 품목 0 → 동부 팀장은 카드 없음', F.buildFeedEntry(lead, rep, items, cm, '팀', tbe) === null);
+}
+
+// 2-1) 2026-12-24 5-가-2: 리포트 ✓는 묶음 담당 본인 댓글만
+{
+  const cmA = { R1: [C('a1', 'R1', '9', 'admin@x', 10)] };
+  const eA = F.buildFeedEntry(lead, rep, items, cmA, '팀', tbe, rawMap);
+  const parksA = eA.items.filter(x => x.manager === '박도윤');
+  t('M1 관리자(시험) 댓글만 있으면 박도윤 묶음 ✓ 아님 · 댓글은 보임(1개)', parksA.every(x => !x.confirmed && x.commentCount === 1), parksA.map(x => [x.itemId, x.confirmed, x.commentCount]));
+  t('M2 그래서 팀장 화면 확인 수 0/4 · 확인 필요', eA.confirmedCount === 0 && eA.needsAttention === true, [eA.confirmedCount, eA.needsAttention]);
+  const cmB = { R1: [C('a1', 'R1', '9', 'admin@x', 10), C('p1', 'R1', '12', 'park@x', 11)] };
+  const eB = F.buildFeedEntry(lead, rep, items, cmB, '팀', tbe, rawMap);
+  t('M3 담당 본인이 댓글을 달면(묶음 안 다른 품목ID여도) 묶음 ✓', eB.items.filter(x => x.manager === '박도윤').every(x => x.confirmed));
+  const cmK = { R1: [C('k1', 'R1', '9', 'kim@x', 10)] };
+  t('M4 다른 담당(김하늘)이 박도윤 묶음에 단 댓글로는 박도윤 ✓ 아님', F.buildFeedEntry(lead, rep, items, cmK, '팀', tbe, rawMap).items.filter(x => x.manager === '박도윤').every(x => !x.confirmed));
+  const cmN = { N1: [C('a2', 'N1', '9', 'admin@x', 10)] };
+  t('M5 뉴스는 예전 그대로(누구 댓글이든 1개 이상이면 ✓)', F.buildFeedEntry(lead, news, items, cmN, '팀', tbe, rawMap).items.find(x => x.itemId === '9').confirmed === true);
+  const cmS = { R1: [Object.assign(C('p2', 'R1', '9', 'park@x', 10), { authorName: ' 박도윤 ' })] };
+  t('M6 이름 앞뒤 공백은 같은 사람', F.buildFeedEntry(lead, rep, items, cmS, '팀', tbe, rawMap).items.filter(x => x.manager === '박도윤').every(x => x.confirmed));
 }
 
 // 3) 뉴스는 그대로(품목당 댓글 1번)

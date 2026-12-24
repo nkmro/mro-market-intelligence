@@ -17,6 +17,7 @@ const {
   batchGetValues,
   rowsToUsers,
   rowsToPosts,
+  rowsToPostsAll,
   rowsToItems,
   rowsToComments,
   rowsToCustomers,
@@ -966,10 +967,23 @@ exports.postCommentTest = async (req, res) => {
       return;
     }
 
+    // 2026-12-24 5-가-2: 관리자는 준비 중 리포트에도 댓글(시험용 — 리포트 화면). 다른 사람은 지금처럼 준비 리포트 = 없는 게시물.
+    // 리포트 게시물이면 원자재마스터를 더 읽어 연결 규칙(완전 일치, 설계서 4-1)으로 첫 댓글 담당·묶음을 판단한다(뉴스면 안 읽음 — 예전 읽기 그대로).
+    const isAdmin = isAdminViewer_(viewer);
+    const postsForAction = isAdmin ? rowsToPostsAll((valueRanges[1] && valueRanges[1].values) || []) : allPosts;
+    const target = postsForAction.find(function (p) { return String(p.id).trim() === String(postId || '').trim(); });
+    let rawMap = null;
+    if (target && target.kind === sheetsReportKind_) {
+      const r0 = Date.now();
+      const rv = await batchGetValues(client, SPREADSHEET_ID, [RAW_LINK_RANGE], { unformatted: true });
+      rawMap = feedEngine.rawMaterialLinkMap((rv[0] && rv[0].values) || []);
+      timings.rawMs = Date.now() - r0;
+    }
+
     const result = await withIdempotency(firestore, idempotencyKey, 'postComment', async function () {
-      return postCommentAction_(viewer, allUsers, allPosts, allItems, allComments, settings, {
+      return postCommentAction_(viewer, allUsers, postsForAction, allItems, allComments, settings, {
         postId: postId, itemId: itemId, content: content, parentCommentId: parentCommentId
-      });
+      }, { rawMap: rawMap, isAdmin: isAdmin });
     });
 
     const serverMs = Date.now() - t0;
@@ -984,13 +998,23 @@ exports.postCommentTest = async (req, res) => {
 // 읽지만, 여기서는 postCommentTest가 이미 batchGet으로 받아온 allItems 배열에서 조회한다
 // (다른 *Test 함수들이 fresh read 대신 배치 결과를 재사용하는 것과 동일한 패턴). manager 이름
 // 비교(trim), post.materialName이 item.materials에 포함되는지(indexOf) — Code.gs와 동일.
-function isManagerForItem_(viewer, itemId, post, allItems) {
+// 2026-12-24 5-가-2(설계서 4-7): 리포트 게시물은 ②를 부분 일치 대신 연결 규칙(reportRelatedItems — 완전 일치·기초 원료 1순위)으로.
+// 기초 원료 리포트(예: R22 게시물 ↔ 테프론 품목)도 통과하고, "재생 폴리에틸렌" 같은 부분 일치 품목은 막힌다. 뉴스는 예전 그대로.
+function isManagerForItem_(viewer, itemId, post, allItems, rawMap) {
   const item = allItems.find(function (it) { return String(it.itemId).trim() === String(itemId).trim(); });
   if (!item) return false;
   if (String(item.manager).trim() !== String(viewer.name).trim()) return false;
+  if (post && post.kind === sheetsReportKind_) return isLinkedReportItem_(post, itemId, allItems, rawMap);
   if (post && String(item.materials || '').indexOf(post.materialName) === -1) return false;
   return true;
 }
+// 리포트 게시물에 연결된 활성 품목인지(완전 일치 규칙). rawMap이 없으면 연결 없음(false).
+function isLinkedReportItem_(post, itemId, allItems, rawMap) {
+  return feedEngine.reportRelatedItems(post, allItems, rawMap).some(function (it) { return String(it.itemId).trim() === String(itemId).trim(); });
+}
+function isAdminViewer_(viewer) { return String((viewer && viewer.email) || '').trim().toLowerCase() === ADMIN_EMAIL; }
+const sheetsReportKind_ = '리포트';
+const RAW_LINK_RANGE = encodeURIComponent('원자재마스터!A2:I'); // 리포트 연결 규칙용(B 원자재명·F 기초 원료·I 시세)
 
 // Code.gs appendComment_(2180~2184행) 대응. Sheets API values:append로 '댓글' 시트에 한 행
 // 추가한다. markThreadSeenAction_과 동일한 최소 권한 원칙에 따라, 이 함수 안에서만 쓰기
@@ -1027,7 +1051,9 @@ function msToSheetSerial_(ms) {
 // 포팅했고, updatedPost 재계산은 lib/feedEngine.js의 buildFeedEntry + lib/feedResponses.js의
 // shapeEntryAsPost를 그대로 재사용한다(getFeedTest/getPostByIdTest가 이미 검증한 것과 동일한
 // 함수) — 새 계산 로직을 따로 만들지 않았다.
-async function postCommentAction_(viewer, allUsers, allPosts, allItems, allComments, settings, body) {
+// opts(2026-12-24 5-가-2): rawMap(리포트 연결 규칙), isAdmin(관리자 — 준비 리포트 시험 댓글). 안 주면 예전과 같다.
+async function postCommentAction_(viewer, allUsers, allPosts, allItems, allComments, settings, body, opts) {
+  opts = opts || {};
   if (viewer.role === '일반') {
     return { ok: false, error: 'FORBIDDEN_VIEWER' };
   }
@@ -1045,6 +1071,11 @@ async function postCommentAction_(viewer, allUsers, allPosts, allItems, allComme
   if (!post) {
     return { ok: false, error: 'POST_NOT_FOUND' };
   }
+  // 준비 리포트는 관리자만(allPosts에 준비 줄이 들어오는 건 관리자뿐 — 안전을 위해 한 번 더 막음)
+  if (post.ready && !opts.isAdmin) {
+    return { ok: false, error: 'POST_NOT_FOUND' };
+  }
+  const adminReady = !!(opts.isAdmin && post.ready && post.kind === sheetsReportKind_);
 
   const existingForPost = allComments.filter(function (c) { return String(c.postId).trim() === String(postId).trim(); });
 
@@ -1052,11 +1083,18 @@ async function postCommentAction_(viewer, allUsers, allPosts, allItems, allComme
     const existingForItem = existingForPost.filter(function (c) { return String(c.itemId) === String(itemId); });
 
     if (existingForItem.length === 0) {
-      if (viewer.role !== '담당') {
-        return { ok: false, error: 'FIRST_COMMENT_MANAGER_ONLY' };
-      }
-      if (!isManagerForItem_(viewer, itemId, post, allItems)) {
-        return { ok: false, error: 'NOT_ASSIGNED_MANAGER' };
+      if (adminReady) {
+        // 관리자 시험 댓글(준비 리포트): 담당 확인은 건너뛰되, 그 리포트에 연결된 품목에만. 이 댓글로는 ✓가 안 생긴다(feedEngine — 담당 본인 댓글만 ✓)
+        if (!isLinkedReportItem_(post, itemId, allItems, opts.rawMap)) {
+          return { ok: false, error: 'ITEM_NOT_LINKED' };
+        }
+      } else {
+        if (viewer.role !== '담당') {
+          return { ok: false, error: 'FIRST_COMMENT_MANAGER_ONLY' };
+        }
+        if (!isManagerForItem_(viewer, itemId, post, allItems, opts.rawMap)) {
+          return { ok: false, error: 'NOT_ASSIGNED_MANAGER' };
+        }
       }
       if (parentCommentId) {
         return { ok: false, error: 'FIRST_COMMENT_CANNOT_HAVE_PARENT' };
@@ -1104,7 +1142,7 @@ async function postCommentAction_(viewer, allUsers, allPosts, allItems, allComme
   const commentsResp = feedResponses.buildGetCommentsResponse(visibleComments);
 
   const commentsByPost = feedEngine.groupCommentsByPost(updatedAllComments);
-  const entry = feedEngine.buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail);
+  const entry = feedEngine.buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamByEmail, opts.rawMap || undefined);
   const updatedPost = entry ? feedResponses.shapeEntryAsPost(entry) : null;
 
   return { ok: true, commentId: commentId, comments: commentsResp.comments, updatedPost: updatedPost };

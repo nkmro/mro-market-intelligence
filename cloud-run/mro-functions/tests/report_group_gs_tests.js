@@ -26,8 +26,9 @@ vm.runInNewContext(['rawMaterialLinkMap_', 'reportRelatedItems_', 'getRelatedIte
 const asMap = ctx.__map(RAW), crMap = F.rawMaterialLinkMap(RAW);
 const repCR = { id: 'R1', materialName: '폴리에틸렌', kind: '리포트', createdAtRaw: SER(21) }, repAS = { id: 'R1', materialName: '폴리에틸렌', kind: '리포트', createdAt: DAYISO(SER(21)) };
 const newsCR = Object.assign({}, repCR, { id: 'N1', kind: '' }), newsAS = Object.assign({}, repAS, { id: 'N1', kind: '' });
-const cAS = (id, item, email, h) => ({ commentId: id, postId: 'R1', itemId: item, authorEmail: email, authorRole: '담당', createdAt: new Date(Date.UTC(2026, 11, 21, h)).toISOString() });
-const cCR = (id, item, email, h) => ({ commentId: id, postId: 'R1', itemId: item, authorEmail: email, authorRole: '담당', parentCommentId: '', createdAtRaw: Date.UTC(2026, 11, 21, h) / 86400000 + 25569 });
+const NM = { 'park@x': '박도윤', 'kim@x': '김하늘', 'admin@x': '관리자' }; // 5-가-2: 리포트 ✓ = 묶음 담당 본인 댓글(작성자 이름)
+const cAS = (id, item, email, h) => ({ commentId: id, postId: 'R1', itemId: item, authorEmail: email, authorName: NM[email], authorRole: '담당', createdAt: new Date(Date.UTC(2026, 11, 21, h)).toISOString() });
+const cCR = (id, item, email, h) => ({ commentId: id, postId: 'R1', itemId: item, authorEmail: email, authorName: NM[email], authorRole: '담당', parentCommentId: '', createdAtRaw: Date.UTC(2026, 11, 21, h) / 86400000 + 25569 });
 const lead = { name: '한지훈', email: 'lead@x', role: '팀장', team: '동부', lastCheckedAt: 0, lastCheckedAtRaw: 0 };
 const pick = e => e === null ? null : { viewOnly: !!e.viewOnly, items: e.items.map(i => [i.itemId, i.confirmed, i.repItemId || null, i.groupSize || null, i.commentCount]) };
 
@@ -44,5 +45,13 @@ t('P5 Code.gs 뉴스는 보기 전용 없음(null)', ctx.__b(south, newsAS, asIt
 t('P6 Code.gs rawMap 없이(지금 운영 호출) 리포트 → 동부 팀장 null', ctx.__b(lead, repAS, asItems, {}, {}) === null);
 t('P7 Code.gs 알림(handleGetNotifications_)은 보기 전용을 뺌 — 글자 확인', /if \(entry && !entry\.viewOnly\) entries\.push\(entry\); \/\/ 4-5/.test(code));
 t('P8 Code.gs 피드 응답에 viewOnly 칸', /viewOnly: e\.viewOnly, \/\/ 4-5/.test(code));
+// 2026-12-24 5-가-2: 리포트 ✓ = 묶음 담당 본인 댓글만 — Code.gs = feedEngine
+{
+  const asA = ctx.__b(lead, repAS, asItems, { R1: [cAS('a1', '9', 'admin@x', 3)] }, { 'admin@x': '동부' }, asMap);
+  const crA = F.buildFeedEntry(lead, repCR, crItems, { R1: [cCR('a1', '9', 'admin@x', 3)] }, '팀', { 'admin@x': '동부' }, crMap);
+  t('P9 관리자 댓글만: Code.gs = feedEngine (박도윤 묶음 ✓ 아님, 댓글 수 1)', JSON.stringify(pick(asA)) === JSON.stringify(pick(crA)) && asA.items.filter(i => i.repItemId === '9').every(i => !i.confirmed && i.commentCount === 1), [pick(asA), pick(crA)]);
+  const asN2 = ctx.__b(lead, newsAS, asItems, { N1: [Object.assign(cAS('a2', '30', 'admin@x', 3), { postId: 'N1' })] }, {}, asMap);
+  t('P10 Code.gs 뉴스는 누구 댓글이든 ✓(그대로)', asN2.items.find(i => i.itemId === '30').confirmed === true);
+}
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

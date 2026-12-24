@@ -277,6 +277,8 @@ function buildFeedEntry(viewer, post, allItems, commentsByPost, leadScope, teamB
     const groupComments = [];
     ids.forEach(function (id) { (byItemId[id] || []).forEach(function (c) { groupComments.push(c); }); });
     const s = summarizeItemFull(it, groupComments, viewer.role, teamsLib.viewTeams(viewer), leadScope, teamByEmail);
+    // 2026-12-24 5-가-2(재홍님): 리포트 ✓는 그 묶음 담당 본인 댓글이 있을 때만(관리자 시험 댓글·다른 사람 댓글로는 ✓ 안 됨). 뉴스는 그대로(댓글 1개 이상).
+    s.confirmed = groupComments.some(function (c) { return String(c.authorName || '').trim() === gk; });
     s.groupKey = gk; s.repItemId = ids[0]; s.groupSize = ids.length;
     return s;
   });
