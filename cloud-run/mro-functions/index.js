@@ -580,6 +580,41 @@ exports.getFeedTest = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------------
+// POST /getReportsTest (2026-12-28 시황 리포트 5-가-2b, 설계서 v1.16 §5-1) — 「시황 리포트 [준비]」 화면 읽기. 관리자(ADMIN_EMAIL)만.
+// { sessionToken, week?: 'yyyy-mm-dd'(그 주 아무 날, 없으면 이번 주) } → 그 주 리포트 게시물(준비 포함)·요일 탭·기초 원료 띠.
+// 읽기만 한다(시트·Firestore에 쓰지 않음). 관리자가 아니면 시트를 읽기 전에 FORBIDDEN. 계산은 lib/reportView.js.
+// ---------------------------------------------------------------------------
+const reportView = require('./lib/reportView');
+exports.getReportsTest = async (req, res) => {
+  setCors(res);
+  gzipJson_(req, res);
+  if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
+  const t0 = Date.now();
+  try {
+    const { sessionToken, week } = req.body || {};
+    const auth = await authenticateSession(firestore, sessionToken);
+    if (!auth.ok) { res.status(auth.status).json(authFailureResponseBody_(Date.now() - t0, auth)); return; }
+    const timings = Object.assign({}, auth.timings);
+    if (!isAdminViewer_({ email: auth.email })) { res.status(200).json({ ok: false, serverMs: Date.now() - t0, timings, error: 'FORBIDDEN' }); return; }
+
+    const u0 = Date.now();
+    const client = await getSheetsClient();
+    const vr = await batchGetValues(client, SPREADSHEET_ID, [POLL_USER_RANGE, encodeURIComponent(SHEET_POST_NAME + '!A2:K'), POLL_ITEM_RANGE, POLL_COMMENT_RANGE, POLL_SETTINGS_RANGE,
+      RAW_LINK_RANGE, encodeURIComponent('시황-시세!A2:K'), encodeURIComponent('시황-출처!A2:M')], { unformatted: true });
+    timings.sheetMs = Date.now() - u0;
+    const rows = function (i) { return (vr[i] && vr[i].values) || []; };
+    const allUsers = rowsToUsers(rows(0));
+    const viewer = feedEngine.findViewer(allUsers, auth.email);
+    if (!viewer) { res.status(200).json({ ok: false, serverMs: Date.now() - t0, timings, error: 'USER_NOT_FOUND', email: auth.email }); return; }
+    const result = reportView.buildReportsResponse({ viewer: viewer, postRows: rows(1), items: rowsToItems(rows(2)), comments: rowsToComments(rows(3)), users: allUsers,
+      leadScope: parseSettings(rows(4))['팀장_열람범위'] || null, rawRows: rows(5), priceRows: rows(6), sourceRows: rows(7), week: week, nowMs: Date.now() });
+    res.status(200).json(Object.assign({ serverMs: Date.now() - t0, timings: timings }, result));
+  } catch (err) {
+    res.status(500).json({ ok: false, serverMs: Date.now() - t0, error: String((err && err.message) || err) });
+  }
+};
+
 exports.getNotificationsTest = async (req, res) => {
   setCors(res);
   gzipJson_(req, res); // 2026-11-25 요금 절감 A
@@ -3537,14 +3572,16 @@ exports.issueMailBatchTest = async (req, res) => {
     });
     const testRecipient = String(settings['이슈댓글메일테스트수신자'] || '').trim();
     // 2026-12-23 4-다: 오늘 고정된 댓글 중 리포트 게시물이 있을 때만 「시황-시세」를 더 읽는다(이번 주 값 줄). 뉴스뿐이면 읽기 없음 — 지금과 같음
-    let priceRows = null;
+    // 2026-12-28 5-가-2b: 같은 때 원자재마스터도 읽어 품목 줄 「대표 품목명 외 n건(○○ 담당)」(설계서 4-7)
+    let priceRows = null, rawMap = null;
     const postKindById = {};
     allPosts.forEach(function (p) { postKindById[String(p.id)] = p.kind; });
     if (pins.some(function (p) { return postKindById[String(p.postId)] === '리포트'; })) {
-      const pv = await batchGetValues(client, SPREADSHEET_ID, [encodeURIComponent('시황-시세!A2:K')], { unformatted: true });
+      const pv = await batchGetValues(client, SPREADSHEET_ID, [encodeURIComponent('시황-시세!A2:K'), RAW_LINK_RANGE], { unformatted: true });
       priceRows = (pv[0] && pv[0].values) || [];
+      rawMap = feedEngine.rawMaterialLinkMap((pv[1] && pv[1].values) || []);
     }
-    const plan = issueMail.planIssueMail({ nowMs, pins, allUsers, allPosts, allItems, allComments, testRecipient, priceRows });
+    const plan = issueMail.planIssueMail({ nowMs, pins, allUsers, allPosts, allItems, allComments, testRecipient, priceRows, rawMap });
 
     const summary = { today, sendHour, testMode: !!testRecipient, todayPinCount: plan.todayPinCount, excluded: plan.excluded };
     if (plan.recipients.length === 0) {

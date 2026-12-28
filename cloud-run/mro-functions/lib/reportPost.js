@@ -393,6 +393,6 @@ module.exports = {
   WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
-  priceIndex, decideTarget, pickTargets, priceStats, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
+  priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
   classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };

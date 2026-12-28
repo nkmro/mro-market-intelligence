@@ -55,7 +55,9 @@ const big = { ok: true, items: Array.from({ length: 300 }, (_, i) => ({ id: 'P' 
   const i = SRC.indexOf('exports.' + fn + ' = async (req, res) => {');
   t('A7 ' + fn + '가 setCors 바로 다음에 gzipJson_ 호출', i > 0 && SRC.slice(i, i + 140).indexOf('setCors(res);\n  gzipJson_(req, res);') > 0);
 });
-t('A8 다른 함수에는 붙이지 않음(이번 범위 3개만)', (SRC.match(/\n  gzipJson_\(req, res\);/g) || []).length === 3);
+// 2026-12-28 5-가-2b: 새 getReportsTest(한 주 리포트·댓글·시세 — 큰 응답)도 압축. 붙인 함수를 이름으로 확인
+const gzFns = (SRC.match(/exports\.(\w+) = async \(req, res\) => \{\n  setCors\(res\);\n  gzipJson_\(req, res\);/g) || []).map(function (x) { return x.match(/exports\.(\w+)/)[1]; }).sort().join();
+t('A8 압축은 정해진 4개 함수에만(예전 3개 + getReportsTest)', (SRC.match(/\n  gzipJson_\(req, res\);/g) || []).length === 4 && gzFns === 'getFeedTest,getNotificationsTest,getReportsTest,pollSignalTest', gzFns);
 
 // ---- B: 세션 연장 50초 간격
 const TTL = auth.SESSION_TTL_MS, GAP = auth.SESSION_TOUCH_MIN_GAP_MS, NOW = Date.now();
