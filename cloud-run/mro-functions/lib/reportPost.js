@@ -260,7 +260,8 @@ function allowedUrls_(urls, allow) {
 // 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
 // 지운 링크는 AI가 쓴 주소라 실제 출처라는 보장은 없다 — 근거가 하나도 없을 때만 쓰고, 화면은 그대로 근거 칩으로 보여 줌.
 // allow(사이트 목록 배열)가 있으면 검색 주소·지운 링크는 목록에 있는 것만 센다(2026-12-24 다안). url_citation은 거르지 않음.
-// 2026-12-24 나안(재홍님 확정): 검색 주소·지운 링크는 같은 사이트 1개만(처음 나온 페이지). url_citation은 사이트가 겹쳐도 그대로(같은 주소만 1번).
+// 2026-12-24 나안(재홍님 확정): 검색 주소·지운 링크는 같은 사이트 1개만(처음 나온 페이지).
+// 2026-12-25 재홍님 결정(①): url_citation도 같은 사이트 1개만(12/25 펄프 sunsirs 2개 → 1개). url_citation은 화이트리스트로는 계속 안 거름(목록 밖 사이트도 그대로).
 function kSource(read, extraUrls, allow) {
   if (read.citations && read.citations.length) return 'citation';
   if (allowedUrls_(read.sourceUrls, allow).length) return 'search';
@@ -275,7 +276,7 @@ function citationsK(read, extraUrls, allow) {
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
     if (!/^https?:\/\//i.test(u) || seen[u] || out.length >= K_MAX) return;
-    const site = from === 'citation' ? '' : siteKey_(u, allow);
+    const site = siteKey_(u, allow); // url_citation도 같은 사이트 1개(목록 밖 사이트는 www만 뺀 이름으로 비교)
     if (site && seenSite[site]) return;
     seen[u] = true; if (site) seenSite[site] = true;
     out.push({ t: (c.t || hostOf_(u)).slice(0, 120), u: u.slice(0, 500) });

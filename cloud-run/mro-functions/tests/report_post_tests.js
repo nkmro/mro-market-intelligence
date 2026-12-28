@@ -95,7 +95,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('C1 검색 수·근거 읽기', rd.searches === 3 && rd.citations.length === 3, rd);
     const k = JSON.parse(R.citationsK(rd));
     t('C2 K: 같은 주소 1번 · {t,u}', k.length === 2 && k[0].t === '기사1' && k[0].u === 'https://a.com/1', k);
-    const many = Array.from({ length: 8 }, (_, i) => cite('https://x.com/' + i));
+    const many = Array.from({ length: 8 }, (_, i) => cite('https://x' + i + '.com/' + i)); // 12/25: url_citation도 사이트 1개 → 서로 다른 사이트 8개로(최대 5개 시험 그대로)
     t('C3 K 최대 5개', JSON.parse(R.citationsK(R.readResponses(resp(ANS, many, 1)))).length === 5);
     const k2 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://news.example.com/a', 'https://news.example.com/a', 'ftp://bad']))));
     t('C4 url_citation 없음 → 검색 결과 주소(제목 = 사이트 이름), 이상한 주소 뺌', k2.length === 1 && k2[0].t === 'news.example.com' && k2[0].u === 'https://news.example.com/a', k2);
@@ -342,7 +342,11 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('S2 www·하위 주소도 같은 사이트로 봄(www.sunsirs.com·corp.sunsirs.com → sunsirs.com)', R.siteKey_('https://www.sunsirs.com/x', A) === 'sunsirs.com' && R.siteKey_('https://corp.sunsirs.com/x', A) === 'sunsirs.com'
       && R.siteKey_('https://jp.tradingeconomics.com/x', A) === 'tradingeconomics.com' && R.siteKey_('https://www.other.org/x', null) === 'other.org');
     const k3 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [cite('https://www.icis.com/1', '기사1'), cite('https://www.icis.com/2', '기사2')], 1, pp)), [], A));
-    t('S3 url_citation은 같은 사이트라도 그대로(2개 유지) · 화이트리스트도 안 봄', k3.length === 2 && k3[1].u === 'https://www.icis.com/2', k3);
+    t('S3 (12/25 ①) url_citation도 같은 사이트 1개만(icis 2곳 → 처음 1개)', k3.length === 1 && k3[0].u === 'https://www.icis.com/1', k3);
+    const k3b = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [cite('https://sunsirs.com/a', 'SunSirs A'), cite('https://www.sunsirs.com/b', 'SunSirs B'), cite('https://www.met-magazine.example/x', '기사')], 2, pp)), [], A));
+    t('S3b (12/25 펄프 모양) url_citation sunsirs 2개 + 목록 밖 기사 → sunsirs 1개 + 기사 1개(목록 밖도 그대로)', k3b.length === 2 && k3b[0].u === 'https://sunsirs.com/a' && k3b[1].u === 'https://www.met-magazine.example/x' && k3b[1].t === '기사', k3b);
+    const k3c = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [cite('https://blog.example.jp/1', '블로그1'), cite('https://www.blog.example.jp/2', '블로그2'), cite('https://other.example/3', '다른')], 1, pp)), [], A));
+    t('S3c 목록 밖 url_citation끼리도 같은 사이트(www만 다름)면 1개 · 다른 사이트는 유지', k3c.length === 2 && k3c.map(x => x.u).join() === 'https://blog.example.jp/1,https://other.example/3', k3c);
     const k4 = JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, ['https://shopping.example.jp/g'])), ['https://www.chemanalyst.com/1', 'https://chemanalyst.com/2', 'https://icis.com/3'], A));
     t('S4 지운 링크(text)에도 사이트 1개 규칙', k4.length === 2 && k4[0].u === 'https://www.chemanalyst.com/1' && k4[1].u === 'https://icis.com/3', k4);
     const many = ['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com'].map(d => 'https://' + d + '/p');
