@@ -88,5 +88,9 @@ t('U15 수정·삭제는 내 댓글에만', !/comment-delete-btn/.test(r1) && /c
   // 메뉴·연결
   t('U27 메뉴는 관리자에게만 켬(기본 숨김) · 화면 칸·새로고침 연결', /id="nav-reports"[^>]*style="display:none;"/.test(H) && (H.match(/getElementById\('nav-reports'\)/g) || []).length === 1 && /if \(session\.email === ADMIN_EMAIL\) \{\ndocument\.getElementById\('nav-settings'\)[^\n]*\ndocument\.getElementById\('nav-reports'\)/.test(H) && /<div id="reports-view" style="display:none;"><\/div>/.test(H) && /if \(view === 'reports'\) \{\nloadReportsPage/.test(H));
   t('U28 새 모양(CSS)은 모두 #reports-view 안(다른 화면에 영향 없음)', (() => { const c = H.slice(H.indexOf('/* 시황 리포트 [준비]'), H.indexOf('</style>', H.indexOf('/* 시황 리포트 [준비]'))).replace(/\/\*[\s\S]*?\*\//g, ''); return (c.match(/[^{}]+(?=\{)/g) || []).map((x) => x.trim()).filter((x) => x && !/^@media/.test(x)).every((x) => x.split(',').every((q) => /^\s*(#reports-view|\.rv-tag)/.test(q))); })());
+  // v1.19
+  t('U29 답장하려던 댓글이 지워졌는지: 답장이고 그 댓글이 묶음에 없을 때만', (() => { const f = ctx.rptParentGone_, g = { comments: [{ commentId: 'c1' }] }; return f({ parentId: 'c2' }, g) && !f({ parentId: 'c1' }, g) && !f({ parentId: '' }, { comments: [] }); })());
+  t('U30 첫 댓글: 준비=관리자·담당 본인, 공개=담당 본인만(5-1-3)', (() => { const i = H.indexOf('function rptCanStart_('), src = H.slice(i, H.indexOf('\n', i)); const c = { ADMIN_EMAIL: 'admin@x', session: null }; vm.createContext(c); vm.runInContext(src, c); const can = (em, nm, role, ready) => { c.session = { email: em, name: nm, role: role }; return !!c.rptCanStart_({ ready: ready }, { manager: '박도윤' }); };
+    return can('admin@x', '한지훈', '팀장', true) && !can('admin@x', '한지훈', '팀장', false) && can('p@x', '박도윤', '담당', false) && can('p@x', '박도윤', '담당', true) && !can('k@x', '김하늘', '담당', false) && !can('t@x', '이팀장', '팀장', true); })());
   console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();

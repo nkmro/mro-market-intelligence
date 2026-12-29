@@ -1282,7 +1282,7 @@ padding: 6px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
 #reports-view .t4x { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; background: #2a2452; color: #fff; border-radius: 0 0 12px 12px; padding: 7px 14px; margin: 0 0 12px; font-size: 12px; } #reports-view .t4x .l { font-size: 10.5px; opacity: .65; }
 #reports-view .t2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; margin: -6px 0 12px; background: #2a2350; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 12.5px; } #reports-view .t2 .n { font-weight: 700; font-size: 13.5px; } #reports-view .t2 .v { margin-left: auto; } #reports-view .t2 .v b { font-size: 15px; } #reports-view .t2 .w { color: #cfc9e6; white-space: nowrap; }
 #reports-view .t4-src { font-size: 11.5px; color: var(--text-muted); margin: -4px 0 10px; } #reports-view .t4-src a { color: var(--accent); font-weight: 700; text-decoration: none; }
-#reports-view .ai4 { font-size: 14px; line-height: 1.7; color: #2f2c40; margin: 4px 0 6px; }
+#reports-view .ai4 { overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; color: #2f2c40; margin: 4px 0 6px; }
 #reports-view .ai4-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 11.5px; } #reports-view .ai4-src em { font-style: normal; color: var(--text-muted); } #reports-view .ai4-src a { display: inline-flex; gap: 4px; max-width: 300px; background: #f4f2f8; border-radius: 6px; padding: 2px 8px; color: #55516a; text-decoration: none; } #reports-view .ai4-src a i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 #reports-view .rv-num { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: #7a5a0c; background: #fdf6e3; border: 1px solid #f0dfae; border-radius: 9px; padding: 7px 12px; margin: 4px 0 8px; }
 #reports-view .items-box { padding-bottom: 4px; } #reports-view .items-box-head .sub::before { content: '— '; } #reports-view .rv-none { padding: 14px 18px; font-size: 13px; color: var(--text-muted); }
@@ -1302,12 +1302,16 @@ padding: 6px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
 #reports-view .rv-cmp .ft { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); } #reports-view .rv-cmp .ft .x { margin-left: auto; border: 0; background: none; color: var(--text-muted); font-size: 13px; padding: 6px 8px; cursor: pointer; white-space: nowrap; } #reports-view .rv-cmp .ft .b { border: 0; background: var(--accent); color: #fff; font-weight: 700; border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; } #reports-view .rv-cmp .ft button:disabled { opacity: .5; cursor: default; }
 #reports-view .rv-err { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: #b3413a; background: #fdecea; border: 1px solid #f3c4be; border-radius: 8px; padding: 8px 12px; } #reports-view .rv-err button { margin-left: auto; flex: none; font-weight: 700; color: #b3413a; border: 1px solid #e3a9a2; background: #fff; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
 #reports-view .rv-lost { margin: 12px 16px; font-size: 12.5px; color: #7a5a0c; background: #fdf6e3; border: 1px solid #f0dfae; border-radius: 9px; padding: 10px 12px; } #reports-view .rv-lost textarea { margin: 6px 0; } #reports-view .rv-lost button { border: 1px solid #e3cf98; background: #fff; border-radius: 7px; padding: 4px 12px; cursor: pointer; }
-@media (max-width: 700px) {
-  #reports-view .rv-card { padding: 14px; } #reports-view .rv-top h2 { font-size: 18px; } #reports-view .rv-wk { margin-left: 0; font-size: 12px; }
-  #reports-view .rv-days { grid-template-columns: repeat(5, minmax(104px, 1fr)); overflow-x: auto; } #reports-view .rv-day .today { position: static; display: inline-block; margin-bottom: 3px; } #reports-view .rv-strip .sr { margin-left: 0; }
-  #reports-view .post-head .bot-name { display: none; } #reports-view .t4 { flex-wrap: wrap; }
+/* 창이 좁은 PC(왼쪽 메뉴 포함 1040px 이하)와 모바일: 시세 띠는 두 줄로, [오늘]은 날짜 위로 */
+@media (max-width: 1040px) {
+  #reports-view .rv-day .today { position: static; display: inline-block; margin-bottom: 3px; } #reports-view .t4 { flex-wrap: wrap; }
   #reports-view .t4 .mn { width: 100%; max-width: none; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px 8px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.10); } #reports-view .t4 .mn small, #reports-view .t4 .mn em { margin: 0; } #reports-view .t4 .pill { align-self: center; }
   #reports-view .t4 .it { padding: 7px 10px; flex: 1 1 22%; } #reports-view .t4 .it.now { flex: 1 1 100%; border-left: 0; border-bottom: 1px solid rgba(255,255,255,.10); flex-direction: row; align-items: center; justify-content: space-between; text-align: right; } #reports-view .t4 .it:nth-child(3) { border-left: 0; } #reports-view .t4 .sp { width: 100%; margin: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.10); flex-direction: row; align-items: center; gap: 10px; }
+}
+@media (max-width: 700px) {
+  #reports-view .rv-card { padding: 14px; } #reports-view .rv-top h2 { font-size: 18px; } #reports-view .rv-wk { margin-left: 0; font-size: 12px; }
+  #reports-view .rv-days { grid-template-columns: repeat(5, minmax(104px, 1fr)); overflow-x: auto; } #reports-view .rv-strip .sr { margin-left: 0; }
+  #reports-view .post-head .bot-name { display: none; }
   #reports-view .ai4-src a { max-width: 100%; box-sizing: border-box; } #reports-view .items-box-head { display: block; } #reports-view .items-box-head .sub { display: block; margin-top: 2px; color: #5a3d8a; font-weight: 600; } #reports-view .items-box-head .sub::before { content: ''; }
   #reports-view .f1 { padding: 10px 12px; row-gap: 8px; } #reports-view .f1 .fbm { width: 100%; } #reports-view .f1 { gap: 8px 5px; } #reports-view .chip { padding: 5px 6px; font-size: 12.5px; } #reports-view .chip em { font-size: 10.5px; margin-right: 2px; } #reports-view .chip i { font-size: 11px; margin-left: 3px; } #reports-view .rv-pop { margin: 10px 10px 0; }
   #reports-view .g-grp { margin: 12px 10px; } #reports-view .g-row { padding: 11px 12px 12px; } #reports-view .g-its { margin-left: 0; margin-top: 6px; } #reports-view .g-hint, #reports-view .g-start { margin-left: 0; } #reports-view .g-thread, #reports-view .rv-cmp { margin: 10px; } #reports-view .g-thread .comment-item { margin-left: 0 !important; } #reports-view .g-thread .comment-item + .comment-item { margin-left: 18px !important; } #reports-view .rv-cmp .ft, #reports-view .rv-err { flex-wrap: wrap; }
@@ -4003,7 +4007,8 @@ function rptCard_(post) {
 const gs = rptGroups_(post), done = gs.filter(function (g) { return g.ok; }).length, id = post.id, c = rpt_.cmp;
 const refs = (post.refs || []).length ? `<div class="ai4-src"><em>요약 근거</em>${post.refs.map(function (r) { const t = String(r.t).replace(/^www\./, ''); return `<a href="${escapeHtml(r.u)}" target="_blank" rel="noopener" title="${escapeHtml(t)}"><i>${escapeHtml(t)}</i> ↗</a>`; }).join('')}</div>` : '';
 // 새로고침 뒤 담당 묶음이 사라졌으면 쓰던 글만 남겨 보여 준다(복사용)
-const lost = c && c.postId === id && !gs.some(function (g) { return g.manager === c.manager; }) ? `<div class="rv-lost">${escapeHtml(c.manager)} 담당의 품목이 이 리포트에서 빠졌어요. 쓰던 글입니다. 필요하면 복사해 두세요.<textarea readonly>${escapeHtml(c.text)}</textarea><button type="button" onclick="rptCmpClose_()">닫기</button></div>` : '';
+const cg = c && c.postId === id ? gs.find(function (g) { return g.manager === c.manager; }) : null, gone = !!cg && rptParentGone_(c, cg);
+const lost = c && c.postId === id && c.text.trim() && (!cg || gone) ? `<div class="rv-lost">${gone ? '답장하려던 댓글이 지워졌어요.' : escapeHtml(c.manager) + ' 담당의 품목이 이 리포트에서 빠졌어요.'} 쓰던 글입니다. 필요하면 복사해 두세요.<textarea readonly>${escapeHtml(c.text)}</textarea><button type="button" onclick="rptCmpClose_()">닫기</button></div>` : '';
 return `<div class="post-card" id="post-${id}"><div class="post-head"><div class="bot-icon"><img src="bot-icon.png" alt=""></div><span class="material-badge">${escapeHtml(post.materialName || '')}</span><div class="bot-name">AI 시황봇</div><span class="post-time">${rptTime_(post.createdAt)}</span></div>
 ${rptTicker_(post)}<div class="post-title">${escapeHtml(post.title || '')}</div>
 <button type="button" class="report-prompt-btn" id="report-prompt-btn-${id}" data-default="📝 AI 보고서 프롬프트 생성" onclick="rptPrompt_('${id}')"${generatingReportPromptFor_.has(id) ? ' disabled' : ''}>${generatingReportPromptFor_.has(id) ? '프롬프트 생성 중...' : '📝 AI 보고서 프롬프트 생성'}</button><div class="report-prompt-panel" id="report-prompt-panel-${id}" style="display:none;"></div>
@@ -4020,8 +4025,10 @@ g.items.push(it);
 });
 return out;
 }
+// 답장하려던 댓글이 지워졌는지(내가 지웠거나 새로고침 사이에 지워짐) — 답장 칸이 붙을 자리가 없으므로 [첫 댓글] 버튼을 다시 보이고 쓰던 글은 위 상자로
+function rptParentGone_(c, g) { return !!c.parentId && !g.comments.some(function (x) { return x.commentId === c.parentId; }); }
 function rptGroup_(post, g) {
-const c = rpt_.cmp && rpt_.cmp.postId === post.id && rpt_.cmp.manager === g.manager ? rpt_.cmp : null, mine = g.manager === String(session.name || '').trim();
+const c = rpt_.cmp && rpt_.cmp.postId === post.id && rpt_.cmp.manager === g.manager && !rptParentGone_(rpt_.cmp, g) ? rpt_.cmp : null, mine = g.manager === String(session.name || '').trim();
 const its = g.items.map(function (it) { return `<div class="it"><span class="cu">${escapeHtml(it.customer || '')}</span><span>${escapeHtml(it.itemName || '')}</span>${g.ok ? '<span class="ok">✓</span>' : ''}</div>`; }).join('');
 let hint = '';
 if (!g.ok && g.comments.length) hint = `<div class="g-hint">${escapeHtml(g.manager)} 담당 댓글 전이에요 (관리자 댓글로는 ✓가 되지 않습니다)</div>`;
@@ -5750,11 +5757,11 @@ function perfInRender_() {
   const dis = closed || perfIn_.busy ? 'disabled' : '';
   const inp = function (key, f, v, ok) {
     const pasted = perfIn_.pasted[key + '|' + f] ? ' pasted' : '';
-    return `<input class="pf-in${pasted}${f === 'heads' ? '' : ' in-k'}" inputmode="numeric" data-k="${escapeHtml(key)}" data-f="${f}" value="${escapeHtml(v)}" ${dis} ${ok === false ? 'disabled' : ''} oninput="perfInEdit_(this, event)" oncompositionstart="perfIn_.composing = true" oncompositionend="perfInCompEnd_(this)" onpaste="perfInPaste_(event, this)">`;
+    return `<input class="pf-in${pasted}${f === 'heads' ? '' : ' in-k'}" inputmode="numeric" data-k="${escapeHtml(key)}" data-f="${f}" value="${escapeHtml(v)}" ${dis} ${ok === false ? 'disabled' : ''} oninput="perfInEdit_(this, event)" onpaste="perfInPaste_(event, this)">`;
   };
   // 비고: 마감한 달에도 고칠 수 있다(숫자만 잠김). 개인 팀에서 근무를 끈 줄은 비고도 끔
   const noteInp = function (key, v, ok) {
-    return `<input class="pf-in pf-note" maxlength="200" placeholder="(선택)" aria-label="비고" data-k="${escapeHtml(key)}" data-f="note" value="${escapeHtml(v)}" ${perfIn_.busy || ok === false ? 'disabled' : ''} oninput="perfInEdit_(this, event)" oncompositionstart="perfIn_.composing = true" oncompositionend="perfInCompEnd_(this)">`;
+    return `<input class="pf-in pf-note" maxlength="200" placeholder="(선택)" aria-label="비고" data-k="${escapeHtml(key)}" data-f="note" value="${escapeHtml(v)}" ${perfIn_.busy || ok === false ? 'disabled' : ''} oninput="perfInEdit_(this, event)">`;
   };
   const rowsHtml = (r.rows || []).map(function (row) {
     const v = perfIn_.vals[row.key];
@@ -5808,7 +5815,7 @@ function perfInSet_(key, f, v) { if (key === '__cost') perfIn_.cost = v; else pe
 function perfInEdit_(el, ev) {
   perfInSet_(el.dataset.k, el.dataset.f, el.dataset.f === 'note' ? el.value : el.value.trim()); // 비고는 입력 중 띄어쓰기가 지워지지 않게 그대로(저장할 때 앞뒤 공백 정리)
   // 2026-12-24 재홍님: 한글 조합 중(ㄱ→기→김)에 표를 다시 그리면 칸이 새로 만들어져 조합이 끊김("ㄱㅣㅁ") → 조합 중엔 값만 기억하고, 조합이 끝나면(perfInCompEnd_) 아래를 실행
-  if ((ev && ev.isComposing) || perfIn_.composing) return;
+  if ((ev && ev.isComposing) || perfIn_.composing) { perfInBtnSync_(); return; }
   delete perfIn_.pasted[el.dataset.k + '|' + el.dataset.f];
   el.classList.remove('pasted');
   perfIn_.msg = null; perfIn_.leaveOk = false; perfIn_.leaveMonthOk = false;
@@ -5820,7 +5827,19 @@ function perfInCompEnd_(el) {
   perfIn_.composing = false;
   perfInSet_(el.dataset.k, el.dataset.f, el.dataset.f === 'note' ? el.value : el.value.trim());
   clearTimeout(perfIn_.compTimer); // 끝이 여러 번 와도 다시 그리기는 1번
-  perfIn_.compTimer = setTimeout(function () { perfIn_.compTimer = null; if (!perfIn_.composing && document.body.contains(el)) perfInEdit_(el); }, 0);
+  perfIn_.compTimer = setTimeout(function () { perfIn_.compTimer = null; if (!perfIn_ || perfIn_.composing || !document.body.contains(el)) return; if (document.activeElement === el) perfInEdit_(el); else perfInBtnSync_(); }, 0);
+}
+// 2026-12-29 조합 시작·끝은 태그에 직접 쓰는 방식(oncompositionstart="…")이 브라우저에서 동작하지 않아(한글만 치면 [저장]이 안 켜짐) 화면 틀에 한 번만 붙인다
+function perfInIsCell_(el) { return !!perfIn_ && !!el.closest && !!el.closest('#pf-lead-body') && el.classList.contains('pf-in') && !!el.dataset.k; }
+document.getElementById('perf-view').addEventListener('compositionstart', function (e) { if (perfInIsCell_(e.target)) perfIn_.composing = true; });
+document.getElementById('perf-view').addEventListener('compositionend', function (e) { if (perfInIsCell_(e.target)) perfInCompEnd_(e.target); });
+// 표를 다시 그리지 않고 버튼만 맞춘다: 조합 중(글자 끊김 방지) · 칸을 벗어나며 조합이 끝날 때([저장]을 누르는 순간 버튼이 새로 만들어지면 그 클릭이 사라짐)
+function perfInBtnSync_() {
+  const box = document.querySelector('#pf-lead-body .pf-btns'); if (!box) return;
+  const dirty = perfInDirty_(), save = box.querySelector('[onclick="perfInSave_()"]'), close = box.querySelector('[onclick="perfInClose_()"]');
+  perfIn_.leaveOk = false; perfIn_.leaveMonthOk = false;
+  if (save) save.disabled = perfIn_.busy || !dirty;
+  if (close && dirty) close.disabled = true;
 }
 // 상태줄·버튼(저장하지 않은 값·마감 가능 여부)을 맞추려고 다시 그린다 — 다시 그리면 커서가 사라지므로 같은 칸·같은 위치로 돌려놓는다
 function perfInRefreshButtons_() {

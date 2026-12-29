@@ -6,13 +6,14 @@ const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), '
 const grab = (name) => { const i = H.indexOf('function ' + name + '('); const j = H.indexOf('\n}\n', i); return H.slice(i, j + 2); };
 let renders = 0; const timers = [];
 const ctx = { perfIn_: { vals: { '양산': { note: '', sales: '' } }, pasted: { '양산|note': true }, msg: { text: 'x' }, leaveOk: true, leaveMonthOk: true },
-  setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { if (id) timers[id - 1] = () => {}; }, document: { body: { contains: () => true } } };
+  setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: (id) => { if (id) timers[id - 1] = () => {}; }, document: { body: { contains: () => true }, activeElement: null } };
 vm.createContext(ctx);
 ['perfInSet_', 'perfInEdit_', 'perfInCompEnd_'].forEach((f) => vm.runInContext(grab(f), ctx));
-ctx.perfInRefreshButtons_ = () => { renders++; };
+ctx.perfInRefreshButtons_ = () => { renders++; }; let syncs = 0; ctx.perfInBtnSync_ = () => { syncs++; };
 const flush = () => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); }; // 브라우저: 한 키 처리가 끝난 뒤 실행
 const note = { dataset: { k: '양산', f: 'note' }, value: '', classList: { remove() {} } };
-const start = () => { vm.runInContext('perfIn_.composing = true', ctx); }; // 칸의 oncompositionstart와 같은 코드
+ctx.document.activeElement = note;
+const start = () => { vm.runInContext('perfIn_.composing = true', ctx); }; // 화면 틀(#perf-view)의 compositionstart와 같은 코드
 const type = (v) => { note.value = v; ctx.perfInEdit_(note, { isComposing: true }); };
 const end = () => ctx.perfInCompEnd_(note);
 // "김도윤": 김 조합 → (끝·다음 시작이 한 키 안에서) 도 → 윤 → 끝
@@ -22,6 +23,7 @@ t('M2 조합 중에도 값은 기억(저장 버튼이 쓸 값)', ctx.perfIn_.val
 note.value = '김'; ctx.perfInEdit_(note, { isComposing: false });
 t('M2b 조합 시작~끝 사이 입력은 isComposing 값이 없어도(브라우저마다 다름) 다시 그리지 않음', renders === 0, renders);
 end(); start(); type('김ㄷ'); flush();
+t('M2c 조합 중에도 [저장] 버튼은 맞춘다(한글만 쳐도 켜짐)', syncs === 5, syncs);
 t('M3 한 글자 끝나고 바로 다음 글자 조합이 시작되면 다시 그리지 않음(김→도 사이 끊김 방지)', renders === 0, renders);
 type('김도'); end(); start(); flush(); type('김도ㅇ'); type('김도윤'); end(); flush();
 t('M4 더 칠 글자가 없으면(마지막 조합 끝) 딱 1번 다시 그림', renders === 1, renders);
@@ -36,6 +38,9 @@ t('M7b 조합 끝 이벤트가 겹쳐 와도 다시 그리기는 1번', renders 
 ctx.document.body.contains = () => false; start(); type('가'); end(); flush();
 t('M8 조합이 끝나기 전에 칸이 사라졌으면(달 바꿈 등) 다시 그리지 않음', renders === 4, renders);
 const inputs = (H.match(/<input class="pf-in[^`]*?>`/g) || []).filter((x) => x.indexOf('perfInEdit_') > 0); // 실적 입력 칸만(주간 실적 등 다른 pf-in 칸 제외)
-t('M9 실적 입력 칸 2종(숫자·비고) 모두 oninput에 event + compositionstart·end', inputs.length === 2 && inputs.every((x) => x.indexOf('oninput="perfInEdit_(this, event)"') > 0 && x.indexOf('oncompositionstart="perfIn_.composing = true"') > 0 && x.indexOf('oncompositionend="perfInCompEnd_(this)"') > 0), inputs.length);
+t('M9 실적 입력 칸 2종 모두 oninput에 event · 동작하지 않는 태그 속성(oncomposition…=)은 feed.html 어디에도 없음', inputs.length === 2 && inputs.every((x) => x.indexOf('oninput="perfInEdit_(this, event)"') > 0) && !/<[^>]*\soncomposition(start|end)=/.test(H), inputs.length);
+t('M9b 조합 시작·끝은 #perf-view에 1번씩 붙임', (H.match(/getElementById\('perf-view'\)\.addEventListener\('composition(start|end)'/g) || []).length === 2);
+ctx.document.body.contains = () => true; ctx.document.activeElement = null; { const r0 = renders, s0 = syncs; end(); flush();
+t('M11 칸을 벗어나며 조합이 끝나면 표를 다시 그리지 않고 버튼만(누르던 [저장] 클릭이 사라지지 않게)', renders === r0 && syncs === s0 + 1, [renders - r0, syncs - s0]); }
 t('M10 다른 곳에 옛 호출 oninput="perfInEdit_(this)" 없음', !/oninput="perfInEdit_\(this\)"/.test(H));
 console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
