@@ -300,8 +300,8 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('K5 검색 주소가 있으면 지운 링크는 안 씀', k5.length === 1 && k5[0].u === 'https://src.com/9', k5);
     t('K6 링크도 근거도 없으면 K = [] (예전 그대로)', R.citationsK(R.readResponses(resp(ANS, [], 2)), R.parseAnswer(ANS).strippedUrls) === '[]');
     t('K7 기존 호출(두 번째 값 없이)은 예전과 같은 결과', R.citationsK(R.readResponses(resp(ANS, [], 2, ['https://src.com/9']))) === JSON.stringify([{ t: 'src.com', u: 'https://src.com/9' }]));
-    t('K8 근거 출처 표시: citation / search / text / none', R.kSource(R.readResponses(resp(ANS, [cite('https://a.com')], 1)), []) === 'citation' && R.kSource(R.readResponses(resp(ANS, [], 1, ['https://b.com'])), []) === 'search'
-      && R.kSource(R.readResponses(resp(ANS, [], 1)), ['https://c.com']) === 'text' && R.kSource(R.readResponses(resp(ANS, [], 1)), []) === 'none');
+    t('K8 근거 출처 표시: citation / search / text / none', R.kSource(R.readResponses(resp(ANS, [cite('https://a.com/1')], 1)), []) === 'citation' && R.kSource(R.readResponses(resp(ANS, [], 1, ['https://b.com/1'])), []) === 'search'
+      && R.kSource(R.readResponses(resp(ANS, [], 1)), ['https://c.com/1']) === 'text' && R.kSource(R.readResponses(resp(ANS, [], 1)), []) === 'none');
     const st = [{ name: '염산', item: 'Hydrochloric acid', id: '1234', value: 486, unit: '위안/톤', date: '2026-12-23', w1: 2, m1: null, m3: null }];
     const mk = await R.makeText({ postName: '염산' }, st, { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now,
       callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(LNK, [], 3), tokens: 10 }) });
@@ -352,6 +352,26 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     const many = ['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com'].map(d => 'https://' + d + '/p');
     t('S5 사이트가 6곳이면 최대 5개(K_MAX 그대로)', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, many)))).length === 5);
     t('S6 목록 없이 부른 예전 호출도 같은 사이트 1개(www만 뺀 이름 기준)', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, ['https://www.x.com/1', 'https://x.com/2', 'https://y.com/3'])))).length === 2);
+  }
+
+  // 2026-12-29 5-가-3: 사이트 첫 화면 주소는 K열에 안 씀(첫 화면 빼기 → 사이트 1개 → 최대 5개)
+  {
+    const A = R.allowList({}).list;
+    const us = function (cites, urls, extra) { return JSON.parse(R.citationsK(R.readResponses(resp(ANS, cites, 2, urls)), extra || [], A)).map(x => x.u); };
+    const src = function (cites, urls, extra) { return R.kSource(R.readResponses(resp(ANS, cites, 2, urls)), extra || [], A); };
+    const H = 'https://www.sunsirs.com/', A1 = 'https://www.sunsirs.com/uk/article-1.html', A2 = 'https://www.sunsirs.com/uk/article-2.html', P = 'https://www.procurementresource.com/resource-center/toluene-price-trends';
+    const homes = ['https://www.sunsirs.com', H, 'http://sunsirs.com/#news', 'https://www.sunsirs.com/en/', 'https://www.sunsirs.com/uk', 'https://x.com/zh-cn/', 'https://x.com/index.html', 'https://x.com/en/index.php', 'https://x.com/?utm_source=openai'];
+    const pages = [A1, P, 'https://x.com/?p=123', 'https://x.com/en/news', 'https://x.com/commodity/toluene', 'https://x.com/news', 'https://x.com/pp', 'https://x.com/news/index.html', 'https://tradingeconomics.com/commodity/naphtha?utm_source=openai'];
+    t('H1 첫 화면으로 보는 주소(비었음·/·#·언어·지역·첫 파일·광고 꼬리표)', homes.every(R.isHome_), homes.filter(u => !R.isHome_(u)));
+    t('H2 첫 화면이 아닌 주소(기사·?p=123·/en/news·/pp·/news/index.html)', !pages.some(R.isHome_), pages.filter(R.isHome_));
+    t('H3 첫 화면만 → K []·근거 출처 none', us([], [H]).length === 0 && src([], [H]) === 'none');
+    t('H4 첫 화면 + 기사 → 기사(첫 화면이 먼저 나와도)', us([], [H, A1]).join() === A1);
+    t('H5 첫 화면 + 기사 + 기사 → 처음 기사 1개', us([], [H, A1, A2]).join() === A1);
+    t('H6 여러 사이트가 모두 첫 화면 → K []', us([], [H, 'https://www.icis.com/', 'https://www.chemanalyst.com/en/']).length === 0);
+    t('H7 (12/29 톨루엔 모양) 기사 1곳 + sunsirs 첫 화면 → 기사 1개만', us([], [P, H]).join() === P);
+    t('H8 url_citation도 첫 화면은 뺌 · 첫 화면뿐이면 검색 주소로', us([cite(H, 'SunSirs'), cite(A1, '기사')], [P]).join() === A1 && us([cite(H, 'SunSirs')], [P]).join() === P && src([cite(H, 'SunSirs')], [P]) === 'search');
+    t('H9 검색 주소가 첫 화면뿐이면 지운 링크로 · 지운 링크도 첫 화면은 뺌', us([], [H], [P]).join() === P && src([], [H], [P]) === 'text' && us([], [H], ['https://icis.com/']).length === 0);
+    t('H10 첫 화면 5개가 앞에 있어도 최대 5개를 기사로 채움', us([], ['icis.com', 'lme.com', 'ptonline.com', 'chemanalyst.com', 'sunsirs.com'].map(d => 'https://' + d + '/').concat(['icis.com', 'lme.com', 'ptonline.com', 'chemanalyst.com', 'sunsirs.com', 'mysteel.net'].map(d => 'https://' + d + '/a/1'))).length === 5);
   }
 
   // 2026-12-23 첫 실제 실행 대응: summary 안 출처 링크 제거

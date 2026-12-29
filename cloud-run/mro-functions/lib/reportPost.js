@@ -256,22 +256,39 @@ function allowedUrls_(urls, allow) {
   return allow ? (urls || []).filter(function (u) { return isAllowed_(u, allow); }) : (urls || []);
 }
 
+// 2026-12-29 5-가-3(재홍님 확정): 사이트 첫 화면 주소인지 — 눌러도 기사가 안 열려 K열 근거로 쓰지 않음.
+// 첫 화면 = 주소 뒤가 비었거나 '/', 언어·지역 첫 화면('/en/', '/uk', '/zh-cn/'), 'index.html' 같은 첫 파일. '#…'·광고 꼬리표(utm_ 등)는 무시.
+// '/?p=123'처럼 물음표 뒤에 값이 있으면 기사일 수 있어 첫 화면으로 보지 않음.
+const HOME_LANG = /^(en|eng|english|ko|kr|kor|korean|cn|zh|chs|chinese|ja|jp|us|uk|gb|eu|de|fr|es|global|international|[a-z]{2}[-_][a-z]{2})$/;
+const HOME_FILE = /^(index|default|home|main)(\.(html?|php|aspx?|jsp|do))?$/;
+function isHome_(u) {
+  const m = String(u || '').trim().match(/^https?:\/\/[^/?#]+([^?#]*)(\?[^#]*)?/i); if (!m) return false;
+  const q = (m[2] || '').slice(1).split('&').filter(function (x) { return x && !/^(utm_[a-z]+|gclid|fbclid)=/i.test(x); });
+  if (q.length) return false;
+  const seg = m[1].toLowerCase().split('/').filter(Boolean);
+  if (seg.length && HOME_FILE.test(seg[seg.length - 1])) seg.pop();
+  return seg.length === 0 || (seg.length === 1 && HOME_LANG.test(seg[0]));
+}
+function noHome_(urls) { return (urls || []).filter(function (u) { return !isHome_(u); }); }
+
 // K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름),
 // 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
 // 지운 링크는 AI가 쓴 주소라 실제 출처라는 보장은 없다 — 근거가 하나도 없을 때만 쓰고, 화면은 그대로 근거 칩으로 보여 줌.
 // allow(사이트 목록 배열)가 있으면 검색 주소·지운 링크는 목록에 있는 것만 센다(2026-12-24 다안). url_citation은 거르지 않음.
 // 2026-12-24 나안(재홍님 확정): 검색 주소·지운 링크는 같은 사이트 1개만(처음 나온 페이지).
 // 2026-12-25 재홍님 결정(①): url_citation도 같은 사이트 1개만(12/25 펄프 sunsirs 2개 → 1개). url_citation은 화이트리스트로는 계속 안 거름(목록 밖 사이트도 그대로).
+// 2026-12-29 5-가-3: 순서 = 첫 화면 빼기 → 같은 사이트 1개 → 최대 5개. 세 종류(①②③) 모두. 한 종류가 첫 화면뿐이면 다음 종류로 넘어감.
+function citesNoHome_(read) { return (read.citations || []).filter(function (c) { return !isHome_(c.u); }); }
 function kSource(read, extraUrls, allow) {
-  if (read.citations && read.citations.length) return 'citation';
-  if (allowedUrls_(read.sourceUrls, allow).length) return 'search';
-  if (allowedUrls_(extraUrls, allow).length) return 'text';
+  if (citesNoHome_(read).length) return 'citation';
+  if (noHome_(allowedUrls_(read.sourceUrls, allow)).length) return 'search';
+  if (noHome_(allowedUrls_(extraUrls, allow)).length) return 'text';
   return 'none';
 }
 function citationsK(read, extraUrls, allow) {
   const from = kSource(read, extraUrls, allow);
-  const list = from === 'citation' ? read.citations
-    : (from === 'search' ? allowedUrls_(read.sourceUrls, allow) : (from === 'text' ? allowedUrls_(extraUrls, allow) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
+  const list = from === 'citation' ? citesNoHome_(read)
+    : (from === 'search' ? noHome_(allowedUrls_(read.sourceUrls, allow)) : (from === 'text' ? noHome_(allowedUrls_(extraUrls, allow)) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
   const seen = {}, seenSite = {}, out = [];
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
@@ -390,7 +407,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
