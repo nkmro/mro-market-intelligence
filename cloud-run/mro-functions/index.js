@@ -1451,6 +1451,7 @@ const ADMIN_EMAIL = 'jhjoo@nkmro.com';
 const SHEET_CUSTOMER_NAME = '고객사마스터'; // 고객사마스터
 const CUSTOMER_DATA_RANGE = encodeURIComponent(SHEET_CUSTOMER_NAME + '!A2:C');
 const ITEMS_BATCH_RANGES = [POLL_USER_RANGE, POLL_ITEM_RANGE, POLL_SETTINGS_RANGE];
+const ITEMS_RAW_RANGES = [encodeURIComponent('원자재마스터!A2:I'), encodeURIComponent('시황-출처!A2:M')]; // 6단계: 관리자가 볼 때만 같은 요청에 붙여 읽음
 
 // Code.gs handleGetItems_(3455~3487행) 포팅. [패리티 주의] 첫 번째 필터(!isAdmin일 때 팀
 // 불일치 행 제외)와 두 번째 필터(역할별 재필터링 — 담당은 무조건, 팀장은 팀장_열람범위 설정이
@@ -1483,7 +1484,8 @@ exports.getItemsTest = async (req, res) => {
 
     const u0 = Date.now();
     const client = await getSheetsClient();
-    const valueRanges = await batchGetValues(client, SPREADSHEET_ID, ITEMS_BATCH_RANGES, { unformatted: true });
+    const withRaw = isAdminViewer_({ email: email }); // 6단계: 기초 원료는 8단계 공개 전까지 관리자에게만
+    const valueRanges = await batchGetValues(client, SPREADSHEET_ID, withRaw ? ITEMS_BATCH_RANGES.concat(ITEMS_RAW_RANGES) : ITEMS_BATCH_RANGES, { unformatted: true });
     timings.sheetMs = Date.now() - u0;
 
     const allUsers = rowsToUsers((valueRanges[0] && valueRanges[0].values) || []);
@@ -1529,7 +1531,9 @@ exports.getItemsTest = async (req, res) => {
     }
 
     const serverMs = Date.now() - t0;
-    res.status(200).json({ ok: true, serverMs, timings, items: resultItems });
+    const out = { ok: true, serverMs, timings, items: resultItems };
+    if (withRaw) out.rawInfo = baseMaterial.itemRawInfo((valueRanges[3] && valueRanges[3].values) || [], (valueRanges[4] && valueRanges[4].values) || []);
+    res.status(200).json(out);
   } catch (err) {
     const serverMs = Date.now() - t0;
     res.status(500).json({ ok: false, serverMs, error: String((err && err.message) || err) });

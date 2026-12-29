@@ -94,10 +94,26 @@ function baseWriteValues(parsed) {
   return [parsed.bases.join(', '), parsed.family, parsed.status];
 }
 
+// 2026-12-29 시황 리포트 6단계: 품목 관리 화면용. 원자재마스터 A2:I + 「시황-출처」 A2:M → { 원자재명: { bases:[{name, source}], none } }
+//  - bases = F열 앞에서 2개(순위 순서), source = 「시황-출처」 사용=Y 줄의 1순위 출처(C열) · none = F가 비고 H가 "해당 없음"
+//  - F가 비고 none도 아니면(빈칸·AI 실패) 화면은 "기초 원료 미지정". 같은 원자재명이 두 줄이면 첫 줄(feedEngine.rawMaterialLinkMap과 같은 규칙)
+function itemRawInfo(rawRows, srcRows) {
+  const src = {}, out = {};
+  (srcRows || []).forEach(function (r) { r = r || []; const n = text_(r[0]); if (n && text_(r[12]).toUpperCase() === 'Y' && !src[n]) src[n] = text_(r[2]); });
+  (rawRows || []).forEach(function (r) {
+    r = r || [];
+    const name = text_(r[1]);
+    if (!name || out[name]) return;
+    const bases = text_(r[5]).split(',').map(text_).filter(Boolean).slice(0, 2);
+    out[name] = { bases: bases.map(function (b) { return { name: b, source: src[b] || '' }; }), none: !bases.length && text_(r[7]) === BASE_STATUS.NONE };
+  });
+  return out;
+}
+
 function baseFailDocId(dateStr, code) { return dateStr + '_' + text_(code); }
 function baseFailKey(row) { return text_(row.code); }
 
 module.exports = {
   BASE_HEAD, BASE_FAMILIES, BASE_STATUS, BASE_FAIL_COLLECTION, BASE_MIN_START_MS, BASE_WRITE_RESERVE_MS,
-  baseCandidates, pickBaseTargets, isBaseTargetStatus, basePrompt, parseBaseAnswer, baseWriteValues, baseFailDocId, baseFailKey
+  baseCandidates, pickBaseTargets, isBaseTargetStatus, basePrompt, parseBaseAnswer, baseWriteValues, baseFailDocId, baseFailKey, itemRawInfo
 };
