@@ -1249,6 +1249,69 @@ padding: 6px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
     padding: 16px 18px; font-size: 13px; color: var(--text-muted);
   }
   .mro-loading-inline .mro-spinner { width: 15px; height: 15px; border-width: 2px; }
+
+/* 시황 리포트 [준비] (5-나 2026-12-29, 시안 5나_시안_*). 다른 화면에 영향 없게 모두 #reports-view 안에서만 */
+.rv-tag { margin-left: 6px; font-size: 10px; font-weight: 800; color: #fff; background: #7c5aa8; border-radius: 4px; padding: 1px 6px; }
+#reports-view button { font-family: inherit; }
+#reports-view .rv-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+#reports-view .rv-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#reports-view .rv-top h2 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+#reports-view .rv-prep { font-size: 11px; font-weight: 800; color: #fff; background: #7c5aa8; border-radius: 5px; padding: 2px 7px; }
+#reports-view .rv-wk { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 9px; padding: 3px 4px; font-size: 13px; font-weight: 700; background: #fff; white-space: nowrap; }
+#reports-view .rv-wk button { border: 0; background: none; color: #5a3d8a; font-size: 12px; padding: 5px 8px; cursor: pointer; } #reports-view .rv-wk button:disabled { color: #cfcbd9; cursor: default; }
+#reports-view .rv-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+#reports-view .rv-day { display: block; text-align: left; border: 1px solid var(--border); border-radius: 11px; padding: 9px 11px; background: #fff; position: relative; color: var(--text); cursor: pointer; }
+#reports-view .rv-day > span { display: block; } #reports-view .rv-day .w { font-size: 11.5px; color: var(--text-muted); font-weight: 700; } #reports-view .rv-day .n { font-size: 14px; font-weight: 800; margin-top: 2px; } #reports-view .rv-day .s { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+#reports-view .rv-day .s b { color: #5a3d8a; } #reports-view .rv-day.on { border-color: #7c5aa8; background: #f6f2fd; box-shadow: inset 0 -3px 0 #7c5aa8; } #reports-view .rv-day.on .n { color: var(--accent); } #reports-view .rv-day.later { opacity: .55; }
+#reports-view .rv-day .today { position: absolute; top: 8px; right: 9px; font-size: 10px; font-weight: 800; color: #fff; background: #e0533d; border-radius: 4px; padding: 0 5px; }
+#reports-view .rv-strip { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 14px; margin-top: 12px; font-size: 12.5px; }
+#reports-view .rv-strip .lb { font-size: 12px; font-weight: 800; color: var(--accent); } #reports-view .rv-strip .it { white-space: nowrap; } #reports-view .rv-strip .it b { margin-right: 5px; } #reports-view .rv-strip .sr { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+#reports-view .up { color: #c0392b; } #reports-view .dn { color: #1f5fbf; } #reports-view .fl { color: #6b6880; }
+#reports-view .feed-loading, #reports-view .feed-empty { margin-top: 16px; }
+#reports-view .rv-errbox { margin-top: 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: #b3413a; background: #fdecea; border: 1px solid #f3c4be; border-radius: 10px; padding: 10px 14px; } #reports-view .rv-errbox button { margin-left: auto; white-space: nowrap; border: 1px solid #e3a9a2; background: #fff; color: #b3413a; font-weight: 700; border-radius: 7px; padding: 5px 11px; cursor: pointer; }
+#reports-view .post-card { margin-top: 16px; } #reports-view .material-badge { white-space: nowrap; }
+#reports-view .t4 { display: flex; align-items: stretch; background: #1d1840; color: #fff; border-radius: 12px; overflow: hidden; margin: 2px 0 12px; } #reports-view .t4.old { background: #3a3650; } #reports-view .t4.hasx { border-radius: 12px 12px 0 0; margin-bottom: 0; }
+#reports-view .t4 .mn { padding: 9px 14px; display: flex; flex-direction: column; justify-content: center; min-width: 140px; max-width: 220px; }
+#reports-view .t4 .mn b { font-size: 17px; font-weight: 800; } #reports-view .t4 .mn small { font-size: 10.5px; opacity: .7; margin: 1px 0 5px; } #reports-view .t4 .mn em { font-style: normal; font-size: 10px; opacity: .6; margin-top: 3px; }
+#reports-view .t4 .pill { align-self: flex-start; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 8px; white-space: nowrap; background: #77738a; } #reports-view .t4 .pill.cn { background: #e0533d; } #reports-view .t4 .pill.kr { background: #2f6fd6; }
+#reports-view .t4 .it { padding: 8px 14px; border-left: 1px solid rgba(255,255,255,.10); white-space: nowrap; display: flex; flex-direction: column; justify-content: center; text-align: right; }
+#reports-view .t4 .it > small { opacity: .7; font-size: 10.5px; } #reports-view .t4 .it b { font-size: 15px; font-variant-numeric: tabular-nums; } #reports-view .t4 .it.now { text-align: left; } #reports-view .t4 .it.now b { font-size: 18px; } #reports-view .t4 .it b small { font-size: 11px; font-weight: 500; opacity: .7; margin-left: 3px; } #reports-view .t4 .it .sub { opacity: .6; font-size: 10px; margin-top: 1px; }
+#reports-view .t4 .it.more { cursor: pointer; } #reports-view .t4 .it.more > small::after { content: ' ▸'; color: #ffd27a; } #reports-view .t4 .it.more.open > small::after { content: ' ◂'; }
+#reports-view .t4 .sp { padding: 6px 12px; border-left: 1px solid rgba(255,255,255,.10); display: flex; flex-direction: column; justify-content: center; margin-left: auto; } #reports-view .t4 .sp small { font-size: 10px; opacity: .6; }
+#reports-view .t4 .up, #reports-view .t4x .up, #reports-view .t2 .up { color: #ff8a7a; } #reports-view .t4 .dn, #reports-view .t4x .dn, #reports-view .t2 .dn { color: #7fb0ff; } #reports-view .t4 .fl, #reports-view .t4x .fl, #reports-view .t2 .fl { color: #c9c5d8; }
+#reports-view .t4x { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; background: #2a2452; color: #fff; border-radius: 0 0 12px 12px; padding: 7px 14px; margin: 0 0 12px; font-size: 12px; } #reports-view .t4x .l { font-size: 10.5px; opacity: .65; }
+#reports-view .t2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; margin: -6px 0 12px; background: #2a2350; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 12.5px; } #reports-view .t2 .n { font-weight: 700; font-size: 13.5px; } #reports-view .t2 .v { margin-left: auto; } #reports-view .t2 .v b { font-size: 15px; } #reports-view .t2 .w { color: #cfc9e6; white-space: nowrap; }
+#reports-view .t4-src { font-size: 11.5px; color: var(--text-muted); margin: -4px 0 10px; } #reports-view .t4-src a { color: var(--accent); font-weight: 700; text-decoration: none; }
+#reports-view .ai4 { font-size: 14px; line-height: 1.7; color: #2f2c40; margin: 4px 0 6px; }
+#reports-view .ai4-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 11.5px; } #reports-view .ai4-src em { font-style: normal; color: var(--text-muted); } #reports-view .ai4-src a { display: inline-flex; gap: 4px; max-width: 300px; background: #f4f2f8; border-radius: 6px; padding: 2px 8px; color: #55516a; text-decoration: none; } #reports-view .ai4-src a i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#reports-view .rv-num { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: #7a5a0c; background: #fdf6e3; border: 1px solid #f0dfae; border-radius: 9px; padding: 7px 12px; margin: 4px 0 8px; }
+#reports-view .items-box { padding-bottom: 4px; } #reports-view .items-box-head .sub::before { content: '— '; } #reports-view .rv-none { padding: 14px 18px; font-size: 13px; color: var(--text-muted); }
+#reports-view .f1 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 11px 16px; background: #f6f2fd; border-left: 5px solid #5a3d8a; border-bottom: 1px solid #d9cdf2; font-size: 14px; } #reports-view .f1 .fbm { font-weight: 800; color: #2b2340; font-size: 15px; } #reports-view .f1 .k2 { font-size: 13.5px; font-weight: 600; color: #5a3d8a; margin-left: 1px; }
+#reports-view .chip { border: 1px solid #cdbfee; background: #fff; border-radius: 8px; padding: 3px 10px; font-size: 14px; font-weight: 700; color: #2b2340; cursor: pointer; white-space: nowrap; } #reports-view .chip em { font-style: normal; font-size: 11px; color: #7a7590; font-weight: 600; margin-right: 4px; } #reports-view .chip i { font-style: normal; font-size: 12px; margin-left: 6px; } #reports-view .chip::after { content: ' ›'; color: #5a3d8a; }
+#reports-view .chip.on { background: #3d2f6b; border-color: #3d2f6b; color: #fff; } #reports-view .chip.on em, #reports-view .chip.on::after { color: #d9cdf2; } #reports-view .chip.on i span { color: #ffd27a; }
+#reports-view .rv-pop { margin: 10px 16px 0; border: 1px solid #d8d2e8; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 2px 8px rgba(40,30,80,.08); font-size: 12.5px; } #reports-view .rv-pop .t { display: flex; align-items: center; gap: 8px; } #reports-view .rv-pop small { color: var(--text-muted); font-weight: 400; } #reports-view .rv-pop .t button { margin-left: auto; border: 0; background: none; color: var(--text-muted); cursor: pointer; white-space: nowrap; } #reports-view .rv-pop .g { display: flex; gap: 4px 16px; margin-top: 6px; font-weight: 700; flex-wrap: wrap; } #reports-view .rv-pop .g span > small:first-child { margin-right: 4px; }
+#reports-view .g-grp { margin: 14px 16px; border: 1.5px solid #d6cdea; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(60,40,110,.07); } #reports-view .g-grp.ok { border-color: #8f7ac4; }
+#reports-view .g-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; background: #f5f1fc; padding: 13px 16px; }
+#reports-view .g-who { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; } #reports-view .g-who .cnt { font-size: 12px; color: #5a3d8a; background: #efe9fa; border-radius: 10px; padding: 1px 8px; } #reports-view .g-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #3d2f6b; color: #fff; font-weight: 800; font-size: 12px; flex: none; } #reports-view .g-av.n { background: #d9d4e6; color: #4d3f8f; }
+#reports-view .g-st { display: flex; align-items: center; gap: 6px; font-size: 13px; } #reports-view .g-st .dot { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; border: 1.5px solid #c9c3da; color: #c9c3da; } #reports-view .g-row.checked .g-st { color: #5a3d8a; font-weight: 700; } #reports-view .g-row.checked .g-st .dot { border-color: #5a3d8a; color: #5a3d8a; }
+#reports-view .g-its { grid-column: 1/-1; display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 39px; background: #fff; border: 1px solid #ebe8f1; border-radius: 9px; padding: 8px 12px 9px; } #reports-view .g-its-lb { font-size: 11px; font-weight: 800; color: #7a7590; } #reports-view .g-its .it { font-size: 13px; display: flex; gap: 8px; align-items: baseline; } #reports-view .g-its .cu { color: var(--text-muted); font-size: 12px; min-width: 62px; } #reports-view .g-its .ok { margin-left: auto; color: #5a3d8a; font-size: 11.5px; }
+#reports-view .g-hint, #reports-view .g-start { grid-column: 1/-1; margin: 4px 0 0 39px; font-size: 12.5px; color: var(--text-muted); } #reports-view .g-start { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } #reports-view .g-start button { font-size: 12.5px; font-weight: 700; color: var(--accent); border: 1px dashed #c9c0e0; border-radius: 8px; padding: 5px 12px; background: #fff; cursor: pointer; }
+#reports-view .g-thread { margin: 12px 14px 12px 55px; border: 1px solid #ddd3f0; border-left: 4px solid #5a3d8a; border-radius: 10px; padding: 8px 10px 4px 12px; background: #fdfcff; } #reports-view .g-thread::before { content: '💬 이 담당의 댓글 (품목별 답변 권장)'; display: block; font-size: 11px; font-weight: 700; color: #5a3d8a; margin: 2px 0 8px; }
+#reports-view .rv-cmp { margin: 12px 14px 12px 55px; border: 1px solid #cfc3ea; border-radius: 10px; background: #fff; padding: 10px 12px; } #reports-view .comment-body .rv-cmp { margin: 6px 0 4px; }
+#reports-view .rv-cmp textarea, #reports-view .rv-lost textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; min-height: 62px; padding: 8px 10px; font: inherit; font-size: 13px; line-height: 1.55; resize: vertical; }
+#reports-view .rv-cmp .ft { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); } #reports-view .rv-cmp .ft .x { margin-left: auto; border: 0; background: none; color: var(--text-muted); font-size: 13px; padding: 6px 8px; cursor: pointer; white-space: nowrap; } #reports-view .rv-cmp .ft .b { border: 0; background: var(--accent); color: #fff; font-weight: 700; border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; } #reports-view .rv-cmp .ft button:disabled { opacity: .5; cursor: default; }
+#reports-view .rv-err { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: #b3413a; background: #fdecea; border: 1px solid #f3c4be; border-radius: 8px; padding: 8px 12px; } #reports-view .rv-err button { margin-left: auto; flex: none; font-weight: 700; color: #b3413a; border: 1px solid #e3a9a2; background: #fff; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+#reports-view .rv-lost { margin: 12px 16px; font-size: 12.5px; color: #7a5a0c; background: #fdf6e3; border: 1px solid #f0dfae; border-radius: 9px; padding: 10px 12px; } #reports-view .rv-lost textarea { margin: 6px 0; } #reports-view .rv-lost button { border: 1px solid #e3cf98; background: #fff; border-radius: 7px; padding: 4px 12px; cursor: pointer; }
+@media (max-width: 700px) {
+  #reports-view .rv-card { padding: 14px; } #reports-view .rv-top h2 { font-size: 18px; } #reports-view .rv-wk { margin-left: 0; font-size: 12px; }
+  #reports-view .rv-days { grid-template-columns: repeat(5, minmax(104px, 1fr)); overflow-x: auto; } #reports-view .rv-day .today { position: static; display: inline-block; margin-bottom: 3px; } #reports-view .rv-strip .sr { margin-left: 0; }
+  #reports-view .post-head .bot-name { display: none; } #reports-view .t4 { flex-wrap: wrap; }
+  #reports-view .t4 .mn { width: 100%; max-width: none; flex-direction: row; align-items: center; justify-content: flex-start; gap: 4px 8px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.10); } #reports-view .t4 .mn small, #reports-view .t4 .mn em { margin: 0; } #reports-view .t4 .pill { align-self: center; }
+  #reports-view .t4 .it { padding: 7px 10px; flex: 1 1 22%; } #reports-view .t4 .it.now { flex: 1 1 100%; border-left: 0; border-bottom: 1px solid rgba(255,255,255,.10); flex-direction: row; align-items: center; justify-content: space-between; text-align: right; } #reports-view .t4 .it:nth-child(3) { border-left: 0; } #reports-view .t4 .sp { width: 100%; margin: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.10); flex-direction: row; align-items: center; gap: 10px; }
+  #reports-view .ai4-src a { max-width: 100%; box-sizing: border-box; } #reports-view .items-box-head { display: block; } #reports-view .items-box-head .sub { display: block; margin-top: 2px; color: #5a3d8a; font-weight: 600; } #reports-view .items-box-head .sub::before { content: ''; }
+  #reports-view .f1 { padding: 10px 12px; row-gap: 8px; } #reports-view .f1 .fbm { width: 100%; } #reports-view .f1 { gap: 8px 5px; } #reports-view .chip { padding: 5px 6px; font-size: 12.5px; } #reports-view .chip em { font-size: 10.5px; margin-right: 2px; } #reports-view .chip i { font-size: 11px; margin-left: 3px; } #reports-view .rv-pop { margin: 10px 10px 0; }
+  #reports-view .g-grp { margin: 12px 10px; } #reports-view .g-row { padding: 11px 12px 12px; } #reports-view .g-its { margin-left: 0; margin-top: 6px; } #reports-view .g-hint, #reports-view .g-start { margin-left: 0; } #reports-view .g-thread, #reports-view .rv-cmp { margin: 10px; } #reports-view .g-thread .comment-item { margin-left: 0 !important; } #reports-view .g-thread .comment-item + .comment-item { margin-left: 18px !important; } #reports-view .rv-cmp .ft, #reports-view .rv-err { flex-wrap: wrap; }
+}
 </style>
 <script>
 // [2026-09-29] iOS는 viewport의 user-scalable=no를 무시하고 두 손가락 확대를 허용하므로,
@@ -1281,6 +1344,8 @@ document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, 
       <div class="nav-item" id="nav-notif" data-view="notif" onclick="switchView('notif')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg></span> 알림<span class="nav-badge" id="notif-badge" style="display:none;">0</span></div>
       <div class="nav-item" id="nav-items" data-view="items" onclick="switchView('items')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg></span> 품목 관리</div>
       <div class="nav-item" id="nav-settings" data-view="settings" onclick="switchView('settings')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span> 시황 설정</div>
+      <!-- 5-나 (2026-12-29) 시황 리포트 [준비]: 관리자만. 8단계에서 「시황 뉴스」 자리로 옮긴다 -->
+      <div class="nav-item" id="nav-reports" data-view="reports" onclick="switchView('reports')" style="display:none;"><span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M7 15l4-5 3 3 5-7"></path></svg></span> 시황 리포트<span class="rv-tag">준비</span></div>
         </div>
       </div>
       <!-- 실적 관리 › 주간 실적 1-나 (2026-11-17): MRO 자재 시황과 인사평가 사이. 관리자·임원·팀장만 보임. NEW는 2단계(4팀 완료 결과 메일)부터 켬 -->
@@ -1360,6 +1425,7 @@ document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, 
 <div id="weekly-view" style="display:none;"></div>
 <div id="confirmed-view" style="display:none;"></div>
 <div id="stock-view" style="display:none;"></div>
+<div id="reports-view" style="display:none;"></div>
 <div id="sales-settings-view" style="display:none;"></div>
     </div>
   </div>
@@ -1809,6 +1875,7 @@ document.getElementById('weekly-view').style.display = view === 'weekly' ? 'bloc
 document.getElementById('sales-settings-view').style.display = view === 'sales-settings' ? 'block' : 'none';
 document.getElementById('confirmed-view').style.display = view === 'confirmed' ? 'block' : 'none';
 document.getElementById('stock-view').style.display = view === 'stock' ? 'block' : 'none';
+document.getElementById('reports-view').style.display = view === 'reports' ? 'block' : 'none'; // 5-나 시황 리포트
 if (view !== 'stock' && view !== 'confirmed') document.body.classList.remove('sp-wide'); // 2026-12-05 재고·선매출 [넓게 보기] · 2026-12-07 확정 실적도
 document.querySelector('.main').classList.toggle('main-wide', view === 'confirmed' || view === 'weekly' || view === 'items'); // 2026-11-25 재홍님: 주간 실적·확정 실적 같은 폭(1240px) · 2026-11-30: 품목 관리도
 if (view === 'stock' || view === 'users') document.querySelector('.main').classList.add('main-wide'); // 2026-12-05 재고·선매출도 같은 폭 · 사용자 현황도([재고/선매출 올리기] 칸이 생겨 [저장]이 다음 줄로 밀리지 않게 — 재홍님 A안)
@@ -1874,6 +1941,9 @@ loadConfirmedPage();
 }
 if (view === 'stock') {
 loadStockPage();
+}
+if (view === 'reports') {
+loadReportsPage(rpt_.data ? { silent: true } : {}); // 5-나: 이미 본 화면이면 그대로 두고 조용히 다시 읽음
 }
 toggleDrawer(false);
 }
@@ -2128,6 +2198,7 @@ document.getElementById('nav-items').style.display = 'flex';
 }
 if (session.email === ADMIN_EMAIL) {
 document.getElementById('nav-settings').style.display = 'flex';
+document.getElementById('nav-reports').style.display = 'flex'; // 5-나 시황 리포트 [준비]
 document.getElementById('nav-gas-admin').style.display = 'flex';
 document.getElementById('nav-settings-common').style.display = 'flex';
 document.getElementById('nav-group-admin').style.display = '';
@@ -2400,6 +2471,7 @@ function refreshOnResume() {
     if (currentView === 'items') tasks.push(loadItems());
     if (currentView === 'notif') { tasks.push(loadNotifNewPosts().then(function () { renderNotif(); updateNotifBadge(); })); }
     if (currentView === 'users') tasks.push(loadUsers());
+    if (currentView === 'reports' && !rpt_.cmp && !rpt_.edit) tasks.push(loadReportsPage({ silent: true })); // 5-나: 댓글 쓰는 중에는 안 함
     if (document.getElementById('nav-group-sales').style.display !== 'none') loadWeeklyBadge_(); // 2026-11-30 팀장 할 일 NEW — 앱으로 돌아올 때 다시(Firestore만, 시트 안 읽음)
     refreshSessionOnResume_(); // 2026-11-16 최종 접속(K열) 기록용 — fire-and-forget, 위 작업과 무관 · 2026-12-15 C2: 30분에 1번만
     Promise.all(tasks).finally(endAppActivating_);
@@ -2688,12 +2760,12 @@ function updateNotifBadge() {
 const showAwaiting = session.role === '팀장' || session.role === '임원';
 const newItemsCount = notifNewPostsCache.items.reduce(function (sum, p) {
 if (!p.needsAttention) return sum;
-return sum + (p.items || []).filter(function (it) { return !it.confirmed; }).length;
+return sum + notifUnits_(p.items).filter(function (it) { return !it.confirmed; }).length;
 }, 0);
 let count = newItemsCount;
 notifNewPostsCache.items.forEach(function (p) {
-count += (p.items || []).filter(function (it) { return hasUnreadReply(p.id, it); }).length;
-if (showAwaiting) count += (p.items || []).filter(function (it) { return hasAwaitingReply(p.id, it); }).length;
+count += notifUnits_(p.items).filter(function (it) { return hasUnreadReply(p.id, it); }).length;
+if (showAwaiting) count += notifUnits_(p.items).filter(function (it) { return hasAwaitingReply(p.id, it); }).length;
 });
 // [TEMP-DIAG 임시 디버그였던 코드 제거 2026-08-06] updateNotifBadge()는 피드 렌더/댓글 로드/탭 전환 등
 // 10곳 넘는 곳에서 계속 호출되는데, 그때마다 매번 전체 posts/items 배열을 clientDebugLog로 서버에 통째로
@@ -2867,16 +2939,16 @@ const newPosts = notifNewPostsCache.items.filter(function (p) {
 return p.needsAttention && (p.items || []).some(function (it) { return !it.confirmed; });
 });
 
-const newPostsItemCount = newPosts.reduce(function (sum, p) { return sum + (p.items || []).filter(function (it) { return !it.confirmed; }).length; }, 0);
+const newPostsItemCount = newPosts.reduce(function (sum, p) { return sum + notifUnits_(p.items).filter(function (it) { return !it.confirmed; }).length; }, 0);
 
-const newPostEntries = newPosts.map(function (p) { return { post: p, items: (p.items || []).filter(function (it) { return !it.confirmed; }) }; });
+const newPostEntries = newPosts.map(function (p) { return { post: p, items: notifUnits_(p.items).filter(function (it) { return !it.confirmed; }) }; });
 
 const replyEntries = [];
 const awaitingEntries = [];
 notifNewPostsCache.items.forEach(function (p) {
-const unreadItems = (p.items || []).filter(function (it) { return hasUnreadReply(p.id, it); });
+const unreadItems = notifUnits_(p.items).filter(function (it) { return hasUnreadReply(p.id, it); });
 if (unreadItems.length) replyEntries.push({ post: p, items: unreadItems });
-const awaitingItems = (p.items || []).filter(function (it) { return hasAwaitingReply(p.id, it); });
+const awaitingItems = notifUnits_(p.items).filter(function (it) { return hasAwaitingReply(p.id, it); });
 if (awaitingItems.length) awaitingEntries.push({ post: p, items: awaitingItems });
 });
 
@@ -2918,7 +2990,7 @@ let clearToolbarHtml = '';
 if (showClearBtn) {
 const sel = notifSelection[notifActiveTab];
 const visibleKeys = (notifActiveTab === '답변 요청' ? awaitingEntries : replyEntries)
-.reduce(function (keys, e) { return keys.concat(e.items.map(function (it) { return notifPairKey_(e.post.id, it.itemId); })); }, []);
+.reduce(function (keys, e) { return keys.concat(e.items.map(function (it) { return notifPairKey_(e.post.id, notifUnitId_(it)); })); }, []);
 // 화면에서 이미 사라진(다른 경로로 방금 확인 처리된) 항목의 선택은 지운다 - 안 그러면
 // "N개 선택됨" 숫자가 실제 화면과 안 맞을 수 있다.
 Array.from(sel).forEach(function (k) { if (visibleKeys.indexOf(k) === -1) sel.delete(k); });
@@ -2971,14 +3043,21 @@ function computeNotifPairsForTab_(tab) {
 const isAwaiting = tab === '답변 요청';
 const pairs = [];
 notifNewPostsCache.items.forEach(function (p) {
-(p.items || []).forEach(function (it) {
+notifUnits_(p.items).forEach(function (it) {
 const matches = isAwaiting ? hasAwaitingReply(p.id, it) : hasUnreadReply(p.id, it);
-if (matches) pairs.push({ postId: p.id, itemId: it.itemId });
+if (matches) pairs.push({ postId: p.id, itemId: notifUnitId_(it) });
 });
 });
 return pairs;
 }
 function notifPairKey_(postId, itemId) { return postId + '-' + itemId; }
+// 5-나(2026-12-29, 설계서 4-7): 알림 세는 단위 — 시황 뉴스는 품목마다 1건(예전 그대로), 리포트는 담당 묶음(repItemId)마다 1건. 서버 countNotificationsForViewer와 같은 규칙
+function notifUnitId_(it) { return String((it && (it.repItemId || it.itemId)) || ''); }
+function notifUnits_(items) {
+const seen = {};
+return (items || []).filter(function (it) { if (!it.repItemId) return true; const k = notifUnitId_(it); if (seen[k]) return false; seen[k] = true; return true; });
+}
+function notifMore_(it) { return it.groupSize > 1 ? ' 외 ' + (it.groupSize - 1) + '건' : ''; }
 
 function toggleNotifCheckbox_(tab, key, checked) {
 const sel = notifSelection[tab];
@@ -3021,7 +3100,7 @@ const p = entry.post;
 const rowsHtml = entry.items.map(function (it) {
 return `
 <div class="notif-reply-row" onclick="goToItem('${p.id}', '${it.itemId}')">
-<div class="top-line">${escapeHtml(it.customer || '')} · ${escapeHtml(it.itemName || '')} · ${escapeHtml(it.manager || '')}</div>
+<div class="top-line">${escapeHtml(it.customer || '')} · ${escapeHtml(it.itemName || '')}${notifMore_(it)} · ${escapeHtml(it.manager || '')}</div>
 </div>
 `;
 }).join('');
@@ -3048,7 +3127,7 @@ const rowsHtml = entry.items.map(function (it) {
 const comments = (it.comments || []).slice().sort(function (a, b) { return new Date(a.createdAt) - new Date(b.createdAt); });
 const prev = comments.length >= 2 ? comments[comments.length - 2] : null;
 const curr = comments.length >= 1 ? comments[comments.length - 1] : null;
-const key = notifPairKey_(p.id, it.itemId);
+const key = notifPairKey_(p.id, notifUnitId_(it));
 const checkboxHtml = showCheckboxes ? `
 <label class="notif-check-wrap" onclick="event.stopPropagation()">
 <input type="checkbox" ${sel.has(key) ? 'checked' : ''} onchange="toggleNotifCheckbox_('${tabKey}', '${key}', this.checked)">
@@ -3057,7 +3136,7 @@ return `
 <div class="notif-reply-row">
 ${checkboxHtml}
 <div class="notif-reply-row-body" onclick="goToItem('${p.id}', '${it.itemId}')">
-<div class="top-line">${escapeHtml(it.customer || '')} · ${escapeHtml(it.itemName || '')} · ${escapeHtml(it.manager || '')}</div>
+<div class="top-line">${escapeHtml(it.customer || '')} · ${escapeHtml(it.itemName || '')}${notifMore_(it)} · ${escapeHtml(it.manager || '')}</div>
 ${prev ? `<div class="notif-reply-prev">이전 답글: ${escapeHtml(truncate(prev.content || '', 30))}</div>` : ''}
 ${curr ? `<div class="notif-reply-curr">${isAwaiting ? '내 답글' : '현재 답글'}: ${escapeHtml(truncate(curr.content || '', 30))}</div>` : ''}
 </div>
@@ -3792,6 +3871,261 @@ async function deleteCommentConfirm(postId, itemId, commentId) {
   }
 }
 
+// ==== 시황 리포트 [준비] (관리자 전용) — 5-나 2026-12-29, 설계서 5-1 · 시안 5나_시안_* ====
+// 읽기 = Cloud Run getReportsTest(한 주치). 댓글 쓰기·수정·삭제는 시황 뉴스와 같은 함수(postCommentRemote_ 등)를 그대로 쓰되,
+// 품목마다가 아니라 담당 묶음(repItemId)마다 1개. 화면을 다시 그려도 쓰던 글은 rpt_에 남아 지워지지 않는다.
+const CLOUD_RUN_GET_REPORTS_URL = 'https://asia-northeast3-mro-market-intelligence.cloudfunctions.net/getReportsTest';
+const RPT_WD_ = ['일', '월', '화', '수', '목', '금', '토'];
+let rpt_ = { req: 0, data: null, week: null, day: 0, loading: false, err: '', pop: {}, ext: {}, cmp: null, edit: null, delId: '', composing: false, later: false };
+
+async function rptFetch_(week) {
+try {
+const controller = new AbortController();
+const timeoutId = setTimeout(function () { controller.abort(); }, 30000); // 처음 부를 때 5~6초
+const res = await fetch(CLOUD_RUN_GET_REPORTS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ sessionToken: session ? session.sessionToken : null }, week ? { week: week } : {})), signal: controller.signal }).then(function (r) { return r.json(); });
+clearTimeout(timeoutId);
+return res;
+} catch (e) { return null; }
+}
+// o.week: 옮길 주(없으면 보던 주) · o.silent: 불러오는 중 표시 없이
+async function loadReportsPage(o) {
+o = o || {};
+const reqNo = ++rpt_.req, week = o.week !== undefined ? o.week : rpt_.week, moved = !rpt_.data || o.week !== undefined;
+rpt_.loading = !o.silent; rpt_.err = '';
+renderReports_();
+const res = await rptFetch_(week);
+if (reqNo !== rpt_.req) return; // 그 사이 다시 불렀으면 늦게 온 응답은 버린다
+rpt_.loading = false;
+if (!res || !res.ok) { rpt_.err = compErrorText_(res, '시황 리포트'); renderReports_(); return; }
+rpt_.data = res;
+rpt_.week = res.week.isCurrent ? null : res.week.start;
+if (moved || !rpt_.day) rpt_.day = rptPickDay_(res);
+renderReports_();
+}
+// 처음 보일 요일: 오늘 리포트가 있으면 오늘, 없으면 오늘 전에서 가장 최근, 지난주는 월요일부터 첫 리포트
+function rptPickDay_(d) {
+const has = d.days.filter(function (x) { return x.posts > 0; });
+const today = has.find(function (x) { return x.isToday; });
+if (today) return today.weekday;
+if (has.length) return (d.week.isCurrent ? has[has.length - 1] : has[0]).weekday;
+return (d.days.find(function (x) { return x.isToday; }) || d.days[0]).weekday;
+}
+function rptWeek_(w) { if (w && !rpt_.loading) loadReportsPage({ week: w }); }
+function rptDay_(n) { rpt_.day = n; renderReports_(); }
+function rptPop_(postId, i) { rpt_.pop[postId] = rpt_.pop[postId] === i ? undefined : i; renderReports_(); }
+function rptExt_(postId) { rpt_.ext[postId] = !rpt_.ext[postId]; renderReports_(); }
+
+// ── 글자 만들기
+function rptMd_(s) { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(s || ''); return m ? Number(m[1]) + '/' + Number(m[2]) : ''; }
+// 몇 월 몇 주차 = 그 주 목요일 기준(12/28~1/1 → 12월 5주차)
+function rptWeekLabel_(start, end) {
+const t = new Date(start + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 3);
+return t.getUTCFullYear() + '년 ' + (t.getUTCMonth() + 1) + '월 ' + Math.ceil(t.getUTCDate() / 7) + '주차 (' + rptMd_(start) + '~' + rptMd_(end) + ')';
+}
+function rptTime_(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + '(' + RPT_WD_[d.getDay()] + ') ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function rptNum_(v) { return Number(v).toLocaleString('ko-KR', { maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : Math.abs(v) >= 100 ? 1 : 2 }); }
+function rptPct_(v) {
+if (v === null || v === undefined) return '<span class="fl">—</span>';
+if (Math.abs(v) < 0.05) return '<span class="fl">– 0.0%</span>';
+return `<span class="${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'}${Math.abs(v).toFixed(1)}%</span>`;
+}
+function rptRaw_(p) { return rptNum_(p.value) + escapeHtml(p.unit || ''); }
+function rptUsd_(p) { return { v: rptNum_(p.usd), u: '달러/' + escapeHtml(String(p.unit || '').split('/')[1] || 't').replace('톤', 't') }; }
+// '와/과': 한글은 받침, 영문은 읽는 소리(L·M·N·R로 끝나면 과)
+function rptWa_(s) { const c = String(s).slice(-1), k = c.charCodeAt(0) - 0xAC00; return (k >= 0 && k < 11172 ? k % 28 > 0 : /[LMNR]/i.test(c)) ? '과' : '와'; }
+function rptSpark_(pts) {
+if (!pts || pts.length < 2) return '';
+const v = pts.map(function (p) { return p[1]; }), mn = Math.min.apply(null, v), r = Math.max.apply(null, v) - mn || 1;
+const xy = v.map(function (x, i) { return [(i / (v.length - 1) * 92 + 2).toFixed(1), (27 - (x - mn) / r * 24).toFixed(1)]; });
+const days = Math.round((Date.parse(pts[pts.length - 1][0]) - Date.parse(pts[0][0])) / 86400000) + 1, last = xy[xy.length - 1];
+return `<div class="sp"><small>최근 ${days < 14 ? days + '일' : days < 60 ? Math.round(days / 7) + '주' : Math.round(days / 30) + '개월'}</small><svg width="96" height="30" viewBox="0 0 96 30"><polyline points="${xy.join(' ')}" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="#ffd27a"/></svg></div>`;
+}
+
+// ── 화면
+function renderReports_() {
+const root = document.getElementById('reports-view');
+if (!root || currentView !== 'reports') return;
+if (rpt_.composing) { rpt_.later = true; return; } // 한글 조합 중에는 다시 그리지 않음(글자 끊김) — 조합이 끝나면 그림
+const d = rpt_.data, busy = `<div class="feed-loading"><span class="mro-spinner"></span>리포트를 불러오는 중... (처음에는 5~6초 걸릴 수 있어요)</div>`;
+const errBox = rpt_.err ? `<div class="rv-errbox">${escapeHtml(rpt_.err)}<button type="button" onclick="loadReportsPage()">다시 시도</button></div>` : '';
+if (!d) { root.innerHTML = rpt_.loading ? busy : errBox; return; }
+const act = document.activeElement, keep = act && /^rv-ta/.test(act.id || '') ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+const posts = d.posts.filter(function (p) { return p.weekday === rpt_.day; }), day = d.days.find(function (x) { return x.weekday === rpt_.day; }) || d.days[0];
+const empty = `<div class="feed-empty">${day.future ? rptMd_(day.date) + ' 아침에 올라올 예정이에요.' : day.isToday ? '오늘 리포트가 아직 없어요.' : '이날은 올라온 리포트가 없어요.'}</div>`;
+root.innerHTML = rptHead_(d) + errBox + (rpt_.loading ? busy : rptStrip_(d.strip) + (posts.length ? posts.map(rptCard_).join('') : empty));
+const on = root.querySelector('.rv-day.on'); if (on) on.parentElement.scrollLeft = Math.max(0, on.offsetLeft - on.parentElement.offsetLeft - 20); // 모바일: 고른 요일이 보이게
+if (!rpt_.loading) restoreOpenReportPrompts_();
+const ta = keep && document.getElementById(keep.id); if (ta && !ta.disabled) { ta.focus(); ta.setSelectionRange(keep.s, keep.e); }
+}
+function rptHead_(d) {
+const w = d.week;
+const tabs = d.days.map(function (x) {
+const s = x.posts ? `${x.posts}건 · 담당 확인 <b>${x.confirmedGroups}/${x.groups}</b>` : x.future ? '예정' : x.isToday ? '아직 없음' : '없음';
+return `<button type="button" class="rv-day${x.weekday === rpt_.day ? ' on' : ''}${x.future ? ' later' : ''}" onclick="rptDay_(${x.weekday})">${x.isToday ? '<span class="today">오늘</span>' : ''}<span class="w">${RPT_WD_[x.weekday]} · ${rptMd_(x.date)}</span><span class="n">${escapeHtml(x.series)}</span><span class="s">${s}</span></button>`;
+}).join('');
+const ar = function (to, mark, label) { return `<button type="button" aria-label="${label}" ${to && !rpt_.loading ? `onclick="rptWeek_('${escapeHtml(to)}')"` : 'disabled'}>${mark}</button>`; };
+return `<div class="rv-card"><div class="rv-top"><h2>시황 리포트</h2><span class="rv-prep">준비 중 · 관리자만 보임</span><div class="rv-wk">${ar(w.prev, '◀', '이전 주')}${rptWeekLabel_(w.start, w.end)}${ar(w.next, '▶', '다음 주')}</div></div><div class="rv-days">${tabs}</div></div>`;
+}
+function rptStrip_(st) {
+if (!st || !st.length) return '';
+const ds = st.map(function (x) { return x.date; }).sort(), src = st.map(function (x) { return x.source; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+return `<div class="rv-card rv-strip"><span class="lb">기초 원료 1주</span>${st.map(function (x) { return `<span class="it"><b>${escapeHtml(x.name)}</b>${rptPct_(x.w1)}</span>`; }).join('')}<span class="sr">출처: ${escapeHtml(src.join('·'))} · ${ds[0] === ds[ds.length - 1] ? rptMd_(ds[0]) : rptMd_(ds[0]) + '~' + rptMd_(ds[ds.length - 1])} 기준</span></div>`;
+}
+// 시세 띠: 첫째 시세는 크게, 둘째부터는 아래 한 줄
+function rptTicker_(post) {
+const ps = post.prices || [], p = ps[0], kind = post.chain && post.chain.kind === 'base' ? '기초 원료' : '주원자재';
+if (!p) return `<div class="t4 old"><div class="mn"><b>${escapeHtml(post.materialName)}</b><small>${kind}</small><span class="pill old">시세 자료 없음</span></div></div>`;
+const same = ps.length > 1 && ps.every(function (x) { return x.item === p.item; }); // 항목 이름이 같으면 번호로 구분
+const label = function (x) { return escapeHtml(x.item || x.name) + (same ? ' · ' + escapeHtml(x.itemNo) : ''); };
+const more = [['6개월', p.m6], ['1년', p.y1]].filter(function (c) { return c[1] !== null && c[1] !== undefined; }), open = more.length && rpt_.ext[post.id];
+const cn = /위안/.test(p.unit || ''), hasUsd = p.usd !== null && p.usd !== undefined, u = hasUsd ? rptUsd_(p) : null;
+const cell = function (n, v, m) { return `<div class="it${m ? ' more' + (open ? ' open' : '') : ''}"${m ? ` role="button" onclick="rptExt_('${post.id}')"` : ''}><small>${n}</small><b>${rptPct_(v)}</b></div>`; };
+const main = `<div class="t4${open ? ' hasx' : ''}"><div class="mn"><b>${escapeHtml(post.materialName)}</b><small>${kind}${ps.length > 1 ? ' · ' + label(p) : ''}</small><span class="pill ${cn ? 'cn' : 'kr'}">${cn ? '중국' : '국내'} · ${escapeHtml(p.source)}</span><em>${rptMd_(p.date)} 기준</em></div>
+<div class="it now"><small>현재 값</small><div><b>${hasUsd ? u.v + '<small>' + u.u + '</small>' : rptRaw_(p)}</b>${hasUsd ? `<div class="sub">부가세 제외 · 원래 ${rptRaw_(p)}</div>` : ''}</div></div>${cell('1주', p.w1)}${cell('1개월', p.m1)}${cell('3개월', p.m3, more.length > 0)}${rptSpark_(p.spark)}</div>`;
+const ext = open ? `<div class="t4x"><span class="l">펼친 기간</span>${more.map(function (c) { return `<span>${c[0]} <b>${rptPct_(c[1])}</b></span>`; }).join('')}</div>` : '';
+const rest = ps.slice(1).map(function (x) {
+const y = x.usd !== null && x.usd !== undefined ? rptUsd_(x) : null;
+return `<div class="t2"><span class="n">${label(x)}</span><span class="v"><b>${y ? y.v : rptRaw_(x)}</b>${y ? ' ' + y.u : ''}</span><span class="w">1주 <b>${rptPct_(x.w1)}</b></span><span class="w">1개월 <b>${rptPct_(x.m1)}</b></span><span class="w">3개월 <b>${rptPct_(x.m3)}</b></span></div>`;
+}).join('');
+const sName = /^https?:\/\//i.test(post.link || '') ? `<a href="${escapeHtml(post.link)}" target="_blank" rel="noopener">${escapeHtml(p.source)}</a>` : `<b>${escapeHtml(p.source)}</b>`;
+return main + ext + rest + `<div class="t4-src">출처: ${sName} ${ps.map(label).join(', ')} · 등락은 ${cn ? '원래 위안 값' : '원래 값'} 기준${p.fx ? ' · 환율 1달러 = ' + Number(p.fx).toFixed(4) + '위안' : ''}</div>`;
+}
+// 원가 사슬: 「X의 기초 원료 [1순위][2순위]」 · 기초 원료 카드는 「X와 함께 쓰는 원료」. 시세 있는 원료가 없으면 안 그림
+function rptChain_(post) {
+const c = post.chain, raws = (c && c.raws) || []; if (!raws.length) return '';
+const base = c.kind === 'base', sel = rpt_.pop[post.id], r = raws[sel];
+const chips = raws.map(function (x, i) { return `<button type="button" class="chip${sel === i ? ' on' : ''}" onclick="rptPop_('${post.id}', ${i})">${raws.length > 1 && !base ? `<em>${x.rank}순위</em>` : ''}${escapeHtml(x.name)}<i>${rptPct_(x.price.w1)}</i></button>`; }).join('');
+const p = r && r.price, y = p && p.usd !== null && p.usd !== undefined ? rptUsd_(p) : null;
+const pop = !r ? '' : `<div class="rv-pop"><div class="t"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(p.source)} · ${escapeHtml(p.item)} · ${rptMd_(p.date)} 기준</small><button type="button" onclick="rptPop_('${post.id}', ${sel})">닫기 ✕</button></div><div class="g"><span><small>현재</small>${y ? y.v + ' ' + y.u + ' <small>(원래 ' + rptRaw_(p) + ')</small>' : rptRaw_(p)}</span><span><small>1주</small>${rptPct_(p.w1)}</span><span><small>1개월</small>${rptPct_(p.m1)}</span><span><small>3개월</small>${rptPct_(p.m3)}</span></div></div>`;
+return `<div class="f1"><span class="fbm">${escapeHtml(c.name)}<span class="k2">${base ? rptWa_(c.name) + ' 함께 쓰는 원료' : '의 기초 원료'}</span></span>${chips}</div>${pop}`;
+}
+function rptCard_(post) {
+const gs = rptGroups_(post), done = gs.filter(function (g) { return g.ok; }).length, id = post.id, c = rpt_.cmp;
+const refs = (post.refs || []).length ? `<div class="ai4-src"><em>요약 근거</em>${post.refs.map(function (r) { const t = String(r.t).replace(/^www\./, ''); return `<a href="${escapeHtml(r.u)}" target="_blank" rel="noopener" title="${escapeHtml(t)}"><i>${escapeHtml(t)}</i> ↗</a>`; }).join('')}</div>` : '';
+// 새로고침 뒤 담당 묶음이 사라졌으면 쓰던 글만 남겨 보여 준다(복사용)
+const lost = c && c.postId === id && !gs.some(function (g) { return g.manager === c.manager; }) ? `<div class="rv-lost">${escapeHtml(c.manager)} 담당의 품목이 이 리포트에서 빠졌어요. 쓰던 글입니다. 필요하면 복사해 두세요.<textarea readonly>${escapeHtml(c.text)}</textarea><button type="button" onclick="rptCmpClose_()">닫기</button></div>` : '';
+return `<div class="post-card" id="post-${id}"><div class="post-head"><div class="bot-icon"><img src="bot-icon.png" alt=""></div><span class="material-badge">${escapeHtml(post.materialName || '')}</span><div class="bot-name">AI 시황봇</div><span class="post-time">${rptTime_(post.createdAt)}</span></div>
+${rptTicker_(post)}<div class="post-title">${escapeHtml(post.title || '')}</div>
+<button type="button" class="report-prompt-btn" id="report-prompt-btn-${id}" data-default="📝 AI 보고서 프롬프트 생성" onclick="rptPrompt_('${id}')"${generatingReportPromptFor_.has(id) ? ' disabled' : ''}>${generatingReportPromptFor_.has(id) ? '프롬프트 생성 중...' : '📝 AI 보고서 프롬프트 생성'}</button><div class="report-prompt-panel" id="report-prompt-panel-${id}" style="display:none;"></div>
+${post.numbersOnly ? '<div class="rv-num"><b>AI 요약 준비 중</b>시세 숫자만 먼저 올렸습니다. 다음 날 아침에 AI 요약을 다시 만듭니다.</div>' : ''}<div class="ai4">${escapeHtml(post.summary || '')}</div>${refs}
+<div class="items-box"><div class="items-box-head">📊 이 원자재를 쓰는 품목 ${(post.items || []).length}건 · 담당 ${gs.length}명 · 확인 ${done}/${gs.length}<span class="sub">담당별로 묶어 댓글 1번</span></div>${rptChain_(post)}${lost}${gs.map(function (g) { return rptGroup_(post, g); }).join('') || '<div class="rv-none">연결된 품목이 없어요.</div>'}</div></div>`;
+}
+// 게시물의 품목을 담당 묶음으로(서버가 준 repItemId). 댓글은 묶음 안 어느 품목이든 같은 목록이 온다
+function rptGroups_(post) {
+const out = [], by = {};
+(post.items || []).forEach(function (it) {
+const k = notifUnitId_(it); let g = by[k];
+if (!g) { g = by[k] = { rep: k, manager: String(it.manager || '').trim() || '담당 없음', items: [], ok: !!it.confirmed, comments: it.comments || [] }; out.push(g); }
+g.items.push(it);
+});
+return out;
+}
+function rptGroup_(post, g) {
+const c = rpt_.cmp && rpt_.cmp.postId === post.id && rpt_.cmp.manager === g.manager ? rpt_.cmp : null, mine = g.manager === String(session.name || '').trim();
+const its = g.items.map(function (it) { return `<div class="it"><span class="cu">${escapeHtml(it.customer || '')}</span><span>${escapeHtml(it.itemName || '')}</span>${g.ok ? '<span class="ok">✓</span>' : ''}</div>`; }).join('');
+let hint = '';
+if (!g.ok && g.comments.length) hint = `<div class="g-hint">${escapeHtml(g.manager)} 담당 댓글 전이에요 (관리자 댓글로는 ✓가 되지 않습니다)</div>`;
+else if (!g.ok && !c) hint = !rptCanStart_(post, g) ? '<div class="g-hint">첫 댓글 전</div>'
+: `<div class="g-start"><button type="button" onclick="rptCmpOpen_('${post.id}', '${g.rep}', '')">💬 ${mine ? '첫 댓글 남기기' : '시험 댓글 쓰기'}</button>${mine ? `댓글 1번이면 위 품목 ${g.items.length}건 모두 확인` : `관리자 댓글로는 ✓가 되지 않습니다 (${escapeHtml(g.manager)} 담당 댓글만)`}</div>`;
+const form = c ? rptForm_(c, g, mine) : '';
+return `<div class="g-grp${g.ok ? ' ok' : ''}"><div class="g-row${g.ok ? ' checked' : ''}"><div class="g-who"><div class="g-av${g.ok ? '' : ' n'}">${escapeHtml(g.manager.slice(0, 1))}</div>${escapeHtml(g.manager)}<span class="cnt">품목 ${g.items.length}건</span></div><div class="g-st"><span class="dot">${g.ok ? '✓' : '○'}</span><span>${g.ok ? '확인' : '아직'}</span></div><div class="g-its"><div class="g-its-lb">📦 품목</div>${its}</div>${hint}</div>${g.comments.length ? `<div class="comment-thread open g-thread">${rptThread_(post, g, c, form)}</div>` : ''}${c && !c.parentId ? form : ''}</div>`;
+}
+// 첫 댓글: 준비 리포트는 관리자(시험), 그 밖에는 담당 본인만 — 서버(postCommentAction_)도 같은 규칙으로 한 번 더 막는다
+function rptCanStart_(post, g) { return !!session && ((post.ready && session.email === ADMIN_EMAIL) || (session.role === '담당' && g.manager === String(session.name || '').trim())); }
+function rptThread_(post, g, c, form) {
+const byId = {}; g.comments.forEach(function (x) { byId[x.commentId] = x; });
+return g.comments.map(function (x) {
+let depth = 0, cur = x; while (cur.parentCommentId && byId[cur.parentCommentId] && depth < 8) { depth++; cur = byId[cur.parentCommentId]; }
+const parent = byId[x.parentCommentId], own = String(x.authorEmail || '').toLowerCase() === String(session.email || '').toLowerCase(), ed = rpt_.edit && rpt_.edit.id === x.commentId ? rpt_.edit : null, del = rpt_.delId === x.commentId;
+const btn = function (cls, fn, t) { return `<button type="button" class="${cls}" onclick="${fn}">${t}</button>`; };
+const acts = ed || del ? '' : `<div class="comment-actions">${canReply() ? btn('comment-reply-btn', `rptCmpOpen_('${post.id}', '${g.rep}', '${x.commentId}')`, '답장') : ''}${own ? btn('comment-edit-btn', `rptEdit_('${post.id}', '${x.commentId}')`, '수정') + btn('comment-delete-btn', `rptDel_('${post.id}', '${x.commentId}')`, '삭제') : ''}</div>`;
+const body = ed ? `<div class="edit-composer"><textarea id="rv-ta-edit"${ed.busy ? ' disabled' : ''} ${rptTaOn_('edit')}>${escapeHtml(ed.text)}</textarea>${ed.err ? `<div class="thread-error">${escapeHtml(ed.err)}</div>` : ''}<div class="edit-actions"><button type="button" class="save-btn"${ed.busy ? ' disabled' : ''} onclick="rptEditSave_()">${ed.busy ? '저장 중...' : '저장'}</button><button type="button" class="cancel-btn" onclick="rptEditClose_()">취소</button></div></div>` : `<div class="comment-text">${escapeHtml(x.content)}</div>`;
+return `<div class="comment-item${del ? ' pending' : ''}" style="margin-left:${depth * 24}px;"><div class="avatar ${roleClass(x.authorRole)}">${escapeHtml(initials(x.authorName))}</div><div class="comment-body">${parent ? `<div class="reply-to">↳ ${escapeHtml(parent.authorName)} ${escapeHtml(parent.authorRole || '')}에게 답장</div>` : ''}<div class="comment-head"><span class="name">${escapeHtml(x.authorName || '')}</span><span class="role">${escapeHtml(x.authorRole || '')}</span>${parent ? '' : '<span class="role">· 최초 댓글</span>'}<span class="time">· ${del ? '삭제 중...' : escapeHtml(fmtTime(x.createdAt))}</span></div>${body}${acts}${c && c.parentId === x.commentId ? form : ''}</div></div>`;
+}).join('');
+}
+function rptTaOn_(k) { return `oninput="rpt_.${k}.text = this.value"`; }
+// 한글 조합 시작·끝은 태그에 직접 쓰는 방식(oncompositionstart="…")이 브라우저에서 동작하지 않아 화면 틀에 한 번만 붙인다
+document.getElementById('reports-view').addEventListener('compositionstart', function () { rpt_.composing = true; });
+document.getElementById('reports-view').addEventListener('compositionend', function () { rptCompEnd_(); });
+function rptCompEnd_() { rpt_.composing = false; if (rpt_.later) setTimeout(function () { if (!rpt_.composing && rpt_.later) { rpt_.later = false; renderReports_(); } }, 0); }
+const RPT_ERR_ = {
+ITEM_NOT_LINKED: ['이 품목은 이 리포트와 연결이 바뀌어 댓글을 남길 수 없습니다. 새로고침한 뒤 다시 확인해 주세요.', true],
+AMBIGUOUS_NEEDS_CONFIRMATION: ['등록됐는지 확인할 수 없습니다. 새로고침해서 댓글이 이미 있는지 먼저 확인해 주세요.', true],
+POST_NOT_FOUND: ['이 리포트를 찾을 수 없습니다. 새로고침한 뒤 다시 확인해 주세요.', true],
+PARENT_COMMENT_NOT_FOUND: ['답장하려던 댓글이 지워졌습니다. 새로고침한 뒤 다시 확인해 주세요.', true],
+FORBIDDEN_VIEWER: ['댓글을 쓸 권한이 없습니다.', false], FIRST_COMMENT_MANAGER_ONLY: ['첫 댓글은 담당만 남길 수 있습니다.', false], NOT_ASSIGNED_MANAGER: ['이 품목의 담당만 첫 댓글을 남길 수 있습니다.', false]
+};
+function rptForm_(c, g, mine) {
+const er = c.err ? (RPT_ERR_[c.err] || ['댓글을 등록하지 못했습니다. (' + c.err + ')', false]) : null;
+const note = g.ok ? '' : mine ? `✓ 등록하면 위 품목 ${g.items.length}건이 모두 확인됩니다` : '관리자 댓글로는 ✓가 되지 않습니다';
+return `<div class="rv-cmp"><textarea id="rv-ta-cmp" placeholder="${c.parentId ? '답장을 입력하세요' : '확인 내용을 입력하세요'}"${c.busy ? ' disabled' : ''} ${rptTaOn_('cmp')}>${escapeHtml(c.text)}</textarea>${er ? `<div class="rv-err"><span>${escapeHtml(er[0])}</span>${er[1] ? '<button type="button" onclick="rptRefresh_()">새로고침</button>' : ''}</div>` : ''}<div class="ft"><span>${note}</span><button type="button" class="x"${c.busy ? ' disabled' : ''} onclick="rptCmpClose_()">취소</button><button type="button" class="b"${c.busy ? ' disabled' : ''} onclick="rptSend_()">${c.busy ? '등록 중...' : '등록'}</button></div></div>`;
+}
+
+// ── 댓글 쓰기·수정·삭제
+function rptPost_(id) { return rpt_.data && rpt_.data.posts.find(function (p) { return String(p.id) === String(id); }); }
+function rptFocus_(id) { const ta = document.getElementById(id); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+function rptCmpOpen_(postId, rep, parentId) {
+const post = rptPost_(postId), g = post && rptGroups_(post).find(function (x) { return x.rep === rep; }), c = rpt_.cmp;
+if (!g || (c && c.busy)) return;
+if (c && c.postId === postId && c.manager === g.manager && c.parentId === parentId) { rptCmpClose_(); return; }
+if (c && c.text.trim() && !confirm('쓰던 댓글이 있어요. 지우고 새로 쓸까요?')) return;
+rpt_.cmp = { postId: postId, manager: g.manager, parentId: parentId, text: '', busy: false, err: '' };
+renderReports_(); rptFocus_('rv-ta-cmp');
+}
+function rptCmpClose_() { rpt_.cmp = null; renderReports_(); }
+function rptRefresh_() { if (rpt_.cmp) rpt_.cmp.err = ''; loadReportsPage(); } // 쓰던 글(rpt_.cmp.text)은 그대로
+async function rptSend_() {
+const c = rpt_.cmp; if (!c || c.busy) return;
+const text = c.text.trim(); if (!text) { rptFocus_('rv-ta-cmp'); return; }
+const post = rptPost_(c.postId), g = post && rptGroups_(post).find(function (x) { return x.manager === c.manager; }); if (!g) return;
+c.busy = true; c.err = ''; renderReports_();
+let res = null;
+try { res = (await postCommentRemote_(c.postId, g.rep, text, c.parentId || null)) || await callApi('postComment', { postId: c.postId, itemId: g.rep, content: text, parentCommentId: c.parentId || null }); } catch (e) {}
+c.busy = false;
+if (!res || !res.ok) { c.err = (res && res.error) || 'NETWORK_ERROR'; renderReports_(); return; }
+if (rpt_.cmp === c) rpt_.cmp = null;
+await rptAfterWrite_(c.postId, res);
+}
+// 쓰기 응답에 새 게시물이 있으면 그걸로, 없으면(준비 리포트의 수정·삭제) 한 주치를 다시 읽는다
+async function rptAfterWrite_(postId, res) {
+const p = rptPost_(postId), u = res && res.updatedPost;
+if (!p || !u || !u.items) { await loadReportsPage({ silent: true }); return; }
+p.items = u.items; p.confirmedCount = u.confirmedCount; p.totalCount = u.totalCount;
+rpt_.data.days.forEach(function (x) {
+const gs = rpt_.data.posts.filter(function (q) { return q.weekday === x.weekday; }).reduce(function (a, q) { return a.concat(rptGroups_(q)); }, []);
+x.groups = gs.length; x.confirmedGroups = gs.filter(function (g) { return g.ok; }).length;
+});
+renderReports_();
+}
+function rptEdit_(postId, id) {
+if (rpt_.edit && rpt_.edit.busy) return;
+let c = null; (rptPost_(postId).items || []).forEach(function (it) { c = c || (it.comments || []).find(function (x) { return x.commentId === id; }); }); if (!c) return;
+rpt_.edit = { postId: postId, id: id, text: c.content, busy: false, err: '' }; renderReports_(); rptFocus_('rv-ta-edit');
+}
+function rptEditClose_() { rpt_.edit = null; renderReports_(); }
+async function rptEditSave_() {
+const e = rpt_.edit; if (!e || e.busy) return;
+const text = e.text.trim(); if (!text) { rptFocus_('rv-ta-edit'); return; }
+e.busy = true; e.err = ''; renderReports_();
+let res = null;
+try { res = (await updateCommentRemote_(e.id, text)) || await callApi('updateComment', { commentId: e.id, content: text }); } catch (x) {}
+e.busy = false;
+if (!res || !res.ok) { const k = res && res.error; e.err = k === 'FORBIDDEN_NOT_AUTHOR' ? '본인이 작성한 댓글만 수정할 수 있어요.' : k === 'AMBIGUOUS_NEEDS_CONFIRMATION' ? '수정됐는지 확인할 수 없어요. 취소한 뒤 새로고침해서 확인해 주세요.' : '수정하지 못했어요. (' + (k || 'NETWORK_ERROR') + ')'; renderReports_(); return; }
+if (rpt_.edit === e) rpt_.edit = null;
+await rptAfterWrite_(e.postId, res);
+}
+async function rptDel_(postId, id) {
+if (rpt_.delId || !confirm('이 댓글을 삭제할까요? 되돌릴 수 없어요.')) return;
+rpt_.delId = id; renderReports_();
+let res = null;
+try { res = (await deleteCommentRemote_(id)) || await callApi('deleteComment', { commentId: id }); } catch (e) {}
+if (res && res.ok) await rptAfterWrite_(postId, res);
+rpt_.delId = ''; renderReports_();
+if (!res || !res.ok) alert(res && res.error === 'AMBIGUOUS_NEEDS_CONFIRMATION' ? '댓글이 삭제됐는지 확인할 수 없어요.\n잠시 후 새로고침해서 확인해 주세요.' : '삭제하지 못했어요. (' + ((res && res.error) || 'NETWORK_ERROR') + ')');
+}
+// 프롬프트 생성은 시황 뉴스와 같은 함수. 기다리는 동안 화면이 다시 그려졌어도 결과가 보이게 한 번 더 그린다
+async function rptPrompt_(id) { await generateReportPrompt(id); if (reportPromptCache_[id]) renderReports_(); }
+
 // ==== 사용자 현황 (관리자 전용) ====
 const ROLE_OPTIONS = ['일반', '담당', '팀장', '임원'];
 const TEAM_OPTIONS = ['동부', '서부', '중부', '영업지원', '소싱', '본사'];
@@ -4264,17 +4598,21 @@ if (!isOverseer && !participant) return false;
 const sorted = comments.slice().sort(function (a, b) { return new Date(a.createdAt) - new Date(b.createdAt); });
 const last = sorted[sorted.length - 1];
 if (last.authorEmail === session.email) return false;
-const key = postId + '-' + item.itemId;
+const key = postId + '-' + notifUnitId_(item);
 const seenAt = threadSeenMap[key];
 if (!seenAt) return true;
 return new Date(last.createdAt) > new Date(seenAt);
 }
 
 function hasAwaitingReply(postId, item) {
-if (!threadSeenMapLoaded) return false; if (session.role !== '팀장' && session.role !== '임원') return false; const comments = item.comments || []; if (!comments.length) return false; const sorted = comments.slice().sort(function (a, b) { return new Date(a.createdAt) - new Date(b.createdAt); }); const last = sorted[sorted.length - 1]; if (last.authorEmail !== session.email) return false; /* v26: 댓글 등록 시 자동 확인 처리(postComment 성공 핸들러)는 더 이상 호출하지 않으므로, 여기서 seenAt과 비교해도 방금 남긴 답변이 등록과 동시에 사라지는 문제가 재발하지 않는다. 실제로 스레드를 열어봤을 때(toggleThread, 알림 클릭 이동)만 seenAt이 갱신되어 답변 요청이 사라진다. */ const key = postId + '-' + item.itemId; const seenAt = threadSeenMap[key]; if (!seenAt) return true; return new Date(last.createdAt) > new Date(seenAt); 
+if (!threadSeenMapLoaded) return false; if (session.role !== '팀장' && session.role !== '임원') return false; const comments = item.comments || []; if (!comments.length) return false; const sorted = comments.slice().sort(function (a, b) { return new Date(a.createdAt) - new Date(b.createdAt); }); const last = sorted[sorted.length - 1]; if (last.authorEmail !== session.email) return false; /* v26: 댓글 등록 시 자동 확인 처리(postComment 성공 핸들러)는 더 이상 호출하지 않으므로, 여기서 seenAt과 비교해도 방금 남긴 답변이 등록과 동시에 사라지는 문제가 재발하지 않는다. 실제로 스레드를 열어봤을 때(toggleThread, 알림 클릭 이동)만 seenAt이 갱신되어 답변 요청이 사라진다. */ const key = postId + '-' + notifUnitId_(item); const seenAt = threadSeenMap[key]; if (!seenAt) return true; return new Date(last.createdAt) > new Date(seenAt); 
 }
 
 function markThreadSeenLocal(postId, itemId) {
+// 5-나: 리포트는 어느 품목을 열어도 담당 묶음의 대표 품목ID로 읽음 기록(뉴스는 repItemId가 없어 예전 그대로)
+const __sp = (notifNewPostsCache.items || []).concat(feedState.posts || []).find(function (p) { return String(p.id) === String(postId); });
+const __si = __sp && (__sp.items || []).find(function (it) { return String(it.itemId) === String(itemId); });
+if (__si && __si.repItemId) itemId = notifUnitId_(__si);
 const key = postId + '-' + itemId;
 threadSeenMap[key] = new Date().toISOString();
 markThreadSeenRemote_(postId, itemId).catch(function () {});
