@@ -95,14 +95,21 @@ t('U15 수정·삭제는 내 댓글에만', !/comment-delete-btn/.test(r1) && /c
   // v1.21 바로 뜨게
   { const cut = (n) => { const i = H.indexOf('\nfunction ' + n + '(') + 1; for (let k = i; ;) { k = H.indexOf('\n}\n', k) + 2; const c2 = H.slice(i, k); try { new vm.Script(c2); return c2; } catch (e) { if (k < i + 2) throw e; } } };
     const store = {}; let calls = 0;
-    const c = { RPT_KEEP_KEY_: 'mro_reports_week', rpt_: { weeks: {}, data: null, pre: null }, session: { email: 'a@x' }, currentView: 'feed', wkTodayIso_: () => '2026-12-29', localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } }, rptFetch_: () => { calls++; return Promise.resolve({ ok: true, today: '2026-12-29', week: { start: '2026-12-28', isCurrent: true } }); } };
+    const c = { RPT_KEEP_KEY_: 'mro_reports_week', RPT_KEEP_VER_: 1, rpt_: { weeks: {}, data: null, pre: null }, session: { email: 'a@x' }, currentView: 'feed', wkTodayIso_: () => '2026-12-29', localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } }, rptFetch_: () => { calls++; return Promise.resolve({ ok: true, today: '2026-12-29', week: { start: '2026-12-28', isCurrent: true } }); } };
     vm.createContext(c); ['rptKeep_', 'rptKept_', 'rptPreload_'].forEach((n) => vm.runInContext(cut(n), c));
     const W = (start, cur, today) => ({ today: today || '2026-12-29', week: { start: start, isCurrent: cur } });
     c.rptKeep_(W('2026-12-28', true)); c.rptKeep_(W('2026-12-21', false));
     t('U31 이번 주만 기기에 저장, 지난주는 메모리에만', JSON.parse(store.mro_reports_week).data.week.start === '2026-12-28' && !!c.rptKept_('2026-12-21') && !!c.rptKept_('2026-12-28') && !!c.rptKept_(null));
     c.rpt_.weeks = {}; t('U32 기기 저장분: 같은 사람·같은 날만', !!c.rptKept_(null) && (c.session.email = 'b@x', !c.rptKept_(null)) && (c.session.email = 'a@x', c.wkTodayIso_ = () => '2026-12-30', !c.rptKept_(null)));
+    c.wkTodayIso_ = () => '2026-12-29'; c.RPT_KEEP_VER_ = 2; t('U36 모양 번호가 다르거나 없는 저장분은 쓰지 않음', !c.rptKept_(null) && (c.RPT_KEEP_VER_ = 1, !!c.rptKept_(null)) && (store.mro_reports_week = store.mro_reports_week.replace('"v":1,', ''), !c.rptKept_(null)));
     store.mro_reports_week = '{깨진'; t('U33 저장분이 깨져 있어도 안전', c.rptKept_(null) === null);
     c.rptPreload_(); c.rptPreload_(); t('U34 미리 읽기는 겹쳐 부르지 않음', calls === 1); }
+  // 저장분을 그리다 오류가 나면 버리고 새로 읽음(화면이 멈추지 않게) — loadReportsPage 실제 실행
+  { const i = H.indexOf('\nasync function loadReportsPage(') + 1; let src = ''; for (let k = i; ;) { k = H.indexOf('\n}\n', k) + 2; src = H.slice(i, k); try { new vm.Script(src); break; } catch (e) { if (k < i + 2) throw e; } }
+    let fetched = 0, removed = '', drawn = null; const good = { ok: true, n: 'good', week: { isCurrent: true }, today: 'x' };
+    const c = { rpt_: { req: 0, data: null, week: null, day: 0, weeks: { now: 1 }, pre: null }, RPT_KEEP_KEY_: 'mro_reports_week', localStorage: { removeItem: (k) => { removed = k; } }, rptKept_: () => ({ n: 'old', week: { isCurrent: true } }), rptPickDay_: (d) => { if (d.n === 'old') throw new Error('예전 모양'); return 2; }, rptFetch_: () => { fetched++; return Promise.resolve(good); }, rptKeep_() {}, rptPreloadPrev_() {}, compErrorText_: () => 'e', renderReports_: () => { drawn = c.rpt_.data; } };
+    vm.createContext(c); vm.runInContext(src, c); let threw = ''; try { await c.loadReportsPage(); } catch (e) { threw = e.message; }
+    t('U37 저장분을 못 그리면 버리고 새로 읽어 보임', !threw && fetched === 1 && removed === 'mro_reports_week' && drawn === good && c.rpt_.day === 2 && !c.rpt_.loading, [threw, fetched, removed]); }
   { const X = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'index.html'), 'utf8'), n = (z) => (z.match(/removeItem\('mro_session'\)/g) || []).length, m = (z) => (z.match(/removeItem\('mro_session'\); localStorage\.removeItem\('mro_reports_week'\)/g) || []).length;
     t('U35 로그아웃하는 곳(feed 2·index 3) 모두 기기 저장분을 지움 · 미리 읽기는 관리자만', n(H) === 2 && m(H) === 2 && n(X) === 3 && m(X) === 3 && /if \(session\.email === ADMIN_EMAIL\) \{[\s\S]{0,260}setTimeout\(rptPreload_, 1500\)/.test(H)); }
   console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

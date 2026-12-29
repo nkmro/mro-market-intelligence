@@ -3900,14 +3900,15 @@ let rpt_ = { req: 0, data: null, week: null, day: 0, loading: false, err: '', po
 // 바로 뜨게(2026-12-29): 리포트는 아침에 한 번 만들어지는 자료라, 가진 것을 먼저 그리고 뒤에서 새로 읽어 바뀐 것만 반영한다.
 //  ① 앱을 열면 뒤에서 미리 읽음(rptPreload_) ② 본 주는 화면 메모리에(rpt_.weeks) ③ 이번 주는 이 기기에도(같은 사람·같은 날만 씀, 로그아웃하면 지움)
 const RPT_KEEP_KEY_ = 'mro_reports_week';
+const RPT_KEEP_VER_ = 1; // getReportsTest 응답 모양을 바꾸면 1 올린다 — 예전 모양의 저장분은 쓰지 않음
 function rptKeep_(d) {
 rpt_.weeks[d.week.isCurrent ? 'now' : d.week.start] = d;
-if (d.week.isCurrent) try { localStorage.setItem(RPT_KEEP_KEY_, JSON.stringify({ email: session.email, data: d })); } catch (e) {}
+if (d.week.isCurrent) try { localStorage.setItem(RPT_KEEP_KEY_, JSON.stringify({ v: RPT_KEEP_VER_, email: session.email, data: d })); } catch (e) {}
 }
 function rptKept_(week) {
 const n = rpt_.weeks.now, m = !week || (n && n.week.start === week) ? n : rpt_.weeks[week]; if (m) return m.today === wkTodayIso_() ? m : null;
 if (week) return null;
-try { const x = JSON.parse(localStorage.getItem(RPT_KEEP_KEY_) || 'null'); return x && session && x.email === session.email && x.data.today === wkTodayIso_() ? x.data : null; } catch (e) { return null; }
+try { const x = JSON.parse(localStorage.getItem(RPT_KEEP_KEY_) || 'null'); return x && x.v === RPT_KEEP_VER_ && session && x.email === session.email && x.data.today === wkTodayIso_() ? x.data : null; } catch (e) { return null; }
 }
 function rptPreload_() {
 if (rpt_.data || rpt_.pre || currentView === 'reports') return;
@@ -3925,10 +3926,18 @@ return res;
 // o.week: 옮길 주(없으면 보던 주) · o.silent: 불러오는 중 표시 없이
 async function loadReportsPage(o) {
 o = o || {};
-const reqNo = ++rpt_.req, week = o.week !== undefined ? o.week : rpt_.week, move = !rpt_.data || o.week !== undefined, kept = move ? rptKept_(week) : null, moved = move && !kept;
-if (kept) { rpt_.data = kept; rpt_.week = kept.week.isCurrent ? null : kept.week.start; rpt_.day = rptPickDay_(kept); } // 가진 것을 먼저 보이고 아래에서 조용히 새로 읽음
-rpt_.loading = !o.silent && !kept; rpt_.err = '';
+const reqNo = ++rpt_.req, week = o.week !== undefined ? o.week : rpt_.week, move = !rpt_.data || o.week !== undefined;
+let kept = move ? rptKept_(week) : null;
+rpt_.err = '';
+if (kept) try { // 가진 것을 먼저 보이고 아래에서 조용히 새로 읽음
+rpt_.data = kept; rpt_.week = kept.week.isCurrent ? null : kept.week.start; rpt_.day = rptPickDay_(kept); rpt_.loading = false;
 renderReports_();
+} catch (e) { // 저장분 모양이 달라 못 그리면 버리고 처음처럼 새로 읽음(화면이 멈추지 않게)
+kept = null; rpt_.weeks = {}; rpt_.data = null; rpt_.week = week; rpt_.day = 0;
+try { localStorage.removeItem(RPT_KEEP_KEY_); } catch (e2) {}
+}
+const moved = move && !kept;
+if (!kept) { rpt_.loading = !o.silent; renderReports_(); }
 let res = !week && rpt_.pre ? await rpt_.pre : null; // 미리 읽는 중이면 그것을 기다림(두 번 부르지 않음) — 실패했으면 새로 읽음
 if (reqNo !== rpt_.req) return;
 if (!res || !res.ok) res = await rptFetch_(week);
