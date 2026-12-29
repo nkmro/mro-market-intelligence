@@ -892,7 +892,7 @@ function doLogout() {
   // await하는 바람에 화면 전환이 그만큼 지연됐다(재홍님 실측 확인, 2026-09-09). await 없이
   // 백그라운드로 흘려보낸다.
   unregisterPushOnLogout_(sessionToken).catch(function () {});
-  localStorage.removeItem('mro_session');
+  localStorage.removeItem('mro_session'); localStorage.removeItem('mro_reports_week');
   localStorage.removeItem('mro_last_activity');
   document.getElementById('auth-area').style.display = 'block';
   document.getElementById('pane-success').classList.remove('active');
@@ -942,7 +942,7 @@ function showLoginCard() {
       // [2026-09-10 로그아웃 지연/멈춤 버그 수정] await하면 화면 전환이 지연되므로(재홍님
       // 실측 확인) 흘려보내고 즉시 로그인 화면을 보여준다.
       unregisterPushOnLogout_(session && session.sessionToken).catch(function () {});
-      localStorage.removeItem('mro_session');
+      localStorage.removeItem('mro_session'); localStorage.removeItem('mro_reports_week');
       localStorage.removeItem('mro_last_activity');
       // 무활동 로그아웃 경로도 feed.html의 doLogout()과 동일하게 OS 앱 아이콘 뱃지를 초기화한다.
       // setAppBadge 미지원 환경/권한 실패에도 안전하도록 방어.
@@ -953,7 +953,7 @@ function showLoginCard() {
       return;
     }
     showSuccess(session);
-  } catch (e) { localStorage.removeItem('mro_session'); showLoginCard(); }
+  } catch (e) { localStorage.removeItem('mro_session'); localStorage.removeItem('mro_reports_week'); showLoginCard(); }
 })();
 
 if ('serviceWorker' in navigator) {

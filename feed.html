@@ -2136,7 +2136,7 @@ if (isIdleTimedOut()) {
 unregisterPushOnLogout_(session.sessionToken).catch(function () {});
 localStorage.removeItem('mro_fcm_token'); // 2026-11-30: doLogout()과 같은 이유로 여기서 바로 지운다(다시 로그인하면 새로 등록되게)
 localStorage.removeItem('mro_fcm_token_at');
-localStorage.removeItem('mro_session');
+localStorage.removeItem('mro_session'); localStorage.removeItem('mro_reports_week');
 clearIdleTracking();
 // 무활동 로그아웃(백그라운드 복귀 시 이미 시간 초과 발견) 경로도 doLogout()과 동일하게
 // OS 앱 아이콘 뱃지를 초기화한다. setAppBadge 미지원 환경/권한 실패에도 안전하도록 방어.
@@ -2217,6 +2217,7 @@ document.getElementById('nav-items').style.display = 'flex';
 if (session.email === ADMIN_EMAIL) {
 document.getElementById('nav-settings').style.display = 'flex';
 document.getElementById('nav-reports').style.display = 'flex'; // 5-나 시황 리포트 [준비]
+setTimeout(rptPreload_, 1500); // 첫 화면을 먼저 읽게 한 뒤 뒤에서 미리
 document.getElementById('nav-gas-admin').style.display = 'flex';
 document.getElementById('nav-settings-common').style.display = 'flex';
 document.getElementById('nav-group-admin').style.display = '';
@@ -3894,8 +3895,24 @@ async function deleteCommentConfirm(postId, itemId, commentId) {
 // 품목마다가 아니라 담당 묶음(repItemId)마다 1개. 화면을 다시 그려도 쓰던 글은 rpt_에 남아 지워지지 않는다.
 const CLOUD_RUN_GET_REPORTS_URL = 'https://asia-northeast3-mro-market-intelligence.cloudfunctions.net/getReportsTest';
 const RPT_WD_ = ['일', '월', '화', '수', '목', '금', '토'];
-let rpt_ = { req: 0, data: null, week: null, day: 0, loading: false, err: '', pop: {}, ext: {}, cmp: null, edit: null, delId: '', composing: false, later: false };
+let rpt_ = { req: 0, data: null, week: null, day: 0, loading: false, err: '', pop: {}, ext: {}, cmp: null, edit: null, delId: '', composing: false, later: false, weeks: {}, pre: null };
 
+// 바로 뜨게(2026-12-29): 리포트는 아침에 한 번 만들어지는 자료라, 가진 것을 먼저 그리고 뒤에서 새로 읽어 바뀐 것만 반영한다.
+//  ① 앱을 열면 뒤에서 미리 읽음(rptPreload_) ② 본 주는 화면 메모리에(rpt_.weeks) ③ 이번 주는 이 기기에도(같은 사람·같은 날만 씀, 로그아웃하면 지움)
+const RPT_KEEP_KEY_ = 'mro_reports_week';
+function rptKeep_(d) {
+rpt_.weeks[d.week.isCurrent ? 'now' : d.week.start] = d;
+if (d.week.isCurrent) try { localStorage.setItem(RPT_KEEP_KEY_, JSON.stringify({ email: session.email, data: d })); } catch (e) {}
+}
+function rptKept_(week) {
+const n = rpt_.weeks.now, m = !week || (n && n.week.start === week) ? n : rpt_.weeks[week]; if (m) return m.today === wkTodayIso_() ? m : null;
+if (week) return null;
+try { const x = JSON.parse(localStorage.getItem(RPT_KEEP_KEY_) || 'null'); return x && session && x.email === session.email && x.data.today === wkTodayIso_() ? x.data : null; } catch (e) { return null; }
+}
+function rptPreload_() {
+if (rpt_.data || rpt_.pre || currentView === 'reports') return;
+rpt_.pre = rptFetch_(null).then(function (d) { rpt_.pre = null; if (d && d.ok && !rpt_.data) rptKeep_(d); return d; });
+}
 async function rptFetch_(week) {
 try {
 const controller = new AbortController();
@@ -3908,17 +3925,27 @@ return res;
 // o.week: 옮길 주(없으면 보던 주) · o.silent: 불러오는 중 표시 없이
 async function loadReportsPage(o) {
 o = o || {};
-const reqNo = ++rpt_.req, week = o.week !== undefined ? o.week : rpt_.week, moved = !rpt_.data || o.week !== undefined;
-rpt_.loading = !o.silent; rpt_.err = '';
+const reqNo = ++rpt_.req, week = o.week !== undefined ? o.week : rpt_.week, move = !rpt_.data || o.week !== undefined, kept = move ? rptKept_(week) : null, moved = move && !kept;
+if (kept) { rpt_.data = kept; rpt_.week = kept.week.isCurrent ? null : kept.week.start; rpt_.day = rptPickDay_(kept); } // 가진 것을 먼저 보이고 아래에서 조용히 새로 읽음
+rpt_.loading = !o.silent && !kept; rpt_.err = '';
 renderReports_();
-const res = await rptFetch_(week);
+let res = !week && rpt_.pre ? await rpt_.pre : null; // 미리 읽는 중이면 그것을 기다림(두 번 부르지 않음) — 실패했으면 새로 읽음
+if (reqNo !== rpt_.req) return;
+if (!res || !res.ok) res = await rptFetch_(week);
 if (reqNo !== rpt_.req) return; // 그 사이 다시 불렀으면 늦게 온 응답은 버린다
 rpt_.loading = false;
 if (!res || !res.ok) { rpt_.err = compErrorText_(res, '시황 리포트'); renderReports_(); return; }
+rptKeep_(res);
 rpt_.data = res;
 rpt_.week = res.week.isCurrent ? null : res.week.start;
-if (moved || !rpt_.day) rpt_.day = rptPickDay_(res);
+if (moved || !rpt_.day || (kept && rpt_.day === rptPickDay_(kept))) rpt_.day = rptPickDay_(res); // 요일을 직접 고르지 않았으면 새 자료 기준으로
 renderReports_();
+rptPreloadPrev_(res);
+}
+// ◀ 도 바로 뜨게: 한 주 앞을 뒤에서 1번만 읽어 둠
+function rptPreloadPrev_(d) {
+const w = d.week.prev; if (!w || rpt_.weeks[w]) return;
+rptFetch_(w).then(function (x) { if (x && x.ok && !rpt_.weeks[w]) rptKeep_(x); });
 }
 // 처음 보일 요일: 오늘 리포트가 있으면 오늘, 없으면 오늘 전에서 가장 최근, 지난주는 월요일부터 첫 리포트
 function rptPickDay_(d) {
@@ -4111,11 +4138,13 @@ await rptAfterWrite_(c.postId, res);
 async function rptAfterWrite_(postId, res) {
 const p = rptPost_(postId), u = res && res.updatedPost;
 if (!p || !u || !u.items) { await loadReportsPage({ silent: true }); return; }
+rpt_.req++; rpt_.loading = false; // 쓰기 전에 시작한 조용한 읽기가 늦게 와서 방금 쓴 댓글을 덮지 않게 버림
 p.items = u.items; p.confirmedCount = u.confirmedCount; p.totalCount = u.totalCount;
 rpt_.data.days.forEach(function (x) {
 const gs = rpt_.data.posts.filter(function (q) { return q.weekday === x.weekday; }).reduce(function (a, q) { return a.concat(rptGroups_(q)); }, []);
 x.groups = gs.length; x.confirmedGroups = gs.filter(function (g) { return g.ok; }).length;
 });
+rptKeep_(rpt_.data);
 renderReports_();
 }
 function rptEdit_(postId, id) {
@@ -8129,7 +8158,7 @@ return '<option value="' + escapeHtml(t) + '" ' + (t === itemsState.filterTeam ?
 
 // 6단계: 주원자재(원자재 칸의 첫 번째 이름)와 그 기초 원료. rawInfo는 서버가 관리자에게만 준다(8단계 전까지) — 없으면 예전 「원자재」 한 칸 그대로
 function itemRaw_(name) { return itemsState.rawInfo && Object.prototype.hasOwnProperty.call(itemsState.rawInfo, name) ? itemsState.rawInfo[name] : { bases: [], none: false }; }
-function itemBaseSrc_(x) { return x.bases.map(function (b) { return b.source; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' · '); }
+function itemBaseSrc_(x) { return x.bases.map(function (b) { return String(b.source || '').replace(/\(.*\)$/, ''); }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).join(' · '); }
 function itemRawCells_(it) {
 const ms = String(it.materials || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean), x = itemRaw_(ms[0]);
 const main = ms.length ? `<b>${escapeHtml(ms[0])}</b>${ms.length > 1 ? `<span class="ib-more" title="${escapeHtml(ms.join(', '))}">외 ${ms.length - 1}</span>` : ''}` : '';
@@ -8612,7 +8641,7 @@ function doLogout() {
   // 서버 등록은 꺼지는데 기록은 남아, 다시 로그인해도 "토큰이 같다"며 등록을 건너뛰어 푸시가 끊겼다(11/25~11/30). 여기서 바로 지운다.
   localStorage.removeItem('mro_fcm_token');
   localStorage.removeItem('mro_fcm_token_at');
-  localStorage.removeItem('mro_session');
+  localStorage.removeItem('mro_session'); localStorage.removeItem('mro_reports_week');
   clearIdleTracking();
   // 로그아웃 후에도 OS 앱 아이콘 뱃지 숫자가 남아있던 문제 수정. setAppBadge를 지원하지
   // 않는 브라우저/환경에서도 안전하게 동작하도록 존재 여부를 확인하고, 실패해도(권한 등)
