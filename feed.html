@@ -3944,11 +3944,19 @@ if (!res || !res.ok) res = await rptFetch_(week);
 if (reqNo !== rpt_.req) return; // 그 사이 다시 불렀으면 늦게 온 응답은 버린다
 rpt_.loading = false;
 if (!res || !res.ok) { rpt_.err = compErrorText_(res, '시황 리포트'); renderReports_(); return; }
-rptKeep_(res);
+try {
 rpt_.data = res;
 rpt_.week = res.week.isCurrent ? null : res.week.start;
 if (moved || !rpt_.day || (kept && rpt_.day === rptPickDay_(kept))) rpt_.day = rptPickDay_(res); // 요일을 직접 고르지 않았으면 새 자료 기준으로
 renderReports_();
+rptKeep_(res); // 제대로 그려진 자료만 저장
+} catch (e) { // 새로 읽은 자료도 못 그리면 멈춘 화면 대신 안내 + [다시 시도](저절로 다시 부르지는 않음)
+console.error('[reports] render', e);
+rpt_.weeks = {}; rpt_.data = null; rpt_.week = week; rpt_.day = 0; rpt_.err = '리포트를 화면에 그리지 못했어요. 앱을 새로고침해 주세요. 계속되면 관리자에게 알려 주세요.';
+try { localStorage.removeItem(RPT_KEEP_KEY_); } catch (e2) {}
+renderReports_();
+return;
+}
 rptPreloadPrev_(res);
 }
 // ◀ 도 바로 뜨게: 한 주 앞을 뒤에서 1번만 읽어 둠

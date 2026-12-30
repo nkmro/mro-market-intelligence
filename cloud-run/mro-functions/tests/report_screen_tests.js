@@ -109,7 +109,10 @@ t('U15 수정·삭제는 내 댓글에만', !/comment-delete-btn/.test(r1) && /c
     let fetched = 0, removed = '', drawn = null; const good = { ok: true, n: 'good', week: { isCurrent: true }, today: 'x' };
     const c = { rpt_: { req: 0, data: null, week: null, day: 0, weeks: { now: 1 }, pre: null }, RPT_KEEP_KEY_: 'mro_reports_week', localStorage: { removeItem: (k) => { removed = k; } }, rptKept_: () => ({ n: 'old', week: { isCurrent: true } }), rptPickDay_: (d) => { if (d.n === 'old') throw new Error('예전 모양'); return 2; }, rptFetch_: () => { fetched++; return Promise.resolve(good); }, rptKeep_() {}, rptPreloadPrev_() {}, compErrorText_: () => 'e', renderReports_: () => { drawn = c.rpt_.data; } };
     vm.createContext(c); vm.runInContext(src, c); let threw = ''; try { await c.loadReportsPage(); } catch (e) { threw = e.message; }
-    t('U37 저장분을 못 그리면 버리고 새로 읽어 보임', !threw && fetched === 1 && removed === 'mro_reports_week' && drawn === good && c.rpt_.day === 2 && !c.rpt_.loading, [threw, fetched, removed]); }
+    t('U37 저장분을 못 그리면 버리고 새로 읽어 보임', !threw && fetched === 1 && removed === 'mro_reports_week' && drawn === good && c.rpt_.day === 2 && !c.rpt_.loading, [threw, fetched, removed]);
+    let kept = 0; fetched = 0; c.rptKeep_ = () => { kept++; }; c.rptKept_ = () => null; c.console = { error() {} }; c.rptPickDay_ = () => { throw new Error('새 자료도 이상함'); }; c.rpt_.data = null; c.rpt_.week = null; threw = '';
+    try { await c.loadReportsPage(); } catch (e) { threw = e.message; }
+    t('U38 새 자료도 못 그리면 안내를 보이고 끝(다시 부르지 않음·저장 안 함)', !threw && fetched === 1 && kept === 0 && /그리지 못했어요/.test(c.rpt_.err) && c.rpt_.data === null && drawn === null, [threw, fetched, kept, c.rpt_.err]); }
   { const X = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'index.html'), 'utf8'), n = (z) => (z.match(/removeItem\('mro_session'\)/g) || []).length, m = (z) => (z.match(/removeItem\('mro_session'\); localStorage\.removeItem\('mro_reports_week'\)/g) || []).length;
     t('U35 로그아웃하는 곳(feed 2·index 3) 모두 기기 저장분을 지움 · 미리 읽기는 관리자만', n(H) === 2 && m(H) === 2 && n(X) === 3 && m(X) === 3 && /if \(session\.email === ADMIN_EMAIL\) \{[\s\S]{0,260}setTimeout\(rptPreload_, 1500\)/.test(H)); }
   console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
