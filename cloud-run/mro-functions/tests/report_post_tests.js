@@ -123,9 +123,9 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('E1 검색 0회 → 실패 아님 · AI 답 그대로 · K = []', r.mode === 'ai' && r.k === '[]' && r.searches === 0, r);
   }
   {
-    const f = mk([{ httpStatus: 200, ms: 10, json: resp(ANS, [], 2, ['https://s.com/a']) }]);
+    const f = mk([{ httpStatus: 200, ms: 10, json: resp(ANS, [], 2, ['https://s.com/pp-fiber']) }]);
     const r = await R.makeText(T, stats, opt(f));
-    t('E2 url_citation 없음 → 검색 결과 주소로 K', r.mode === 'ai' && JSON.parse(r.k)[0].u === 'https://s.com/a', r);
+    t('E2 url_citation 없음 → 검색 결과 주소로 K', r.mode === 'ai' && JSON.parse(r.k)[0].u === 'https://s.com/pp-fiber', r);
   }
   for (const code of [403, 401]) {
     const f = mk([{ httpStatus: code, ms: 50, error: 'HTTP_' + code }]);
@@ -305,7 +305,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     const st = [{ name: '염산', item: 'Hydrochloric acid', id: '1234', value: 486, unit: '위안/톤', date: '2026-12-23', w1: 2, m1: null, m3: null }];
     const mk = await R.makeText({ postName: '염산' }, st, { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now,
       callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(LNK, [], 3), tokens: 10 }) });
-    t('K9 makeText ②: searches 3 · cites 0 · sources 0 · kFrom text · kCount 2 를 돌려줌', mk.mode === 'ai' && mk.searches === 3 && mk.cites === 0 && mk.sources === 0 && mk.kFrom === 'text' && mk.kCount === 2 && JSON.parse(mk.k).length === 2, mk);
+    t('K9 makeText ②: searches 3 · cites 0 · sources 0 · kFrom text · 지운 링크 2개 중 그 원자재 것 1개(12/30 이름 규칙 — 항목번호 1234)', mk.mode === 'ai' && mk.searches === 3 && mk.cites === 0 && mk.sources === 0 && mk.kFrom === 'text' && mk.kCount === 1 && /-1234\.html$/.test(JSON.parse(mk.k)[0].u), mk);
   }
 
   // 2026-12-24 다안: K열 근거 사이트 목록(화이트리스트)
@@ -328,7 +328,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
       && R.kSource(R.readResponses(resp(ANS, [], 2, ['https://shopping.yahoo.co.jp/d'])), ['https://made-up.xyz/p'], A) === 'none');
     t('W9 목록을 안 주면(예전 호출) 거르지 않음 — K3(이상한 도메인)·C 시험과 같은 결과', JSON.parse(R.citationsK(R.readResponses(resp(ANS, [], 1, pulp)))).length === 5);
     const mk = await R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-23', w1: 1, m1: null, m3: null }],
-      { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 4, pulp), tokens: 10 }) });
+      { deadlineMs: Date.now() + 200000, callTimeoutMs: 1000, now: Date.now, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 4, pulp.slice(0, 4).concat('https://corp.sunsirs.com/pulp-e')), tokens: 10 }) });
     t('W10 makeText: 검색 4번×5주소 = sources 20 · 목록 통과 4(같은 주소 반복 포함 — 5-가-1과 같은 세는 법) · kFrom search · K 1개(같은 주소 1번)', mk.sources === 20 && mk.sourcesAllowed === 4 && mk.kFrom === 'search' && mk.kCount === 1, mk);
   }
 
@@ -382,6 +382,28 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('L2 글 속 [글](주소) → 글, 맨 주소 제거', RP.stripLinks_('시세 [SMM](https://x.com/a) 기준 https://y.com/b') === '시세 SMM 기준 ');
     t('L3 링크 아닌 괄호(등락)는 그대로', RP.stripLinks_('19,716.67 위안/톤(1주 -0.6%)') === '19,716.67 위안/톤(1주 -0.6%)');
     t('L4 프롬프트에 "출처 링크·사이트 주소는 summary에 넣지 마"', /출처 링크·사이트 주소는 summary에 넣지 마/.test(RP.buildPrompt({ postName: 'PP' }, [])));
+  }
+
+  // 2026-12-30: 검색 주소는 그 원자재 이야기일 때만(12/23~12/30 실제 K열 주소로 시험)
+  {
+    const A = R.SOURCE_ALLOW_DEFAULT, M = (...x) => R.nameMatch_(x.map((y) => ({ item: y[0], id: y[1] })));
+    const K = (urls, m, cites, strip) => JSON.parse(R.citationsK(R.readResponses(resp(ANS, cites || [], 1, urls)), strip || [], A, m)).map((x) => x.u);
+    const zinc = M(['Zinc ingot', '431']), pp = M(['PP', '1311'], ['PP', '718']);
+    const Z = ['https://www.stats.gov.cn/zwfwck/sjfb/202612/t20261214_1966062.html', 'https://sunsirs.com/jp/detail_news-38288.html', 'https://jp.tradingeconomics.com/commodity/lead'];
+    t('M1 12/30 아연: 납 페이지·번호만 있는 주소는 빠짐 → 0개', K(Z, zinc).length === 0, K(Z, zinc));
+    t('M2 납 뒤에 아연 페이지가 있으면 그것을 씀(이름 → 사이트 1개 순서)', K(Z.concat('https://tradingeconomics.com/commodity/zinc'), zinc).join() === 'https://tradingeconomics.com/commodity/zinc');
+    t('M3 텅스텐(항목명 Ammonium paratungstate): 루테늄은 빠지고 tungsten은 남음', K(['https://www.chemanalyst.com/n/china-ruthenium-prices-46140', 'https://www.fastmarkets.com/n/tungsten-apt-price'], M(['Ammonium paratungstate', '1767'])).join() === 'https://www.fastmarkets.com/n/tungsten-apt-price');
+    t('M4 PP: polypropylene·pp는 맞고 propylene은 아님', K(['https://tradingeconomics.com/commodity/polypropylene'], pp).length === 1 && K(['https://www.icis.com/a/hdpe-pp-and-naphtha'], pp).length === 1 && K(['https://www.icis.com/a/propylene-price'], pp).length === 0);
+    t('M5 프로필렌: polypropylene·propylene-oxide는 다른 물질, propylene-price는 맞음', ['polypropylene-price', 'propylene-oxide-price'].every((x) => K(['https://www.icis.com/' + x], M(['Propylene', '505'])).length === 0) && K(['https://www.icis.com/propylene-price'], M(['Propylene', '505'])).length === 1);
+    t('M6 SunSirs 품목 페이지는 항목번호로(431=아연 O, 482=알루미늄 X)', K(['https://www.sunsirs.com/fr/prodetail-431.html'], zinc).length === 1 && K(['https://www.sunsirs.com/fr/prodetail-482.html'], zinc).length === 0 && K(['https://www.sunsirs.com/commodity-price/petail-Zinc-ingot-431.html'], zinc).length === 1);
+    t('M7 철(선재·열연강판): steel은 맞음', K(['https://www.mysteel.net/analysis/5154423-daily-chinas-steel-prices-lose-more-ground'], M(['Wire Rod', '740'], ['Hot rolled coil', '195'])).length === 1);
+    t('M8 url_citation은 이름과 상관없이 그대로', K(Z, zinc, [cite('https://www.mysteel.net/h/ferrous/', '철강')]).join() === 'https://www.mysteel.net/h/ferrous/');
+    t('M9 두 글자 항목명(PC·BR)은 풀어 쓴 이름만 — /br/(브라질) 같은 주소에 안 걸림', K(['https://www.icis.com/br/coffee'], M(['BR', '358'])).length === 0 && K(['https://www.icis.com/butadiene-rubber-price'], M(['BR', '358'])).length === 1);
+    t('M10 지운 링크에도 같은 규칙 · 항목명이 없으면 거르지 않음', K([], zinc, [], ['https://www.icis.com/lead', 'https://www.icis.com/zinc']).join() === 'https://www.icis.com/zinc' && R.nameMatch_([{ item: '' }]) === null && K(Z, null).length === 3);
+    t('M11 목록 밖 사이트 이름을 많이 나온 순으로', R.offSites_(['https://news.metal.com/a', 'https://www.yahoo.com/1', 'https://news.metal.com/b', 'https://sunsirs.com/x'], A).join() === 'news.metal.com,yahoo.com' && R.offSites_(['https://a.com'], null).length === 0);
+    const z = await R.makeText({ postName: '아연' }, [{ name: '아연', item: 'Zinc ingot', id: '431', value: 24140, unit: '위안/톤', date: '2026-12-29', w1: 0, m1: null, m3: null }],
+      { deadlineMs: 1e15, callTimeoutMs: 1000, now: () => 0, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 1, Z.concat('https://www.sunsirs.com/', 'https://news.metal.com/zinc')), tokens: 1 }) });
+    t('M12 makeText 기록: 목록 통과 4 · 첫 화면 1 · 쓸 수 있는 것 0 · 목록 밖 1 · none', z.k === '[]' && z.sourcesAllowed === 4 && z.sourcesHome === 1 && z.sourcesUsable === 0 && z.offSites.join() === 'news.metal.com' && z.kFrom === 'none', z);
   }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

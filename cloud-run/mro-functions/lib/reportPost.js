@@ -278,17 +278,64 @@ function noHome_(urls) { return (urls || []).filter(function (u) { return !isHom
 // 2026-12-24 나안(재홍님 확정): 검색 주소·지운 링크는 같은 사이트 1개만(처음 나온 페이지).
 // 2026-12-25 재홍님 결정(①): url_citation도 같은 사이트 1개만(12/25 펄프 sunsirs 2개 → 1개). url_citation은 화이트리스트로는 계속 안 거름(목록 밖 사이트도 그대로).
 // 2026-12-29 5-가-3: 순서 = 첫 화면 빼기 → 같은 사이트 1개 → 최대 5개. 세 종류(①②③) 모두. 한 종류가 첫 화면뿐이면 다음 종류로 넘어감.
+// 2026-12-30(재홍님 승인): 검색 주소·지운 링크는 그 원자재 이야기일 때만 근거로 씀(12/30 아연에 납, 텅스텐에 루테늄 기사가 붙음). url_citation은 AI가 직접 밝힌 출처라 거르지 않음.
+// 이름 = 그 글 시세의 SunSirs 항목명(「시황-시세」 E열 = 「시황-출처」 E열). 'ingot'처럼 모양·등급을 뜻하는 말은 빼고 비교('Zinc ingot' → zinc). 약자·다른 표기만 아래 표로 더함.
+// 주소에 이름이 없으면(번호만 있는 주소 등) 무슨 기사인지 알 수 없어 빼되, SunSirs 품목 페이지(…-431.html)는 항목번호가 같으면 씀.
+const NAME_DROP_ = /\b(ingot|coil|lint|heptahydrate|pentahydrate|monohydrate|anhydrous|liquid|dmc)\b|\(.*?\)/g;
+const NAME_ALIAS_ = {
+  'lldpe': ['polyethylene'], 'ldpe': ['polyethylene'], 'hdpe': ['polyethylene'], 'pp': ['polypropylene'], 'pvc': ['polyvinyl chloride'], 'pc': ['polycarbonate'],
+  'pa6': ['nylon', 'polyamide'], 'pa66': ['nylon', 'polyamide'], 'ps': ['polystyrene'], 'eps': ['polystyrene'], 'pmma': ['polymethyl methacrylate', 'acrylic resin'], 'eva': ['ethylene vinyl acetate'],
+  'pet': ['polyethylene terephthalate'], 'sbr': ['styrene butadiene rubber'], 'br': ['butadiene rubber', 'polybutadiene'], 'acrylonitrile-butadiene rubber': ['nbr', 'nitrile'], 'px': ['paraxylene'],
+  '1,3-butadiene': ['butadiene'], 'ethylene glycol': ['meg'], 'ipa': ['isopropyl alcohol', 'isopropanol'], 'ethyl alcohol': ['ethanol'], 'mek': ['methyl ethyl ketone'], 'dichloromethane': ['methylene chloride'],
+  'caustic soda': ['sodium hydroxide'], 'sulfuric acid': ['sulphuric acid'], 'sulfur': ['sulphur'], 'titanium dioxide': ['tio2'], 'mdi': ['polyurethane', 'methylene diphenyl diisocyanate'], 'tdi': ['polyurethane', 'toluene diisocyanate'],
+  'dop': ['dioctyl phthalate'], 'aluminum': ['aluminium'], 'hot rolled coil': ['steel', 'hrc'], 'cold rolled sheet': ['steel', 'cold rolled'], 'galvanized sheet': ['steel', 'galvanized'], 'stainless steel plate': ['stainless'],
+  'stainless steel coil': ['stainless'], 'wire rod': ['steel'], 'rebar': ['steel'], 'steel scrap': ['scrap steel', 'ferrous scrap'], 'wood pulp': ['pulp'], 'corrugated paper': ['corrugated', 'containerboard'],
+  'wastepaper': ['waste paper', 'recovered paper', 'recycled paper'], 'white cardboard': ['paperboard'], 'polyester staple fiber': ['polyester', 'psf'], 'lpg': ['butane', 'propane'], 'asphalt': ['bitumen'],
+  'ammonium paratungstate': ['tungsten', 'apt'], 'tungsten concentrate': ['tungsten'], 'lithium carbonate': ['lithium'], 'liquid ammonia': ['ammonia'], 'ammonium sulfate': ['ammonium sulphate'],
+  'zinc sulfate heptahydrate': ['zinc sulphate'], 'anhydrous sodium sulfate': ['sodium sulphate'], 'calcium oxide (quicklime)': ['quicklime', 'lime'], 'water softener salt': ['salt', 'sodium chloride'],
+  'fluorite': ['fluorspar'], 'cpl': ['caprolactam'], 'vinyl cyanide': ['acrylonitrile'], 'methacrylate': ['mma'], 'soda ash': ['sodium carbonate']
+};
+const NAME_OTHER_ = /^(oxide|dioxide|glycol|chloride|sulfate|sulphate|carbonate|hydroxide|nitrate|acetate)\b/;
+function words_(v) { return ' ' + String(v || '').toLowerCase().replace(/%[0-9a-f]{2}/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
+// stats(그 글의 시세) → { terms:[' zinc ', …], ids:{431:true} }. 항목명이 없으면 null(거르지 않음)
+function nameMatch_(stats) {
+  const terms = {}, ids = {};
+  (stats || []).forEach(function (s) {
+    const n = text_(s && s.item).toLowerCase(); if (!n) return;
+    [n, n.replace(NAME_DROP_, ' ')].concat(NAME_ALIAS_[n] || []).forEach(function (x) { const w = words_(x); if (w.trim().length > 2 || w === ' pp ') terms[w] = true; }); // pc·br처럼 두 글자는 다른 뜻이 많아 풀어 쓴 이름만
+    if (s.id) ids[text_(s.id)] = true;
+  });
+  const list = Object.keys(terms);
+  return list.length ? { terms: list, ids: ids } : null;
+}
+function aboutIt_(u, m) {
+  if (!m) return true;
+  const url = String(u || ''), page = /sunsirs\.com\/.*detail[^/]*-(\d+)\.html/i.exec(url);
+  if (page && !/detail_news/i.test(url)) return !!m.ids[page[1]];
+  const w = words_(url.replace(/^https?:\/\/[^/?#]+/i, ''));
+  return m.terms.some(function (x) { // 'propylene oxide'는 프로필렌이 아니라 다른 물질이므로 세지 않음
+    for (let i = w.indexOf(x); i >= 0; i = w.indexOf(x, i + 1)) if (!NAME_OTHER_.test(w.slice(i + x.length))) return true;
+    return false;
+  });
+}
+// 사이트 목록 밖이라 못 쓴 사이트 이름(많이 나온 순 8개) — 목록에 더할 곳을 기록을 보고 고르려고 남김
+function offSites_(urls, allow) {
+  if (!allow) return [];
+  const n = {}; (urls || []).forEach(function (u) { if (!isAllowed_(u, allow)) { const k = siteKey_(u, []); if (k) n[k] = (n[k] || 0) + 1; } });
+  return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || (a < b ? -1 : 1); }).slice(0, 8);
+}
+function usable_(urls, allow, m) { return noHome_(allowedUrls_(urls, allow)).filter(function (u) { return aboutIt_(u, m); }); }
 function citesNoHome_(read) { return (read.citations || []).filter(function (c) { return !isHome_(c.u); }); }
-function kSource(read, extraUrls, allow) {
+function kSource(read, extraUrls, allow, m) {
   if (citesNoHome_(read).length) return 'citation';
-  if (noHome_(allowedUrls_(read.sourceUrls, allow)).length) return 'search';
-  if (noHome_(allowedUrls_(extraUrls, allow)).length) return 'text';
+  if (usable_(read.sourceUrls, allow, m).length) return 'search';
+  if (usable_(extraUrls, allow, m).length) return 'text';
   return 'none';
 }
-function citationsK(read, extraUrls, allow) {
-  const from = kSource(read, extraUrls, allow);
+function citationsK(read, extraUrls, allow, m) {
+  const from = kSource(read, extraUrls, allow, m);
   const list = from === 'citation' ? citesNoHome_(read)
-    : (from === 'search' ? noHome_(allowedUrls_(read.sourceUrls, allow)) : (from === 'text' ? noHome_(allowedUrls_(extraUrls, allow)) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
+    : (from === 'search' ? usable_(read.sourceUrls, allow, m) : (from === 'text' ? usable_(extraUrls, allow, m) : [])).map(function (u) { return { t: hostOf_(u), u: u }; });
   const seen = {}, seenSite = {}, out = [];
   list.forEach(function (c) {
     const u = String(c.u || '').trim();
@@ -390,11 +437,13 @@ async function makeText(t, stats, o) {
       const ans = parseAnswer(read.text);
       if (ans.ok) {
         const allow = o.allow || null; // 사이트 목록(배열). 없으면 거르지 않음(시험·예전 호출)
-        const k = citationsK(read, ans.strippedUrls, allow);
+        const m = nameMatch_(stats); // 그 원자재 이야기인 주소만
+        const k = citationsK(read, ans.strippedUrls, allow, m);
         // ② 게시물마다 검색 수·근거 수·근거 출처(citation|search|text|none) — 실행 기록에 남김
         return { mode: 'ai', title: ans.title, summary: ans.summary, k: k, status: 'ok', searches: read.searches, cites: read.citations.length,
           sources: (read.sourceUrls || []).length, sourcesAllowed: allowedUrls_(read.sourceUrls, allow).length,
-          kFrom: kSource(read, ans.strippedUrls, allow), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
+          sourcesHome: allowedUrls_(read.sourceUrls, allow).filter(isHome_).length, sourcesUsable: usable_(read.sourceUrls, allow, m).length, offSites: offSites_(read.sourceUrls, allow),
+          kFrom: kSource(read, ans.strippedUrls, allow, m), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
       }
       st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
       break;
@@ -407,7 +456,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
