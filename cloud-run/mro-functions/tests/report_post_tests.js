@@ -239,7 +239,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
           const empty = { getLastRow: () => 1, getRange: () => ({ getValues: () => [], setValues: () => {}, setNumberFormat: () => {}, setValue: () => {} }) };
           return { getSheetByName: () => empty }; },
         UrlFetchApp: { fetchAll: reqs => reqs.map(() => ({ getResponseCode: () => 200, getContentText: () => '' })) },
-        mpFx_: () => 7.1, mpParseList_: () => ({ dates: ['2026-12-26', '2026-12-27'], rows: { '1': [1, 2] } }),
+        mpFx_: () => 7.1, mpKecoCollect_: () => [], mpParseList_: () => ({ dates: ['2026-12-26', '2026-12-27'], rows: { '1': [1, 2] } }),
         getSheetObj_: () => sheet,
         getSetting_: k => { const r = e.rows.find(x => x[0] === k); return r ? r[1] : null; },
         invalidateSheetCache_: () => { e.inval++; },

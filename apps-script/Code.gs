@@ -6112,7 +6112,8 @@ function collectMarketPrices() {
 
     // 받을 항목: 사용=Y 이고 1순위(또는 2순위) 출처가 SunSirs인 항목번호
     const want = []; // {name, id, item, unit}
-    src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), MP_SRC_HEAD_.length).getValues().forEach(function (r) {
+    const srcVals = src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), MP_SRC_HEAD_.length).getValues();
+    srcVals.forEach(function (r) {
       if (!r[0] || String(r[12]).trim().toUpperCase() !== 'Y') return;
       [[2, 3, 4, 6], [7, 8, 9, 11]].forEach(function (c) {
         if (/SunSirs/i.test(String(r[c[0]])) && r[c[1]]) want.push({ name: String(r[0]).trim(), id: String(r[c[1]]).trim(), item: r[c[2]], unit: r[c[3]] });
@@ -6152,6 +6153,9 @@ function collectMarketPrices() {
         out.push([d, w.name, 'SunSirs', w.id, w.item, v, 'CNY', w.unit, 'Y', k === 1 ? fx : '', stamp]);
       });
     });
+    // 2026-12-30 7-가: 국내(한국환경공단) 월 1회 값 — 이번 달 자료가 아직 없을 때만 1번 부름. 실패해도 SunSirs 값은 그대로 저장
+    const keco = mpKecoCollect_(srcVals, have, now, stamp, problems);
+    keco.forEach(function (r) { out.push(r); });
     if (out.length) {
       const r0 = pr.getLastRow() + 1;
       pr.getRange(r0, 1, out.length, 1).setNumberFormat('@'); // 날짜는 글자 그대로(시트가 날짜로 바꾸지 않게) — 쓰기 전에 지정
@@ -6164,6 +6168,7 @@ function collectMarketPrices() {
     const sl = src.getRange(2, 16, Math.max(src.getLastRow() - 1, 1), 6).getValues();
     sl.forEach(function (r, i) {
       if (/SunSirs/i.test(r[0]) && resps.some(function (x) { return x.getResponseCode() === 200; })) src.getRange(i + 2, 21).setValue(stamp);
+      if (/환경공단/.test(r[0]) && keco.length) src.getRange(i + 2, 21).setValue(stamp);
       if (/환율/.test(r[0]) && fx) src.getRange(i + 2, 21).setValue(stamp);
     });
   } catch (e) {
@@ -6690,4 +6695,131 @@ function mpPickBaseNoneTargets_(rawRows) {
     list.push({ code: code, name: name, rowNumber: i + 2, prevStatus: MP_BASE_STATUS_.NONE });
   });
   return list;
+}
+
+// ===================== 시황 리포트 7-가: 국내 시세 — 한국환경공단 재활용가능자원 가격조사 (2026-12-30, 설계서 3-1) =====================
+// - 자원순환마루 공식 OpenAPI(무료·이용허락범위 제한 없음, 하루 3,000번까지). 매월 10일 기준 값을 25일쯤 공개, 전국 평균(원/kg, 부가세 포함)을 저장.
+// - 아이디·인증키는 스크립트 속성 KECO_API_USER·KECO_API_KEY. 키가 주소·오류 글에 남지 않게 본문(POST)으로 보내고, 오류 원문은 기록하지 않는다.
+// - 항목번호는 우리가 붙인 번호(K…): 시트가 앞자리 0을 지우지 않고 SunSirs 번호와도 겹치지 않게.
+const MP_KECO_URL_ = 'https://www.recycling-info.or.kr/sds/JsonApi.do';
+const MP_KECO_SRC_ = '한국환경공단';
+const MP_KECO_ITEMS_ = { K010201: '폐지(골판지)', K010101: '폐지(신문지)', K020101: '플레이크(PE)', K060101: '폐금속류(철스크랩)' }; // 항목번호 → OpenAPI 품목명(빈칸 뺌)
+const MP_KECO_SPEC_ = '전국 평균 · 매월 10일 기준';
+const MP_KECO_ROWS_ = [
+  ['폐지(국내)', '주원자재', MP_KECO_SRC_, 'K010201', '골판지', MP_KECO_SPEC_, '원/kg', MP_KECO_SRC_, 'K010101', '신문지', MP_KECO_SPEC_, '원/kg', 'Y', '재활용 폐지의 국내 시세'],
+  ['폐PE(국내)', '주원자재', MP_KECO_SRC_, 'K020101', '폐PE 플레이크', MP_KECO_SPEC_, '원/kg', '', '', '', '', '', 'Y', '재생 폴리에틸렌의 국내 시세'],
+  ['고철(국내)', '기초 원료', MP_KECO_SRC_, 'K060101', '철스크랩', MP_KECO_SPEC_, '원/kg', '', '', '', '', '', 'Y', '철·스테인리스의 기초 원료(국내)']
+];
+
+// 그 해 자료 → { rows: [{ date:'yyyy-MM-10', name, value }] } 또는 { err }. err에는 키·아이디·주소를 넣지 않는다.
+function mpKecoFetch_(year) {
+  const props = PropertiesService.getScriptProperties();
+  const user = String(props.getProperty('KECO_API_USER') || '').trim(), key = String(props.getProperty('KECO_API_KEY') || '').trim();
+  if (!user || !key) return { err: '스크립트 속성 KECO_API_USER·KECO_API_KEY가 비어 있음' };
+  let j = null;
+  try {
+    const r = UrlFetchApp.fetch(MP_KECO_URL_, { method: 'post', payload: { PID: 'MART01', YEAR: String(year), USRID: user, KEY: key }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return { err: '접속 실패(응답 ' + r.getResponseCode() + ')' };
+    j = JSON.parse(r.getContentText());
+  } catch (e) { return { err: '접속 실패 또는 답을 읽지 못함' }; }
+  const code = String((((j && j.result) || [])[0] || {}).ERR_CODE || '없음');
+  if (code === 'E099') return { rows: [] }; // 그 해 자료 없음(1월에 새 자료가 나오기 전)
+  if (code === 'E002') return { err: '인증키 기한이 지남 — 자원순환마루 「API신청확인 및 관리」에서 기간 연장' };
+  if (code === 'E003' || code === 'E004') return { err: '아이디나 인증키가 맞지 않음(' + code + ') — 스크립트 속성 확인' };
+  if (code !== 'E000') return { err: '오류 코드 ' + code };
+  const rows = [];
+  (Array.isArray(j.data) ? j.data : []).forEach(function (d) {
+    const m = /^(20\d\d)\D?(0[1-9]|1[0-2])$/.exec(String((d && d.INPUT_YYMM) || '').trim()), v = mpNum_(d && d.ALL_AVG);
+    if (m && v !== null && v > 0) rows.push({ date: m[1] + '-' + m[2] + '-10', name: String(d.MATERIAL_NAME || '').replace(/\s+/g, ''), value: v });
+  });
+  return rows.length ? { rows: rows } : { err: '답에서 가격을 찾지 못함(칸 이름이 바뀌었을 수 있음)' };
+}
+
+// 「시황-출처」 줄(사용=Y) 중 환경공단 항목 → [{ name, id, item, unit }]
+function mpKecoWant_(srcVals) {
+  const want = [];
+  (srcVals || []).forEach(function (r) {
+    if (!r[0] || String(r[12]).trim().toUpperCase() !== 'Y') return;
+    [[2, 3, 4, 6], [7, 8, 9, 11]].forEach(function (c) {
+      const id = String(r[c[1]]).trim();
+      if (/환경공단/.test(String(r[c[0]])) && MP_KECO_ITEMS_[id]) want.push({ name: String(r[0]).trim(), id: id, item: r[c[2]], unit: r[c[3]] });
+    });
+  });
+  return want;
+}
+
+// 받은 자료 → 「시황-시세」 새 줄(이미 있는 날짜|원자재명|항목번호는 뺌, from 이전 달도 뺌). 날짜 순
+function mpKecoLines_(want, rows, have, stamp, from) {
+  const out = [];
+  rows.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function (p) {
+    if (from && p.date < from) return;
+    want.forEach(function (w) {
+      const k = p.date + '|' + w.name + '|' + w.id;
+      if (MP_KECO_ITEMS_[w.id] !== p.name || have[k]) return;
+      have[k] = true;
+      out.push([p.date, w.name, MP_KECO_SRC_, w.id, w.item, p.value, 'KRW', w.unit, 'Y', '', stamp]);
+    });
+  });
+  return out;
+}
+
+// 매일 수집에서 부름. 25일(매월 갱신일)부터는 이번 달, 그 전에는 지난달 자료가 하나라도 없을 때만 OpenAPI를 1번 부른다.
+function mpKecoCollect_(srcVals, have, now, stamp, problems) {
+  try {
+    const want = mpKecoWant_(srcVals);
+    if (!want.length) return [];
+    const day = Number(Utilities.formatDate(now, 'Asia/Seoul', 'dd'));
+    let y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy')), m = Number(Utilities.formatDate(now, 'Asia/Seoul', 'MM'));
+    if (day < 25) { m--; if (!m) { m = 12; y--; } }
+    const target = y + '-' + String(m).padStart(2, '0') + '-10';
+    const lack = function () { return want.filter(function (w) { return !have[target + '|' + w.name + '|' + w.id]; }); };
+    if (!lack().length) return [];
+    const got = mpKecoFetch_(y);
+    if (got.err) { problems.push('환경공단: ' + got.err); return []; }
+    const out = mpKecoLines_(want, got.rows, have, stamp);
+    if (day === 10 && lack().length === want.length) problems.push('환경공단: ' + m + '월 자료가 아직 공개되지 않음'); // 보통 25일 공개 — 다음 달 10일까지 없으면 한 번 알림
+    return out;
+  } catch (e) { problems.push('환경공단: 처리 중 문제가 생겨 이번에는 건너뜀'); return []; }
+}
+
+// 편집기에서 ▶실행(1번): 「시황-출처」에 국내 3줄 + 최근 13개월 값 넣기. 다시 실행해도 중복 없음. 원자재마스터는 건드리지 않는다.
+// 자료를 먼저 받아 보고, 못 받으면 시트에 아무것도 쓰지 않고 멈춘다.
+function mpSetupKeco() {
+  const now = new Date(), y = Number(Utilities.formatDate(now, 'Asia/Seoul', 'yyyy'));
+  const a = mpKecoFetch_(y - 1), b = mpKecoFetch_(y);
+  if (a.err || b.err) { Logger.log('멈춤(시트는 그대로): ' + (a.err || b.err)); return; }
+  const all = a.rows.concat(b.rows);
+  const last = all.reduce(function (x, p) { return p.date > x ? p.date : x; }, '');
+  const absent = Object.keys(MP_KECO_ITEMS_).filter(function (id) { return !all.some(function (p) { return p.date === last && p.name === MP_KECO_ITEMS_[id]; }); });
+  if (!last || absent.length) { Logger.log('멈춤(시트는 그대로): 최신 달에서 못 찾은 품목 ' + absent.map(function (id) { return MP_KECO_ITEMS_[id]; }).join(', ')); return; }
+  const ss = getSS_(), src = ss.getSheetByName(MP_SRC_SHEET_), pr = ss.getSheetByName(MP_PRICE_SHEET_);
+  if (!src || !pr) throw new Error('「' + MP_SRC_SHEET_ + '」 또는 「' + MP_PRICE_SHEET_ + '」 시트가 없음');
+  // 1) 출처 줄(A열에 이미 있는 이름은 그대로)
+  const vals = src.getRange(2, 1, Math.max(src.getLastRow() - 1, 1), MP_SRC_HEAD_.length).getValues();
+  let lastA = 1; const byName = {};
+  vals.forEach(function (r, i) { const n = String(r[0]).trim(); if (n) { lastA = i + 2; byName[n] = true; } });
+  const add = MP_KECO_ROWS_.filter(function (r) { return !byName[r[0]]; });
+  if (add.length) src.getRange(lastA + 1, 1, add.length, MP_SRC_HEAD_.length).setValues(add);
+  // 2) 출처 목록(P~U열)의 환경공단 줄: 주기·받는 방법·이용 조건·마지막 수집
+  const stamp = Utilities.formatDate(now, 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  src.getRange(2, 16, Math.max(src.getLastRow() - 1, 1), 1).getValues().forEach(function (r, i) {
+    if (String(r[0]).trim() === MP_KECO_SRC_) src.getRange(i + 2, 18, 1, 4).setValues([['매월(10일 기준·25일쯤 공개)', '자원순환마루 OpenAPI(MART01)', '이용허락범위 제한 없음(출처 표시함)', stamp]]);
+  });
+  // 3) 최근 13개월
+  const have = {};
+  if (pr.getLastRow() > 1) pr.getRange(2, 1, pr.getLastRow() - 1, 4).getValues().forEach(function (r) {
+    have[(r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd') : String(r[0])) + '|' + String(r[1]).trim() + '|' + r[3]] = true;
+  });
+  const from = (Number(last.slice(0, 4)) - 1) + last.slice(4);
+  const out = mpKecoLines_(mpKecoWant_(MP_KECO_ROWS_), all, have, stamp, from);
+  if (out.length) {
+    const r0 = pr.getLastRow() + 1;
+    pr.getRange(r0, 1, out.length, 1).setNumberFormat('@');
+    pr.getRange(r0, 1, out.length, MP_PRICE_HEAD_.length).setValues(out);
+  }
+  Logger.log('국내 시세 준비 끝: 출처 추가 ' + add.length + '줄, 시세 추가 ' + out.length + '줄(' + from.slice(0, 7) + '~' + last.slice(0, 7) + ')');
+  Object.keys(MP_KECO_ITEMS_).forEach(function (id) {
+    const p = all.filter(function (x) { return x.date === last && x.name === MP_KECO_ITEMS_[id]; })[0];
+    Logger.log('  ' + MP_KECO_ITEMS_[id] + ' ' + last.slice(0, 7) + ' = ' + p.value + '원/kg');
+  });
 }
