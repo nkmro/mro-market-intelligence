@@ -409,6 +409,30 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     const z = await R.makeText({ postName: '아연' }, [{ name: '아연', item: 'Zinc ingot', id: '431', value: 24140, unit: '위안/톤', date: '2026-12-29', w1: 0, m1: null, m3: null }],
       { deadlineMs: 1e15, callTimeoutMs: 1000, now: () => 0, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 1, Z.concat('https://www.sunsirs.com/', 'https://news.metal.com/zinc')), tokens: 1 }) });
     t('M12 makeText 기록: 목록 통과 4 · 첫 화면 1 · 쓸 수 있는 것 0 · 목록 밖 1 · none', z.k === '[]' && z.sourcesAllowed === 4 && z.sourcesHome === 1 && z.sourcesUsable === 0 && z.offSites.join() === 'news.metal.com' && z.nameMiss.length === 3 && z.kFrom === 'none', z);
+    // v1.26: 번호만 있는 SunSirs 기사는 열어서 제목·날짜로(12/30 펄프 시험의 실제 기사 제목·날짜)
+    const pg = (title, d) => '<html><head><title>' + title + '</title></head><body><!-- x --><div>' + d + '</div></body></html>', W = M(['Wood pulp', '1']);
+    const PAGES = { 37875: pg('SunSirs: China Wood Pulp Prices Remain Weak; Expected to Fluctuate at Low Levels in the Near Term', 'November 23 2026 10:22:40'), 38049: pg('SunSirs: China Wood Pulp Prices Rebound in November', 'November 30 2026 09:29:12'),
+      30981: pg('SunSirs: Pulp Price Hike Triggers Price Increases in Speciality Paper Sector', 'March 04 2026 14:14:13'), 35620: pg('SunSirs: China Corrugated Paper Prices Dip Slightly in August', 'December 01 2026 09:32:57'), 99999: pg('', '') };
+    t('P1 기사 번호: 언어판·petail은 같은 번호, 품목 페이지·다른 사이트는 아님', ['https://sunsirs.com/jp/detail_news-37875.html', 'https://www.sunsirs.com/commodity-news/petail-37875.html'].every((u) => R.newsId_(u) === '37875')
+      && ['https://www.sunsirs.com/uk/prodetail-482.html', 'https://www.sunsirs.com/commodity-price/petail-Zinc-ingot-431.html', 'https://evil.com/uk/detail_news-1.html', 'https://sunsirs.com.evil.com/uk/detail_news-1.html'].every((u) => R.newsId_(u) === ''));
+    t('P2 제목·날짜 읽기', JSON.stringify(R.parseNews_(PAGES[38049])) === '{"title":"SunSirs: China Wood Pulp Prices Rebound in November","date":"2026-11-30"}', R.parseNews_(PAGES[38049]));
+    t('P3 판정: ok·old·name·fail', ['37875', '30981', '35620', '99999'].map((i) => R.newsState_(PAGES[i], W, '2026-12-30')).join() === 'ok,old,name,fail');
+    t('P4 90일째는 씀, 91일째는 오래됨', R.newsState_(pg('Pulp', 'October 01 2026 09:00:00'), W, '2026-12-30') === 'ok' && R.newsState_(pg('Pulp', 'September 30 2026 09:00:00'), W, '2026-12-30') === 'old');
+    const jp = (i) => 'https://sunsirs.com/jp/detail_news-' + i + '.html', NOW = Date.parse('2026-12-30T00:00:00Z');
+    const run = async (urls, fetchPage, x, cites) => R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-29', w1: 1, m1: null, m3: null }],
+      Object.assign({ deadlineMs: NOW + 200000, callTimeoutMs: 1000, now: () => NOW, allow: A, fetchPage, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, cites || [], 1, urls), tokens: 1 }) }, x || {}));
+    const got = []; const fp = async (u) => { got.push(u); return PAGES[/-(\d+)\.html/.exec(u)[1]] || ''; };
+    const r1 = await run([35620, 30981, 37875, 38049].map(jp), fp);
+    t('P5 맞는 기사만 근거로(영어판 주소·사이트 1개), 결과 기록', JSON.parse(r1.k).map((x) => x.u).join() === 'https://www.sunsirs.com/uk/detail_news-37875.html' && r1.kFrom === 'search' && r1.news.slice().sort().join() === '30981:old,35620:name,37875:ok,38049:ok' && got.every((u) => u.startsWith('https://www.sunsirs.com/uk/detail_news-')), r1);
+    got.length = 0; await run([1, 2, 3, 4, 5, 6, 7, 7].map(jp), fp);
+    t('P6 새 기사부터 최대 5개, 같은 번호는 1번만', got.map((u) => /-(\d+)\./.exec(u)[1]).join() === '7,6,5,4,3', got);
+    const r3 = await run([jp(37875), 'https://www.icis.com/pulp-price'], async () => { throw new Error('NET'); });
+    t('P7 페이지를 못 열어도 리포트는 그대로, 그 기사만 뺌', r3.mode === 'ai' && JSON.parse(r3.k).map((x) => x.u).join() === 'https://www.icis.com/pulp-price' && r3.news.join() === '37875:fail', r3);
+    got.length = 0; const r4 = await run([jp(37875)], fp, { deadlineMs: NOW + 25000, reserveMs: 0 }), n4 = got.length, r5 = await run([jp(37875)], fp, { deadlineMs: NOW + 200000 }, [cite('https://www.icis.com/pulp', 'x')]);
+    t('P8 url_citation이 있으면 열지 않음', n4 === 1 && got.length === 1 && r5.kFrom === 'citation' && r5.news.length === 0, got);
+    let clock = NOW; got.length = 0; const r6 = await R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 1, unit: '', date: '2026-12-29', w1: null, m1: null, m3: null }],
+      { deadlineMs: NOW + 60000, callTimeoutMs: 1000, now: () => clock, allow: A, fetchPage: fp, callAi: async () => { clock = NOW + 55000; return { httpStatus: 200, ms: 5, json: resp(ANS, [], 1, [jp(37875)]), tokens: 1 }; } });
+    t('P9 남은 시간이 10초보다 적으면 열지 않음', got.length === 0 && r6.k === '[]' && r6.mode === 'ai');
   }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -7171,9 +7171,17 @@ async function callReportAiOnce_(prompt, timeoutMs, withSources) {
   }
 }
 
+// SunSirs 기사 페이지 1개 읽기(제목·날짜 확인용). 못 읽으면 '' — 그 기사는 근거로 안 씀
+async function fetchNewsPage_(url, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(function () { controller.abort(); }, timeoutMs);
+  try { const res = await fetch(url, { signal: controller.signal }); return res.status === 200 ? await res.text() : ''; }
+  catch (err) { return ''; } finally { clearTimeout(timer); }
+}
+
 // 게시물 1건의 제목·요약·근거 — 예외 처리는 lib/reportPost.js makeText(시험 가능하게 AI 호출을 넘겨줌)
 function makeReportText_(t, stats, deadlineMs, allow) {
-  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_, allow: allow });
+  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_, allow: allow, fetchPage: fetchNewsPage_ });
 }
 
 async function sendReportForbiddenMail_(today, detail) {
@@ -7306,13 +7314,13 @@ exports.reportBatchTest = async (req, res) => {
     Object.assign(sum, { written: newRows.length, appendedAt: appendedAt, counts: counts, doneToday: deferred === 0, totalMs: Date.now() - t0,
       rows: results.map(function (x) { return { type: x.job.type, postName: x.job.t.postName, status: x.status, aiStatus: x.r ? x.r.status : null, error: x.r ? (x.r.error || null) : null,
         searches: x.r ? (x.r.searches || 0) : null, cites: x.r ? (x.r.cites || 0) : null, sources: x.r ? (x.r.sources || 0) : null, sourcesAllowed: x.r ? (x.r.sourcesAllowed || 0) : null,
-        sourcesHome: x.r ? (x.r.sourcesHome || 0) : null, sourcesUsable: x.r ? (x.r.sourcesUsable || 0) : null, offSites: x.r ? (x.r.offSites || []) : [], nameMiss: x.r ? (x.r.nameMiss || []) : [],
+        sourcesHome: x.r ? (x.r.sourcesHome || 0) : null, sourcesUsable: x.r ? (x.r.sourcesUsable || 0) : null, offSites: x.r ? (x.r.offSites || []) : [], nameMiss: x.r ? (x.r.nameMiss || []) : [], news: x.r ? (x.r.news || []) : [],
         kFrom: x.r ? (x.r.kFrom || null) : null, kCount: x.r ? (x.r.kCount || 0) : null, ms: x.r ? x.r.ms : null, tokens: x.r ? x.r.tokens : null }; }) });
     try { await runRef.set({ done: deferred === 0, lastRun: sum, updatedAtMs: Date.now() }, { merge: true }); }
     catch (he) { console.error('[report] 회차 기록 실패(무시): ' + he); }
     console.log('[report] ' + JSON.stringify(Object.assign({}, sum, { rows: undefined })));
     // ② 2026-12-24: 게시물마다 [이름, 상태, 검색 수, url_citation 수, 검색 주소 수, 그중 목록 통과 수, 근거 출처, K 개수] — 로그에서 바로 봄(전체는 reportRuns/{날짜}.lastRun.rows)
-    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.sourcesAllowed, r.kFrom, r.kCount, r.sourcesHome, r.sourcesUsable, r.offSites, r.nameMiss]; }))); // 12/30: 뒤에 첫 화면 수·쓸 수 있는 수·목록 밖 사이트·이름에서 빠진 주소
+    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.sourcesAllowed, r.kFrom, r.kCount, r.sourcesHome, r.sourcesUsable, r.offSites, r.nameMiss, r.news]; }))); // 12/30: 뒤에 첫 화면 수·쓸 수 있는 수·목록 밖 사이트·이름에서 빠진 주소·열어 본 기사
     res.status(200).json(Object.assign({ ok: true }, sum));
   } catch (err) {
     sum.totalMs = Date.now() - t0;
