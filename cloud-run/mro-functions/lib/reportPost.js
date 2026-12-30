@@ -324,6 +324,8 @@ function offSites_(urls, allow) {
   const n = {}; (urls || []).forEach(function (u) { if (!isAllowed_(u, allow)) { const k = siteKey_(u, []); if (k) n[k] = (n[k] || 0) + 1; } });
   return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || (a < b ? -1 : 1); }).slice(0, 8);
 }
+// 이름 규칙에서 빠진 주소(앞에서부터 8개, ? 뒤는 뗌) — 규칙이 너무 엄격한지 기록을 보고 고치려고 남김
+function nameMiss_(urls, allow, m) { return noHome_(allowedUrls_(urls, allow)).filter(function (u) { return !aboutIt_(u, m); }).slice(0, 8).map(function (u) { return String(u).split(/[?#]/)[0].slice(0, 120); }); }
 function usable_(urls, allow, m) { return noHome_(allowedUrls_(urls, allow)).filter(function (u) { return aboutIt_(u, m); }); }
 function citesNoHome_(read) { return (read.citations || []).filter(function (c) { return !isHome_(c.u); }); }
 function kSource(read, extraUrls, allow, m) {
@@ -442,7 +444,7 @@ async function makeText(t, stats, o) {
         // ② 게시물마다 검색 수·근거 수·근거 출처(citation|search|text|none) — 실행 기록에 남김
         return { mode: 'ai', title: ans.title, summary: ans.summary, k: k, status: 'ok', searches: read.searches, cites: read.citations.length,
           sources: (read.sourceUrls || []).length, sourcesAllowed: allowedUrls_(read.sourceUrls, allow).length,
-          sourcesHome: allowedUrls_(read.sourceUrls, allow).filter(isHome_).length, sourcesUsable: usable_(read.sourceUrls, allow, m).length, offSites: offSites_(read.sourceUrls, allow),
+          sourcesHome: allowedUrls_(read.sourceUrls, allow).filter(isHome_).length, sourcesUsable: usable_(read.sourceUrls, allow, m).length, offSites: offSites_(read.sourceUrls, allow), nameMiss: nameMiss_(read.sourceUrls, allow, m),
           kFrom: kSource(read, ans.strippedUrls, allow, m), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
       }
       st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
@@ -456,7 +458,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, nameMiss_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,

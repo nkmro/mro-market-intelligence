@@ -400,10 +400,15 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('M8 url_citation은 이름과 상관없이 그대로', K(Z, zinc, [cite('https://www.mysteel.net/h/ferrous/', '철강')]).join() === 'https://www.mysteel.net/h/ferrous/');
     t('M9 두 글자 항목명(PC·BR)은 풀어 쓴 이름만 — /br/(브라질) 같은 주소에 안 걸림', K(['https://www.icis.com/br/coffee'], M(['BR', '358'])).length === 0 && K(['https://www.icis.com/butadiene-rubber-price'], M(['BR', '358'])).length === 1);
     t('M10 지운 링크에도 같은 규칙 · 항목명이 없으면 거르지 않음', K([], zinc, [], ['https://www.icis.com/lead', 'https://www.icis.com/zinc']).join() === 'https://www.icis.com/zinc' && R.nameMatch_([{ item: '' }]) === null && K(Z, null).length === 3);
+    t('M5b polypropylene-glycol은 PP도 프로필렌도 아님', K(['https://www.icis.com/polypropylene-glycol'], pp).length === 0 && K(['https://www.icis.com/polypropylene-glycol'], M(['Propylene', '505'])).length === 0);
+    const nm = R.nameMiss_(['https://www.icis.com/a/bhkp-price?x=1#k', 'https://www.icis.com/pulp-price', 'https://www.icis.com/', 'https://news.metal.com/z'], A, M(['Wood pulp', '1']));
+    t('N1 이름에서 빠진 주소만 남김(맞는 주소·첫 화면·목록 밖은 아님), ? 뒤는 뗌', nm.join() === 'https://www.icis.com/a/bhkp-price', nm);
+    t('N2 최대 8개·한 주소 120자', (() => { const r = R.nameMiss_(Array.from({ length: 12 }, (_, i) => 'https://www.icis.com/' + i + 'q'.repeat(200)), A, M(['Wood pulp', '1'])); return r.length === 8 && r.every((u) => u.length === 120); })());
+    t('N3 이름 규칙이 없으면 빈 목록', R.nameMiss_(['https://www.icis.com/a/b'], A, null).length === 0);
     t('M11 목록 밖 사이트 이름을 많이 나온 순으로', R.offSites_(['https://news.metal.com/a', 'https://www.yahoo.com/1', 'https://news.metal.com/b', 'https://sunsirs.com/x'], A).join() === 'news.metal.com,yahoo.com' && R.offSites_(['https://a.com'], null).length === 0);
     const z = await R.makeText({ postName: '아연' }, [{ name: '아연', item: 'Zinc ingot', id: '431', value: 24140, unit: '위안/톤', date: '2026-12-29', w1: 0, m1: null, m3: null }],
       { deadlineMs: 1e15, callTimeoutMs: 1000, now: () => 0, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 1, Z.concat('https://www.sunsirs.com/', 'https://news.metal.com/zinc')), tokens: 1 }) });
-    t('M12 makeText 기록: 목록 통과 4 · 첫 화면 1 · 쓸 수 있는 것 0 · 목록 밖 1 · none', z.k === '[]' && z.sourcesAllowed === 4 && z.sourcesHome === 1 && z.sourcesUsable === 0 && z.offSites.join() === 'news.metal.com' && z.kFrom === 'none', z);
+    t('M12 makeText 기록: 목록 통과 4 · 첫 화면 1 · 쓸 수 있는 것 0 · 목록 밖 1 · none', z.k === '[]' && z.sourcesAllowed === 4 && z.sourcesHome === 1 && z.sourcesUsable === 0 && z.offSites.join() === 'news.metal.com' && z.nameMiss.length === 3 && z.kFrom === 'none', z);
   }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
