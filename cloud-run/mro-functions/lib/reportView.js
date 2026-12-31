@@ -137,13 +137,15 @@ function buildReportsResponse(p) {
     const post = x.post, name = text_(post.materialName), asOf = pubDate_(post.pubDate) || x.day, cut = cutIndex_(pidx, asOf);
     const rr = rawRows.find(function (r) { return text_(r[1]) === name; }), d = rr ? reportPost.decideTarget(rr, cut) : null;
     const chain = chainOf_(name, d, rawRows, cnt, cut, money);
+    // 10일 규칙: 게시한 날 기준으로 오래된 시세는 카드에서도 뺌(제목·요약과 같은 시세가 큰 값). 모두 오래됐으면 그대로
+    const fr = chain.kind === 'main' ? reportPost.freshNames(d.priceNames, cut, x.day) : [name], names = fr.length ? fr : d.priceNames;
     // 볼 수 있는 품목이 없어도 카드는 보여 준다(관리자 확인 화면) — 품목 상자만 비움
     const e = feedEngine.buildFeedEntry(p.viewer, post, p.items, byPost, p.leadScope, teamByEmail, rawMap) || { post: post, items: [], confirmedCount: 0, totalCount: 0, needsAttention: false };
     const groups = {}; e.items.forEach(function (s) { groups[s.repItemId] = !!s.confirmed; });
     const g = Object.keys(groups), rf = refsOf(x.k);
     return Object.assign(feedResponses.shapeEntryAsPost(e), { pubDate: asOf, kind: post.kind, ready: !!post.ready, date: x.day, weekday: x.wd, series: reportPost.WEEKDAY_SERIES[x.wd] || (rr ? text_(rr[6]) : ''),
       groupCount: g.length, confirmedGroups: g.filter(function (id) { return groups[id]; }).length,
-      numbersOnly: rf.numbersOnly, refs: rf.refs, prices: prices_(cut, money, chain.kind === 'main' ? d.priceNames : [name], true), chain: chain });
+      numbersOnly: rf.numbersOnly, refs: rf.refs, prices: prices_(cut, money, names, true), chain: chain });
   });
   const days = [1, 2, 3, 4, 5].map(function (n) {
     const date = reportPost.addDays(wk, n - 1), mine = posts.filter(function (x) { return x.weekday === n; });
