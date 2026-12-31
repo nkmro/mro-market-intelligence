@@ -7,7 +7,7 @@ const grab = (name) => { const i = H.indexOf('function ' + name + '('); const j 
 // 화면 함수만 떼어 가짜 환경에서 실행
 const ctx = { cf_: { only: '', edits: {}, notes: {}, res: { isAdmin: true } }, session: { role: '팀장' }, escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), teamLabel: (x) => x + '팀', document: { getElementById: () => null } };
 vm.createContext(ctx);
-['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfEditedNow_', 'cfReasonVal_', 'cfReasonHtml_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
+['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfEditedNow_', 'cfReasonVal_', 'cfReasonHtml_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfCanFold_', 'cfOpen_', 'cfGroupName_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
 const S = (name, profit, sys, un) => ({ name, sales: 100, profit, sysProfit: sys, edited: profit !== sys, unclosed: un || 0 });
 const d = { final: null, minNote: 10, groups: [{ name: '가산', planSales: 200, sales: 200, planProfit: 20, profit: 21, subs: [S('가산1', 11, 10, 1), S('가산2', 10, 10)] }, { name: '나주', planSales: 100, sales: 100, planProfit: 10, profit: 10, subs: [S('나주1', 10, 10, 2)] }, { name: '연결 안 된 고객사', unlinked: true, sales: 100, profit: 9, subs: [S('다온', 9, 9)] }], total: { planSales: 300, sales: 400, planProfit: 30, profit: 40 } };
 let h = vm.runInContext('cfTable_', ctx)(d, '동부 합계');
@@ -22,6 +22,25 @@ ctx.cf_.only = 'edited'; ctx.cf_.edits = { '가산2': { profit: '12' } }; h = ct
 t('P5 저장 전 고친 줄도 이익 고친 곳에 보임', /가산2/.test(h)); ctx.cf_.edits = {};
 ctx.cf_.only = 'edited';
 t('P6 버튼: 고른 칸 on · 0이면 누를 수 없음 · 시스템 고객사 = 전체(on 아님)', /class="cf-fact on"/.test(ctx.cfFact_('edited', '이익 고친 곳', '1곳', false, 1)) && /disabled/.test(ctx.cfFact_('unclosed', '매입 미마감', '0줄', false, 0)) && !/ on"/.test(ctx.cfFact_('', '시스템 고객사', '4곳', false)));
+// 2026-12-31 재홍님: 최종 확정된 달 = 계열만 보이고 누르면 연결 고객사(PDF '취합 고객사만'처럼) · 확정 전 = 예전 그대로
+{
+  const fd = Object.assign({}, d, { final: { at: 'x' } }), hid = (x) => (x.match(/style="display:none"/g) || []).length;
+  ctx.cf_.only = ''; ctx.cf_.open = null; const f1 = ctx.cfTable_(fd, '동부 합계'), b1 = ctx.cfTable_(d, '동부 합계');
+  t('G1 확정된 달: 연결 고객사 3줄이 접힘 · 계열에는 이름과 곳 수만(매입 미마감·이익 고침 글자 없음) · 연결 안 된 고객사와 합계는 보임', hid(f1) === 3 && (f1.match(/class="cf-gr shut"/g) || []).length === 2 && /가산 <small>2곳<\/small>/.test(f1) && !/이익 고침/.test(f1) && !/class="cf-k/.test(f1.split('cf-gr shut')[1].split('</td>')[0]) && !/display:none"><td class="l sticky sys">다온/.test(f1) && /동부 합계/.test(f1), f1);
+  t('G2 확정 전: 접힌 줄도 누르는 단추도 없음', hid(b1) === 0 && !/cf-gr|cf-gbtn|cfToggle_/.test(b1));
+  ctx.cf_.only = 'edited'; const f2 = ctx.cfTable_(fd, '동부 합계');
+  t('G3 한눈에로 골라 볼 때는 펼쳐서 보임', hid(f2) === 0 && /가산1/.test(f2)); ctx.cf_.only = '';
+  // 여닫기: 가짜 줄로 실제 함수 실행
+  const cls = (on) => ({ on, toggle(c, v) { this.on = v; } }), tr = (g) => ({ g, style: { display: 'none' } }), heads = [0, 1].map(() => ({ classList: cls(true), querySelector: () => ({ setAttribute() {} }) })), rows = [tr(0), tr(0), tr(1)], btn = {};
+  const root = { querySelector: (q) => heads[Number(/"(\d+)"/.exec(q)[1])], querySelectorAll: (q) => rows.filter((x) => x.g === Number(/"(\d+)"/.exec(q)[1])) }, keep = ctx.document;
+  ctx.document = { getElementById: (i) => (i === 'cf-openall' ? btn : root) }; ctx.cf_.res = { isAdmin: true, data: fd };
+  ['cfToggle_', 'cfAllOpen_', 'cfToggleAll_'].forEach((f) => { const i = H.indexOf('function ' + f + '('), e = H.indexOf('\n', i), one = H.slice(i, e); vm.runInContext(/\}$/.test(one) ? one : grab(f), ctx); });
+  const show = () => rows.map((x) => (x.style.display === '' ? 1 : 0)).join('');
+  ctx.cfToggle_(0); const s1 = show(); const again = hid(ctx.cfTable_(fd, 'x')); ctx.cfToggle_(0); const s2 = show(); ctx.cfToggle_(1); ctx.cfToggleAll_(); const s3 = show(), b3 = btn.textContent; ctx.cfToggleAll_(); const s4 = show(), b4 = btn.textContent;
+  t('G4 누르면 그 계열만 열리고 다시 누르면 닫힘 · 화면을 다시 그려도 유지 · 모두 펼치기/접기', s1 === '110' && again === 1 && s2 === '000' && s3 === '111' && b3 === '모두 접기 ▴' && s4 === '000' && b4 === '모두 펼치기 ▾', [s1, again, s2, s3, b3, s4, b4]);
+  ctx.document = keep; ctx.cf_.res = { isAdmin: true }; ctx.cf_.open = null; ctx.cf_.only = 'edited';
+  t('G5 달·팀을 바꾸면 처음처럼 접힘', grab('cfPick_').indexOf('cf_.open = null;') > 0);
+}
 t('P7 달·팀을 바꾸면 거르기 풀림', grab('cfPick_').indexOf("cf_.only = '';") > 0);
 // PDF
 const rows = ctx.cfOutRows_([{ team: '동부', data: Object.assign({}, d, { groups: d.groups.slice(0, 2), final: { at: '2026-11-30 17:55' } }) }], 'all', false);

@@ -915,6 +915,9 @@ body.sp-wide .sidebar { display: none; } body.sp-wide .main.main-wide { max-widt
 .cf-link select { font: inherit; font-size: 12.5px; padding: 3px 6px; border: 1px solid #c9c5d8; border-radius: 6px; max-width: 220px; }
 .cf-why { font-size: 12.5px; color: var(--text-muted); margin: 4px 0 8px; } .cf-why summary { cursor: pointer; color: #8a5a00; font-weight: 700; }
 .cf-t td.grp { background: #f4f2f8; font-weight: 700; } /* 2026-11-30 재홍님: 묶음 줄 = 주간 실적 '소계' 줄과 같은 연보라 바탕·검은 굵은 글자(보라 글자·왼쪽 막대 없앰) */
+.cf-gbtn { display: inline; border: 0; background: none; padding: 0; margin: 0; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer; } .cf-gbtn small { font-weight: 400; font-size: 11px; color: var(--text-muted); } /* 2026-12-31 계열 줄 여닫기 */
+.cf-caret { display: inline-block; width: 0; height: 0; margin-right: 7px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--accent); vertical-align: 2px; } .cf-gr.shut .cf-caret { border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 6px solid var(--accent); border-right: 0; margin: 0 9px 0 2px; vertical-align: 0; }
+.cf-gr > td { cursor: pointer; } .cf-gr:hover > td.grp { background: #ebe6f5; }
 .cf-t td.sys { padding-left: 22px !important; color: #333; } .cf-k { display: block; font-size: 10.5px; color: #b3413a; font-weight: 400; }
 .in-k { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='14'%3E%3Ctext x='0' y='11' font-size='10.5' fill='%23aaa3c0' font-family='Pretendard,Malgun Gothic,Apple SD Gothic Neo,sans-serif'%3E%EC%B2%9C%EC%9B%90%3C/text%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: left 7px center !important; padding-left: 32px !important; } /* 2026-12-14 재홍님: 천원 단위 입력 칸은 칸 안 왼쪽에 '천원'(주간 실적·성과평가 실적 입력·확정 실적 이익) */
 .cf-in { width: 92px; text-align: right; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #c9c5d8; border-radius: 6px; } .cf-in.in-k { width: 112px; } .cf-in.chg { border-color: var(--accent); background: #f2eaf6; font-weight: 700; }
@@ -9154,7 +9157,7 @@ function mcalPick_(kind, v) { mcal_ = null; if (kind === 'wk') wkPick_({ year: N
 function mcalYear_(kind, y) { mcal_ = kind; if (kind === 'wk') { wkSel_ = {}; wkPick_({ year: y }); } else if (kind === 'cf') cfPick_({ year: y }); else spPick_({ year: y }); } // 그 해를 불러온 뒤에도 달력은 열어 둠
 document.addEventListener('mousedown', function (e) { if (mcal_ && !e.target.closest('.mcal-wrap')) { mcal_ = null; document.querySelectorAll('.mcal-box').forEach(function (b) { b.remove(); }); document.querySelectorAll('.mcal-btn.on').forEach(function (b) { b.classList.remove('on'); }); } }, true); // 밖을 누르면 닫음(다시 그리지 않아 누른 버튼은 그대로 눌림)
 document.addEventListener('keydown', function (e) { if (mcal_ && e.key === 'Escape') { const k = mcal_; mcal_ = null; mcalRender_(k); } });
-function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
+function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.open = null; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
 function cfMe_() { return session ? session.email === ADMIN_EMAIL : false; }
 // 이 줄을 지금 고칠 수 있나: 최종 확정 전, 그 줄 담당이 확정 전, (내 줄 또는 관리자)
 function cfCanEdit_(s, d) { if (d.twoStep) return !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && s.mine && !s.done; } // 2026-12-01 2단계 팀: 팀장·관리자가 팀 전체 · 2026-12-15 3단계 이익 칸은 담당 본인(확정 전)만 — 팀장·관리자는 [수정]으로 MP 불일치 사유만
@@ -9310,7 +9313,8 @@ ${foldSteps_('cf', !!(d && d.final) && cfHasMgrCards_(d, r) && d.managers.every(
   h += toolsH + cfOutHtml_(r, d) + cfLinkHtml_(d, r) + cfMgrHtml_(d, r); // 2026-11-25 4단계 출력(최종 확정된 달만) · 2026-12-08 출력 칸은 관리 줄 바로 밑
   if (d.groups.length) h += cfSummary_(d, totLabel);
   if (!cfToolsHasWide_) h += `<div class="cf-bar cf-widebar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(document.body.classList.contains('sp-wide'), '')}</div>`; // 2026-12-07 재홍님: 재고·선매출과 같은 [넓게 보기]·Esc · 아래 표 제목과 간격도 재고·선매출처럼 좁게 // 2026-12-15 관리 줄이 없는 사람(담당 등)만 예전 자리
-  h += `<h4 class="pf-h4" id="cf-tablehead">구매사별 확정 실적 <small class="pf-mut">· 묶음(주간 고객사) 아래 시스템 고객사 · 단위 천원</small></h4>`;
+  const canFold = d.groups.some(function (g) { return cfCanFold_(g, d); });
+  h += `<h4 class="pf-h4" id="cf-tablehead">구매사별 확정 실적 <small class="pf-mut">· ${canFold ? '계열을 누르면 연결 고객사가 나와요' : '묶음(주간 고객사) 아래 시스템 고객사'} · 단위 천원</small>${canFold ? `<button type="button" class="wk-fold" id="cf-openall" onclick="cfToggleAll_()">${cfAllOpen_(d) ? '모두 접기 ▴' : '모두 펼치기 ▾'}</button>` : ''}</h4>`;
   if (cf_.only) h += `<div class="cf-onlybar"><span>${{ edited: '✎ 이익 고친 곳', unclosed: '⚠ 매입 미마감 줄이 있는 곳', loose: '⚠ 연결 안 된 곳' }[cf_.only] || ''}만 보는 중 · 묶음 줄 숫자는 묶음 전체 값</span><button type="button" class="pf-btn" onclick="cfOnly_('')">전체 보기</button></div>`;
   if (anyEdit) h += `<div class="cf-rules"><span>🔒 매출은 못 고쳐요 <small>(계산서 기준 · 틀리면 관리자가 엑셀 다시 올림)</small></span><span>✎ 이익만 고칠 수 있어요 <small>(고친 칸 보라색 · 시스템 값은 아래 작게)</small></span><span>📝 비고는 묶음마다 ${d.minNote}자 이상 <small>(계획 대비 차이·특이사항)</small></span></div>`;
   h += cfTable_(d, totLabel);
@@ -9329,6 +9333,26 @@ function cfGroupNote_(g, gi, d) {
   if (!g.unlinked && cfFixer_(d)) return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` + cfFixBtn_('g:' + g.name, d) : cfFixBtn_('g:' + g.name, d, '입력').trim(); // 2026-12-15 비어 있으면 작게 [입력]
   return g.note ? `<span style="font-weight:400;white-space:pre-wrap">${escapeHtml(g.note)}</span>` : '<span class="pf-mut">—</span>';
 }
+// 2026-12-31 재홍님: 최종 확정된 달은 PDF '취합 고객사만'처럼 계열(묶음)만 보이고, 계열 줄을 누르면 연결 고객사가 펼쳐짐. 확정 전에는 예전처럼 모두 보임
+// '한눈에'로 골라 볼 때는 늘 펼침. 연 상태(cf_.open)는 달·팀을 바꾸면 처음으로
+function cfCanFold_(g, d) { return !!d.final && !cf_.only && !g.unlinked && g.subs.length > 0; }
+function cfOpen_(g, d) { return !cfCanFold_(g, d) || !!(cf_.open && cf_.open[g.name]); }
+// 줄만 여닫음(표를 다시 그리지 않아 보던 자리가 그대로)
+function cfToggle_(gi, on) {
+  const d = cf_.res.data, g = d.groups[gi]; if (!g || !cfCanFold_(g, d)) return;
+  const open = on === undefined ? !cfOpen_(g, d) : !!on; cf_.open = cf_.open || {}; cf_.open[g.name] = open;
+  const root = document.getElementById('confirmed-view'), head = root.querySelector(`tr[data-gh="${gi}"]`); if (!head) return;
+  head.classList.toggle('shut', !open); head.querySelector('.cf-gbtn').setAttribute('aria-expanded', String(open));
+  root.querySelectorAll(`tr[data-g="${gi}"]`).forEach(function (tr) { tr.style.display = open ? '' : 'none'; });
+  const all = document.getElementById('cf-openall'); if (all) all.textContent = cfAllOpen_(d) ? '모두 접기 ▴' : '모두 펼치기 ▾';
+}
+function cfAllOpen_(d) { return d.groups.every(function (g) { return cfOpen_(g, d); }); }
+function cfToggleAll_() { const d = cf_.res.data, on = !cfAllOpen_(d); d.groups.forEach(function (g, gi) { cfToggle_(gi, on); }); }
+// 계열 이름 칸: ▸ 이름 n곳
+function cfGroupName_(g, gi, d) {
+  if (!cfCanFold_(g, d)) return escapeHtml(g.name);
+  return `<button type="button" class="cf-gbtn" aria-expanded="${cfOpen_(g, d)}" title="${cfAttr_(g.name)} — 누르면 연결 고객사가 펼쳐지거나 접혀요"><i class="cf-caret"></i>${escapeHtml(g.name)} <small>${g.subs.length}곳</small></button>`;
+}
 function cfTable_(d, totLabel) {
   let h = `<div class="pf-tablewrap wk-scroll"><table class="pf-t wk-t cf-t"><tr class="wk-h1"><th class="sticky" rowspan="2">구매사명</th><th colspan="3" class="grp">매출액 (천원)</th><th colspan="3" class="grp">매출이익 (천원)</th><th rowspan="2" title="이익 실적 ÷ 매출 실적">이익률</th><th rowspan="2">비고 <small>(묶음마다 · 확정 전 ${d.minNote}자 이상)</small></th></tr><tr class="wk-h2"><th>계획</th><th>실적</th><th>달성률</th><th>계획</th><th>실적</th><th>달성률</th></tr>`;
   const only = cf_.only || '';
@@ -9336,7 +9360,7 @@ function cfTable_(d, totLabel) {
     if (only === 'loose' && !g.unlinked) return; // 2026-12-01 '한눈에'로 고른 줄만(묶음 번호 gi는 그대로 → 비고 저장 영향 없음)
     if (only && only !== 'loose' && !g.subs.some(cfSubPick_)) return;
     if (g.unlinked) { h += `<tr><td class="l sticky grp cf-loose">⚠ ${escapeHtml(g.name)} (${g.subs.length}곳)</td><td class="grp cf-loose" colspan="8" style="text-align:left;font-weight:400">주간 고객사와 연결되면 그 묶음 아래로 옮겨져요 · 팀장이 위에서 연결</td></tr>`; }
-    else h += `<tr><td class="l sticky grp">${escapeHtml(g.name)}</td><td class="grp pl">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp pl">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="grp">${cfMgn_(g.profit, g.sales)}</td><td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
+    else h += `<tr${cfCanFold_(g, d) ? ` data-gh="${gi}" class="cf-gr${cfOpen_(g, d) ? '' : ' shut'}" onclick="cfToggle_(${gi})"` : ''}><td class="l sticky grp">${cfGroupName_(g, gi, d)}</td><td class="grp pl">${cfN_(g.planSales)}</td><td class="grp">${cfN_(g.sales)}</td>${cfRate_(g.sales, g.planSales, 'grp')}<td class="grp pl">${cfN_(g.planProfit)}</td><td class="grp">${cfN_(g.profit)}</td>${cfRate_(g.profit, g.planProfit, 'grp')}<td class="grp">${cfMgn_(g.profit, g.sales)}</td><td class="l grp cf-notecell">${cfGroupNote_(g, gi, d)}</td></tr>`;
     g.subs.forEach(function (s) {
       if (only !== 'loose' && !cfSubPick_(s)) return;
       const ed = cfCanEdit_(s, d), k = cfAttr_(s.name);
@@ -9348,7 +9372,7 @@ function cfTable_(d, totLabel) {
       } else {
         pv = cfN_(s.profit) + (s.edited ? `<span class="cf-orig chg">시스템 ${cfN_(s.sysProfit)}</span>` : '');
       }
-      h += `<tr><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell"><div class="cf-rbox">${cfReasonHtml_(s, d, cfReasonEd_(s, d))}${!cfReasonEd_(s, d) && cfRowFixable_(s, d) ? cfRowFixBtn_(s, d) : ''}${!cfCanEdit_(s, d) && cfReasonEd_(s, d) ? cfFixBar_('s:' + s.name) : ''}</div>${re}</td></tr>`;
+      h += `<tr${cfCanFold_(g, d) ? ` data-g="${gi}"${cfOpen_(g, d) ? '' : ' style="display:none"'}` : ''}><td class="l sticky sys">${escapeHtml(s.name)}${s.office ? ` <span class="cf-off">${escapeHtml(s.office)}</span>` : ''}${s.unclosed ? `<span class="cf-k">매입 미마감 ${s.unclosed}줄</span>` : ''}</td><td></td><td>${cfN_(s.sales)}</td><td></td><td></td><td>${pv}</td><td></td><td class="cf-mgn">${cfMgn_(ed ? Number(String(cfVal_(s, 'profit')).replace(/,/g, '')) : s.profit, s.sales)}</td><td class="l cf-notecell"><div class="cf-rbox">${cfReasonHtml_(s, d, cfReasonEd_(s, d))}${!cfReasonEd_(s, d) && cfRowFixable_(s, d) ? cfRowFixBtn_(s, d) : ''}${!cfCanEdit_(s, d) && cfReasonEd_(s, d) ? cfFixBar_('s:' + s.name) : ''}</div>${re}</td></tr>`;
     });
   });
   const t = d.total;
