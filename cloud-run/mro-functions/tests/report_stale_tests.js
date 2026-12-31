@@ -36,6 +36,20 @@ c = card('2026-12-20', '2026-12-10'); t('V5 모두 오래된 예전 게시물은
 c = card('2026-12-20', '2026-12-10', { src: '한국환경공단' }); t('V6 월 1회 국내 자료는 카드에서도 빠지지 않음', c.card === '열연강판', c);
 c = card('2026-12-28', '2026-12-26'); t('V7 시세 날짜가 아니라 게시한 날과 비교(11일 전은 빠짐)', c.ai === '선재' && c.card === '선재', c);
 
+// 게시한 뒤 원자재마스터 I열을 바꿔도 글(F열 링크 번호)과 카드 큰 값이 같은지
+const PR2 = [['2026-12-31', '선재', 'SunSirs', '740', 'Wire Rod', 3400, 'CNY', '위안/톤', 'Y', 6.7, ''], ['2026-12-31', '열연강판', 'SunSirs', '195', 'HR', 3300, 'CNY', '위안/톤', 'Y', 6.7, ''], ['2026-12-31', '폐지', 'SunSirs', '1254', 'Wastepaper', 1570, 'CNY', '위안/톤', 'Y', 6.7, ''],
+  ['2026-12-10', '폐지(국내)', '한국환경공단', 'K010201', '골판지', 94.2, 'KRW', '원/kg', 'Y', '', ''], ['2026-12-31', '나일론', 'SunSirs', '102', 'PA6', 1, 'CNY', '위안/톤', 'Y', 6.7, ''], ['2026-12-31', 'PA6', 'SunSirs', '102', 'PA6', 1, 'CNY', '위안/톤', 'Y', 6.7, '']];
+PR2.push(['2026-12-31', '번호없음', 'SunSirs', '', 'X', 1, 'CNY', '위안/톤', 'Y', 6.7, '']);
+const linkOf = n => R.sunsirsLink(R.priceStats(R.priceIndex(PR2), [n]));
+const after = (name, I, link) => { const u = [{ name: 'a', email: 'a@x', role: '관리자', team: '동부', teams: ['동부'], status: '활성', lastCheckedAtRaw: 0 }];
+  return V.buildReportsResponse({ viewer: u[0], postRows: [['1', 'X', name, 't', 's', link, '2026-12-31', R.msToSerial(Date.parse('2027-01-01T06:03:00+09:00')), '리포트', '준비', '[]']], items: [], comments: [], users: u, leadScope: '전체', rawRows: [['X', name, '', '활성', '', '', '금속', '', I]], priceRows: PR2, sourceRows: [], nowMs: Date.parse('2027-01-02T08:00:00+09:00') }).posts[0].prices.map(x => x.name).join(); };
+t('W1 7-다처럼 앞에 국내를 넣어도 중국 폐지로 쓴 글의 큰 값은 중국 폐지', after('재활용 폐지', '폐지(국내), 폐지', linkOf('폐지')) === '폐지,폐지(국내)', after('재활용 폐지', '폐지(국내), 폐지', linkOf('폐지')));
+t('W2 국내로 쓴 새 글은 국내가 큰 값', after('재활용 폐지', '폐지(국내), 폐지', linkOf('폐지(국내)')) === '폐지(국내),폐지');
+t('W3 이름을 다른 것으로 바꾸면 글을 쓸 때 시세만', after('철', '열연강판', linkOf('선재')) === '선재', after('철', '열연강판', linkOf('선재')));
+t('W4 시세를 없음으로 바꿔도 카드가 비지 않음', after('철', '없음', linkOf('선재')) === '선재', after('철', '없음', linkOf('선재')));
+t('W5 같은 번호를 쓰는 이름이 둘이면 지금 연결된 이름', after('나일론', '나일론', linkOf('PA6')) === '나일론' && after('PA6', 'PA6', linkOf('PA6')) === 'PA6');
+t('W6 링크가 없거나 번호가 표에 없으면 지금 이름 그대로', after('철', '선재, 열연강판', '') === '선재,열연강판' && after('철', '열연강판', 'https://www.sunsirs.com/x-99999.html') === '열연강판');
+
 const alerts = {};
 async function run(o) {
   const logs = [], sets = [], posts = [], mails = [], prompts = [], up = []; const NOW = Date.parse(TODAY + 'T06:02:00+09:00');

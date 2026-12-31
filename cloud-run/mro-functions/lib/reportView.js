@@ -68,6 +68,15 @@ function prices_(cut, money, names, withSpark) {
 }
 function chip_(cut, money, name) { return cut[name] ? prices_(cut, money, [name], false)[0] || null : null; }
 
+// 글을 쓸 때 쓴 시세(F열 링크의 항목번호)를 카드 큰 값으로. 게시한 뒤 원자재마스터 I열이 바뀌어도 글과 카드가 어긋나지 않게
+// 지금 이름에 있으면 맨 앞으로, 없으면 그때 시세만. 번호를 못 찾으면 지금 이름 그대로
+function writtenFirst_(names, cut, link) {
+  const id = reportPost.linkItemId(link); if (!id) return names;
+  const has = function (n) { return !!cut[n] && cut[n].some(function (p) { return p.id === id; }); };
+  const cur = names.find(has); if (cur) return [cur].concat(names.filter(function (n) { return n !== cur; }));
+  const old = Object.keys(cut).find(has); return old ? [old] : names;
+}
+
 // 활성 품목 수(주원자재 = F열 첫 이름 기준)
 function itemCounts_(items) {
   const c = {};
@@ -138,7 +147,7 @@ function buildReportsResponse(p) {
     const rr = rawRows.find(function (r) { return text_(r[1]) === name; }), d = rr ? reportPost.decideTarget(rr, cut) : null;
     const chain = chainOf_(name, d, rawRows, cnt, cut, money);
     // 10일 규칙: 게시한 날 기준으로 오래된 시세는 카드에서도 뺌(제목·요약과 같은 시세가 큰 값). 모두 오래됐으면 그대로
-    const fr = chain.kind === 'main' ? reportPost.freshNames(d.priceNames, cut, x.day) : [name], names = fr.length ? fr : d.priceNames;
+    const fr = chain.kind === 'main' ? reportPost.freshNames(d.priceNames, cut, x.day) : [name], names = writtenFirst_(fr.length ? fr : d.priceNames, cut, post.link);
     // 볼 수 있는 품목이 없어도 카드는 보여 준다(관리자 확인 화면) — 품목 상자만 비움
     const e = feedEngine.buildFeedEntry(p.viewer, post, p.items, byPost, p.leadScope, teamByEmail, rawMap) || { post: post, items: [], confirmedCount: 0, totalCount: 0, needsAttention: false };
     const groups = {}; e.items.forEach(function (s) { groups[s.repItemId] = !!s.confirmed; });

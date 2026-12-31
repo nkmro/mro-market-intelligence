@@ -451,6 +451,12 @@ function sunsirsLink(stats) {
   return SUNSIRS_ITEM_URL + (slug ? slug + '-' : '') + s.id + '.html';
 }
 
+// F열 출처 링크 → 글을 쓸 때 쓴 첫 시세의 항목번호. 국내는 주소 끝 #K010201. 아니면 빈 글
+function linkItemId(link) {
+  const s = String(link || ''), m = s.match(/-(\d+)\.html(?:[?#].*)?$/) || s.match(/^https:\/\/www\.recycling-info\.or\.kr\/.*#(K\d+)$/);
+  return m ? m[1] : '';
+}
+
 // 시세 기준일(G열) = 첫 시세의 날짜(지금 그대로). 첫째가 국내(매월 10일)면 가장 최근 날 — 화면이 이 날짜까지만 읽어 아래 중국 시세가 잘리지 않게
 function pubDateOf(stats) { return !stats[0].monthly ? stats[0].date : stats.reduce(function (a, s) { return s.date > a ? s.date : a; }, ''); }
 
@@ -538,5 +544,5 @@ module.exports = {
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, freshNames, STALE_DAYS, priceStats, pctChange: change_, isMonthly: isMonthly_, pubDateOf, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
-  classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
+  classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, linkItemId, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };

@@ -58,9 +58,8 @@ function commentLink(e){
 // 2026-12-23 4-다(설계서 v1.15 §4-6): 리포트 게시물의 「이번 주 값」 — 출처 링크(F열, …-{항목번호}.html)의 SunSirs 항목 1개를
 // 시황-시세에서 찾아 최신 값·기준일·1주 등락. 못 찾으면 null(메일은 값 줄 없이 나감).
 function reportWeekValue(link, pidx) {
-  const m = String(link || '').match(/-(\d+)\.html(?:[?#].*)?$/) || String(link || '').match(/^https:\/\/www\.recycling-info\.or\.kr\/.*#(K\d+)$/); // 국내는 주소 끝 #K010201
-  if (!m || !pidx) return null;
-  const id = m[1];
+  const id = reportPost.linkItemId(link);
+  if (!id || !pidx) return null;
   const name = Object.keys(pidx).find(function (n) { return pidx[n].some(function (p) { return p.id === id; }); });
   if (!name) return null;
   const st = reportPost.priceStats(pidx, [name]).find(function (x) { return x.id === id; });

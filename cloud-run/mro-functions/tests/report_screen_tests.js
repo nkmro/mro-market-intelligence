@@ -24,7 +24,7 @@ const price = [PR('2026-06-20', 'LLDPE', '1', 'LLDPE', 8000), PR('2026-12-18', '
 const src = ['나프타'].map((n) => { const x = [n].concat(Array(11).fill('')); x[12] = 'Y'; return x; });
 const IT = (id, mgr, mat, nm) => ({ itemId: id, customer: 'C' + id, itemName: nm || '품목' + id, manager: mgr, team: '동부', materials: mat, status: '활성', registeredAtRaw: SER('2026-01-01'), materialsUpdatedAtRaw: '' });
 const items = [IT('9', '박도윤', '폴리에틸렌', '<b>비닐</b>'), IT('12', '박도윤', '폴리에틸렌'), IT('13', '김하늘', '폴리에틸렌'), IT('20', '김하늘', 'PP'), IT('31', '김하늘', '불화소다'), IT('41', '관리자', '전분')];
-const POST = (id, name, k) => [id, 'M', name, name + ' 제목', name + ' 요약', 'https://www.sunsirs.com/x-1.html', '2026-12-25', SER('2026-12-28'), '리포트', '준비', k];
+const POST = (id, name, k) => [id, 'M', name, name + ' 제목', name + ' 요약', 'https://www.sunsirs.com/x-' + { '폴리에틸렌': 1, PP: 3, '형석': 6, '전분': 8 }[name] + '.html', '2026-12-25', SER('2026-12-28'), '리포트', '준비', k];
 const LONG = 'L'.repeat(120);
 const postRows = [POST('R1', '폴리에틸렌', JSON.stringify([{ t: LONG, u: 'https://www.icis.com/a' }, { t: 'www.sunsirs.com', u: 'https://www.sunsirs.com/b"x' }])), POST('R2', 'PP', '[]'), POST('R3', '형석', '숫자만·재시도1'), POST('R4', '전분', '[]')];
 const users = [{ name: '관리자', email: 'admin@x', role: '팀장', team: '동부', teams: ['동부'], status: '활성', lastCheckedAtRaw: 0 }, { name: '박도윤', email: 'park@x', role: '담당', team: '동부', teams: ['동부'], status: '활성', lastCheckedAtRaw: 0 }];
