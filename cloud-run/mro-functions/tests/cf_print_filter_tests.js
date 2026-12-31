@@ -5,7 +5,7 @@ const t = (n, ok, info) => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : '
 const H = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'feed.html'), 'utf8');
 const grab = (name) => { const i = H.indexOf('function ' + name + '('); const j = H.indexOf('\n}\n', i); return H.slice(i, j + 2); };
 // 화면 함수만 떼어 가짜 환경에서 실행
-const ctx = { cf_: { only: '', edits: {}, notes: {}, res: { isAdmin: true } }, session: { role: '팀장' }, escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), teamLabel: (x) => x + '팀', document: { getElementById: () => null } };
+const ctx = { ptOn_: () => false, cf_: { only: '', edits: {}, notes: {}, res: { isAdmin: true } }, session: { role: '팀장' }, escapeHtml: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), teamLabel: (x) => x + '팀', document: { getElementById: () => null } };
 vm.createContext(ctx);
 ['cfN_', 'cfPct_', 'cfRate_', 'cfAttr_', 'cfLen_', 'cfRe_', 'cfCanEdit_', 'cfCanNote_', 'cfNoteVal_', 'cfVal_', 'cfEditedNow_', 'cfReasonVal_', 'cfReasonHtml_', 'cfGroupNote_', 'cfSubPick_', 'cfFact_', 'cfCanFold_', 'cfOpen_', 'cfGroupName_', 'cfTable_', 'cfOutNum_', 'cfOutRate_', 'cfOutPct_', 'cfOutRows_', 'cfOutPrintHtml_'].forEach((f) => vm.runInContext(grab(f), ctx));
 const S = (name, profit, sys, un) => ({ name, sales: 100, profit, sysProfit: sys, edited: profit !== sys, unclosed: un || 0 });

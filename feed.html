@@ -948,6 +948,23 @@ body.sp-wide #confirmed-view .pf-wrap { max-width: none; }
 .sp-lk { white-space: nowrap; } .sp-lk s { font-weight: 700; color: #b42318; text-decoration-thickness: 2px; } .sp-lk s.o { color: #d9a3a3; font-weight: 600; margin-right: 4px; } .sp-lk s.x2 { background: #b42318; color: #fff; text-decoration-color: #fff; border-radius: 5px; padding: 0 5px; } .sp-lk i { font-style: normal; font-size: 11px; font-weight: 700; color: #b42318; margin-left: 3px; } /* 2026-12-09 4단계 지난 약속(A안: 지운 달) */
 .wk-t tr.iv-lockrow > td { background: #fff6f6; } .sp-od { border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; background: #fff; } .sp-od table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .sp-od th { font-weight: 600; color: var(--text-muted); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--border); } .sp-od th:first-child, .sp-od td:first-child { text-align: left; } .sp-od td { text-align: right; padding: 8px 10px; border-bottom: 1px solid #f0eef5; } .sp-od tr:last-child td { border-bottom: 0; } .sp-od .hot { background: #fdeaea; color: #b42318; font-weight: 700; border-radius: 6px; padding: 1px 7px; } .sp-od .hot2 { background: #b42318; color: #fff; font-weight: 700; border-radius: 6px; padding: 1px 8px; }
 .sp-final.ready { background: #eef7f1; border-color: #cfe7d7; } .sp-final.ok { background: #eef7f1; border-color: #cfe7d7; color: #1f6b3f; font-weight: 700; } .sp-final small { font-weight: 400; color: var(--text-muted); } .sp-final .btn-primary { margin: 0; }
+/* 2026-12-31 재홍님: PT모드(실적 회의용) — 확정 실적·재고·선매출. 왼쪽 메뉴·머리띠·관리 줄·현황을 숨기고 제목 1줄 + 요약 1줄 + 표만. 글자는 화면 폭에 맞춰 커짐 */
+.pt-box { display: inline-flex; gap: 8px; align-items: flex-start; }
+body.pt-mode .sidebar, body.pt-mode .header-stack { display: none; } body.pt-mode .main, body.pt-mode .main.main-wide { max-width: none; margin: 0; padding: 10px 18px 8px; }
+body.pt-mode #confirmed-view .pf-wrap, body.pt-mode #stock-view .pf-wrap { max-width: none; height: calc(100vh - 18px); display: flex; flex-direction: column; margin: 0; padding: 0; }
+body.pt-mode .pf-wrap > *:not(.wk-card):not(.pt-kpi):not(.wk-scroll):not(.iv-panel):not(.feed-empty) { display: none; }
+body.pt-mode .pf-wrap > .wk-card { flex: none; padding: 8px 16px; margin: 0 0 8px; } body.pt-mode .pf-wrap > .wk-card > *:not(.wk-top) { display: none; }
+body.pt-mode .wk-top { flex-wrap: nowrap; } body.pt-mode .wk-title { font-size: clamp(20px, 1.35vw, 34px); white-space: nowrap; } body.pt-mode .wk-title small { display: none; }
+body.pt-mode .wk-meta { flex: 1; display: flex; align-items: center; gap: 10px; } body.pt-mode .wk-meta .wk-due { font-size: clamp(13px, .8vw, 20px); margin-left: auto; } body.pt-mode .wk-meta .wk-sel + .pt-end { margin-left: auto; }
+.pt-kpi { flex: none; display: flex; gap: 10px; margin: 0 0 8px; } .pt-kpi > div { flex: 1 1 auto; background: var(--card); border: 1px solid #e2dfec; border-radius: 10px; padding: 6px 16px; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
+.pt-kpi span { font-size: clamp(13px, .8vw, 20px); color: var(--text-muted); } .pt-kpi b { font-size: clamp(20px, 1.6vw, 40px); line-height: 1.25; font-variant-numeric: tabular-nums; } .pt-kpi b.big { color: #4b3a8c; } .pt-kpi small { font-size: clamp(12px, .75vw, 19px); color: var(--text-muted); margin-left: auto; }
+body.pt-mode .wk-scroll { flex: 1; min-height: 0; max-height: none; margin: 0; } body.pt-mode .iv-panel { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+body.pt-mode .wk-t { font-size: clamp(15px, .95vw, 26px); } body.pt-mode .wk-t td { font-size: inherit; padding-top: 5px; padding-bottom: 5px; } body.pt-mode .wk-t th { font-size: .95em; } body.pt-mode .wk-t th small { display: none; }
+body.pt-mode .cf-t td.sticky, body.pt-mode .iv-t:not([data-frz]) td.sticky { min-width: 14em; max-width: 22em; } body.pt-mode .wk-scroll tr.wk-h1 th { height: 2.2em; } body.pt-mode .wk-scroll tr.wk-h2 th { top: 2.2em; }
+body.pt-mode tr.ptz0 > td { background: #fff; } body.pt-mode tr.ptz1 > td { background: #f4f1f9; } body.pt-mode tr.cf-gr:hover > td { background: #ebe6f5; } /* PDF처럼 한 줄씩 번갈아 */
+body.pt-mode .wk-nav, body.pt-mode .wk-meta .cy-sel, body.pt-mode .wk-meta .mcal-btn, body.pt-mode .pt-end { font-size: clamp(13px, .8vw, 22px); height: auto; } body.pt-mode .iv-mini, body.pt-mode .iv-mini th, body.pt-mode .iv-mini td, body.pt-mode .iv-sub h5, body.pt-mode .sp-od, body.pt-mode .sp-od table { font-size: clamp(13px, .8vw, 22px); }
+body:not(.pt-mode) .pt-kpi, body:not(.pt-mode) .pt-end { display: none; }
+body.pt-mode .wk-top .notif-tabs { display: flex; flex: none; gap: 6px; margin: 0 0 0 10px; padding: 0; background: none; border: 0; } body.pt-mode .wk-top .notif-tab { flex: none; min-width: 0; border-radius: 999px; padding: 6px 14px; border: 1px solid #d9d2ea; background: #fff; font-size: clamp(13px, .85vw, 22px); white-space: nowrap; } body.pt-mode .wk-top .notif-tab::before, body.pt-mode .wk-top .notif-tab::after { display: none; } body.pt-mode .wk-top .notif-tab.active { background: #4b3a8c; color: #fff; }
 .sp-widebox { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; } .sp-widebox small { font-size: 11px; color: var(--text-muted); }
 .sp-rsn { display: inline-block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .iv-modetxt { font-size: 12px; color: var(--text-muted); } .iv-modetxt b { color: var(--text); font-weight: 600; }
@@ -1004,7 +1021,7 @@ body.sp-wide #confirmed-view .pf-wrap { max-width: none; }
 .sp-final, .sp-final.ok, .sp-final.ready { flex-wrap: nowrap; align-items: center; } .sp-final > .pf-mut { min-width: 0; } .sp-final.ok { white-space: nowrap; } .sp-final.ok small { white-space: normal; } .sp-final.ok small, .sp-final.ready > span { min-width: 0; } .sp-final .pf-btn, .sp-final .btn-primary { flex-shrink: 0; white-space: nowrap; padding: 7px 10px; font-size: 12.5px; } /* 휴대폰: 최종 확정 칸 버튼을 글 옆에(다음 줄로 안 밀리게) */
 .wk-step span { font-size: 10.5px; }
 .wk-ph { flex-wrap: wrap; row-gap: 6px; } .wk-ph > span:not(.bar) { white-space: nowrap; } .wk-ph .bar { min-width: 60px; } /* 2026-12-15 휴대폰: 현황 줄 글자가 두 줄로 찌그러지지 않게 — 버튼이 많으면 다음 줄로 */
-.sp-widebox { display: none; } /* 2026-12-09 재홍님: 휴대폰엔 왼쪽 메뉴가 없어 [넓게 보기]가 필요 없음 */
+.sp-widebox, .pt-box { display: none; } /* 2026-12-09 재홍님: 휴대폰엔 왼쪽 메뉴가 없어 [넓게 보기]가 필요 없음 */
 .sp-bulk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "k k clr" "mon met met" "rsn rsn go" "xl xl xl"; gap: 6px; } /* 2026-12-09 재홍님: 휴대폰 한 번에 넣기 = 고른 줄(·고르기 풀기) / 예정월·방법 / 원인·넣기 / 엑셀 받기·올리기 */
 .sp-bulk-k { grid-area: k; white-space: nowrap; } .sp-bulk #sp-bk-mon { grid-area: mon; width: auto !important; } .sp-bulk #sp-bk-met { grid-area: met; width: auto !important; } .sp-bulk #sp-bk-rsn { grid-area: rsn; width: auto !important; min-width: 0; } .sp-bulk #sp-bk-go { grid-area: go; } .sp-bulk .sp-bk-clr { grid-area: clr; padding: 4px 9px; font-size: 12px; }
 .sp-bulk .sp-xl { grid-area: xl; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 2px 0 0; padding-top: 8px; border-top: 1px dashed #d9d1ea; } .sp-xl .pf-btn { padding: 6px 8px; font-size: 12.5px; white-space: nowrap; text-align: center; }
@@ -1897,7 +1914,7 @@ document.getElementById('sales-settings-view').style.display = view === 'sales-s
 document.getElementById('confirmed-view').style.display = view === 'confirmed' ? 'block' : 'none';
 document.getElementById('stock-view').style.display = view === 'stock' ? 'block' : 'none';
 document.getElementById('reports-view').style.display = view === 'reports' ? 'block' : 'none'; // 5-나 시황 리포트
-if (view !== 'stock' && view !== 'confirmed') document.body.classList.remove('sp-wide'); // 2026-12-05 재고·선매출 [넓게 보기] · 2026-12-07 확정 실적도
+if (view !== 'stock' && view !== 'confirmed') { document.body.classList.remove('sp-wide'); ptOff_(); } // 2026-12-05 재고·선매출 [넓게 보기] · 2026-12-07 확정 실적도
 document.querySelector('.main').classList.toggle('main-wide', view === 'confirmed' || view === 'weekly' || view === 'items'); // 2026-11-25 재홍님: 주간 실적·확정 실적 같은 폭(1240px) · 2026-11-30: 품목 관리도
 if (view === 'stock' || view === 'users') document.querySelector('.main').classList.add('main-wide'); // 2026-12-05 재고·선매출도 같은 폭 · 사용자 현황도([재고/선매출 올리기] 칸이 생겨 [저장]이 다음 줄로 밀리지 않게 — 재홍님 A안)
 openNavGroupOf_(view);
@@ -9159,9 +9176,9 @@ document.addEventListener('keydown', function (e) { if (mcal_ && e.key === 'Esca
 function cfPick_(o) { Object.assign(cf_, o); if (o.year) cf_.month = null; cf_.up = null; cf_.only = ''; cf_.open = null; cf_.loading = true; cfRender_(); loadConfirmedPage(); } // 누르면 바로 흐리게 + 불러오는 중
 function cfMe_() { return session ? session.email === ADMIN_EMAIL : false; }
 // 이 줄을 지금 고칠 수 있나: 최종 확정 전, 그 줄 담당이 확정 전, (내 줄 또는 관리자)
-function cfCanEdit_(s, d) { if (d.twoStep) return !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && s.mine && !s.done; } // 2026-12-01 2단계 팀: 팀장·관리자가 팀 전체 · 2026-12-15 3단계 이익 칸은 담당 본인(확정 전)만 — 팀장·관리자는 [수정]으로 MP 불일치 사유만
+function cfCanEdit_(s, d) { if (ptOn_()) return false; if (d.twoStep) return !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); return !d.final && s.mine && !s.done; } // 2026-12-01 2단계 팀: 팀장·관리자가 팀 전체 · 2026-12-15 3단계 이익 칸은 담당 본인(확정 전)만 — 팀장·관리자는 [수정]으로 MP 불일치 사유만
 // 2026-12-15 재홍님: 담당이 [확정]한 줄·묶음 비고 — 최종 확정 전이면 그 팀 팀장·관리자 화면에만 작은 [수정] 버튼. 누르면 그 줄(이익·MP 불일치 사유)/그 묶음 비고만 입력 칸으로 열림(담당 확정은 그대로)
-function cfFixer_(d) { return !d.twoStep && !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); }
+function cfFixer_(d) { return !ptOn_() && !d.twoStep && !d.final && (cf_.res.isAdmin || (session && session.role === '팀장')); }
 // 줄 [수정]: 담당이 확정한 줄(팀장·관리자) 또는 확정 전 남의 줄(관리자만 — 서버 planEdit와 같은 기준). 내 줄이 확정 전이면 버튼 없이 바로 열림
 function cfRowFixable_(s, d) { return cfFixer_(d) && !(s.mine && !s.done) && (s.done || !!cf_.res.isAdmin); } // 2026-12-15 재홍님: 숫자는 안 고침 — 비고 칸만 열림(이익 고친 줄 = MP 불일치 사유, 아니면 줄 비고)
 function cfReasonEd_(s, d) { return cfCanEdit_(s, d) || (cfRowFixable_(s, d) && cfFixOn_('s:' + s.name)); }
@@ -9174,7 +9191,7 @@ function cfFixBar_(k) { return `<div class="cf-fixbar"><button type="button" cla
 function cfUnfix_(k) { if (cf_.fix) delete cf_.fix[k]; const n = k.slice(2); if (k.indexOf('g:') === 0) delete cf_.notes[n]; else delete cf_.reasons[n]; cf_.msg = null; cfRender_(); }
 function cfFix_(k) { cf_.fix = cf_.fix || {}; cf_.fix[k] = true; cfRender_(); const el = document.querySelector(`#confirmed-view [data-fix="${CSS.escape(k)}"]`); if (el) el.focus(); }
 // 묶음 비고(2026-11-25 재홍님): 그 묶음에 내 고객사가 있거나 팀장·관리자, 최종 확정 전, 그 묶음 담당이 아무도 확정 전. 연결 안 된 묶음은 비고 없음
-function cfCanNote_(g, d) { if (d.twoStep) return !d.final && !g.unlinked && (cf_.res.isAdmin || (session && session.role === '팀장')); if (d.final || g.unlinked) return false; if (cfFixer_(d)) return cfFixOn_('g:' + g.name); return g.subs.some(function (s) { return s.mine; }) && !g.subs.some(function (s) { return s.done; }); } // 2026-12-15 재홍님: 3단계 팀장·관리자 화면은 묶음 비고가 닫혀 있고 [수정]/[입력]을 눌러야 열림, 담당은 예전처럼(내 고객사 묶음·확정 전)
+function cfCanNote_(g, d) { if (ptOn_()) return false; if (d.twoStep) return !d.final && !g.unlinked && (cf_.res.isAdmin || (session && session.role === '팀장')); if (d.final || g.unlinked) return false; if (cfFixer_(d)) return cfFixOn_('g:' + g.name); return g.subs.some(function (s) { return s.mine; }) && !g.subs.some(function (s) { return s.done; }); } // 2026-12-15 재홍님: 3단계 팀장·관리자 화면은 묶음 비고가 닫혀 있고 [수정]/[입력]을 눌러야 열림, 담당은 예전처럼(내 고객사 묶음·확정 전)
 function cfNoteVal_(g) { return g.name in cf_.notes ? cf_.notes[g.name] : (g.note || ''); }
 function cfNoteChanges_() { const d = cf_.res && cf_.res.data; if (!d) return []; return d.groups.filter(function (g) { return g.name in cf_.notes && String(cf_.notes[g.name]).trim() !== (g.note || ''); }).map(function (g) { return { group: g.name, note: String(cf_.notes[g.name]).trim() }; }); }
 function cfFit_(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; } // 글 길이만큼 칸 높이
@@ -9294,7 +9311,7 @@ function cfRender_() {
 <button class="wk-nav" ${prev ? `onclick="cfPick_(${prev})"` : 'disabled'} aria-label="이전 달">‹</button>
 <div class="wk-title">${cf_.loading ? '<span class="mro-spinner"></span> 불러오는 중…' : escapeHtml(d ? r.year + '년 ' + r.month + '월 확정 실적' : r.year + '년 확정 실적')}<small>매출마감월 기준 · ${escapeHtml(r.team)}${me2 ? ' · 👤 ' + escapeHtml(me) + ' 담당' : ''} · 단위 천원</small></div>
 <button class="wk-nav" ${next ? `onclick="cfPick_(${next})"` : 'disabled'} aria-label="다음 달">›</button>
-<div class="wk-meta"><span class="wk-sel">${monthBtn}${teamSel}</span>${cfBadge_(d)}</div></div>
+<div class="wk-meta"><span class="wk-sel">${monthBtn}${teamSel}</span>${cfBadge_(d)}${ptEnd_()}</div></div>
 ${foldSteps_('cf', !!(d && d.final) && cfHasMgrCards_(d, r) && d.managers.every(function (m) { return m.done; }), cfSteps_(d))}${cfMgrCards_(d, r)}${d ? '<div id="cf-final"></div>' : ''}</div>`; // 2026-12-08 재홍님: [최종 확정]·[최종 확정 취소]를 아래 버튼 줄에서 담당 현황 밑으로(재고·선매출처럼) — 내용은 cfBar_가 채움
   if (r.isAdmin && (!d || cf_.up)) h += cfUpHtml_(d); // 2026-12-01 올린 뒤에는 [엑셀 다시 올리기]가 아래 관리 도구 줄로
   if (!d) {
@@ -9310,6 +9327,7 @@ ${foldSteps_('cf', !!(d && d.final) && cfHasMgrCards_(d, r) && d.managers.every(
   // 2026-12-07 재홍님: 파일을 올린 뒤에 출력하니 순서를 관리(올리기) → 요약 → PDF·엑셀 출력으로
   const toolsH = cfTools_(d, r), cfToolsHasWide_ = toolsH.indexOf('sp-widebox') >= 0; // 2026-12-15 [넓게 보기]가 관리 줄에 들어갔는지
   h += toolsH + cfOutHtml_(r, d) + cfLinkHtml_(d, r) + cfMgrHtml_(d, r); // 2026-11-25 4단계 출력(최종 확정된 달만) · 2026-12-08 출력 칸은 관리 줄 바로 밑
+  const t = d.total; h += ptKpi_([['매출 실적', cfN_(t.sales), '계획 ' + cfN_(t.planSales)], ['매출 달성률', cfPct_(t.sales, t.planSales), '', 1], ['매출이익', cfN_(t.profit), '계획 ' + cfN_(t.planProfit)], ['이익 달성률', cfPct_(t.profit, t.planProfit), '', 1], ['이익률', cfPct_(t.profit, t.sales), '', 1]]); // PDF 요약 줄과 같은 5칸
   if (d.groups.length) h += cfSummary_(d, totLabel);
   if (!cfToolsHasWide_) h += `<div class="cf-bar cf-widebar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(document.body.classList.contains('sp-wide'), '')}</div>`; // 2026-12-07 재홍님: 재고·선매출과 같은 [넓게 보기]·Esc · 아래 표 제목과 간격도 재고·선매출처럼 좁게 // 2026-12-15 관리 줄이 없는 사람(담당 등)만 예전 자리
   const canFold = d.groups.some(function (g) { return cfCanFold_(g, d); });
@@ -9321,7 +9339,7 @@ ${foldSteps_('cf', !!(d && d.final) && cfHasMgrCards_(d, r) && d.managers.every(
   h += cf_.msg ? `<div class="cy-band ${cf_.msg.ok ? 'pf-green' : 'cy-red'}">${escapeHtml(cf_.msg.text)}</div>` : '';
   h += `<div class="cf-bar" id="cf-bar"></div></div>`;
   root.innerHTML = h;
-  root.querySelectorAll('textarea.cf-note').forEach(cfFit_);
+  ptTidy_(root); root.querySelectorAll('textarea.cf-note').forEach(cfFit_);
   cfBar_();
 }
 function cfGroupNote_(g, gi, d) {
@@ -9744,7 +9762,7 @@ function spTop_(r, sels, badge, sub) {
   return `<div class="wk-top"><button class="wk-nav" ${prev ? `onclick="spPick_({ ym: '${prev}' })"` : 'disabled'} aria-label="이전 달">‹</button>
 <div class="wk-title">${sp_.loading ? '<span class="mro-spinner"></span> 불러오는 중…' : escapeHtml(spYmLabel_(r.ym || spGuessYm_()) + ' 재고·선매출')}<small>${sub}</small></div>
 <button class="wk-nav" ${next ? `onclick="spPick_({ ym: '${next}' })"` : 'disabled'} aria-label="다음 달">›</button>
-<div class="wk-meta"><span class="wk-sel">${sels}</span>${badge}</div></div>`;
+<div class="wk-meta"><span class="wk-sel">${sels}</span>${badge}${ptEnd_()}</div></div>`;
 }
 function spGuessYm_() { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } // 회계 자료는 지난달 것
 function spCell_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
@@ -9784,14 +9802,35 @@ function foldClick_(btn, key) { foldOpen_[key] = !foldOpen_[key]; const box = bt
 // 2026-12-15 재홍님: 끝난 달·주차는 진행 단계 줄(①②③ / 1~4주차)도 필요 없음 — 현황 [펼치기]와 함께 접고 펼침(확정 실적·재고·선매출 = 최종 확정 뒤, 주간 실적 = 모든 팀 입력 완료 뒤)
 function foldSteps_(key, on, html) { return on ? `<div class="fold-steps" data-fold="${key}"${foldHide_(key, true)}>${html}</div>` : html; }
 // 2026-12-07 재홍님: 넓게 보기 중엔 [원래 크기] 아래에 작게 'Esc 키를 누르면 원래 크기'
-function spWideBtn_(wide, style) { return `<span class="sp-widebox" style="${style}"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>`; }
+function spWideBtn_(wide, style, noPt) { return `<span class="pt-box" style="${style}"><span class="sp-widebox"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>${noPt ? '' : '<button type="button" class="pf-btn" title="회의용: 표가 크게 보이게 메뉴·관리 줄을 숨기고 전체 화면으로" onclick="pt_(true)">🖥 PT모드</button>'}</span>`; }
+// 2026-12-31 재홍님: PT모드(실적 회의) — 넓게 보기 + 전체 화면. 끝내기 = [✕ PT 끝내기] 또는 Esc(전체 화면이 풀리면 같이 끝남). 전체 화면이 안 되는 기기에서는 창 안에서만 크게
+function ptOn_() { return document.body.classList.contains('pt-mode'); }
+function ptOff_() { document.body.classList.remove('pt-mode'); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
+function pt_(on) {
+  if (on === ptOn_()) return;
+  if (on) {
+    document.body.classList.add('pt-mode'); if (sp_.tab === '내입력') sp_.tab = '재고';
+    const el = document.documentElement, p = el.requestFullscreen ? el.requestFullscreen() : null; if (p && p.catch) p.catch(function () {});
+  } else ptOff_();
+  if (document.getElementById('confirmed-view').style.display !== 'none') cfRender_(); else spRender_();
+}
+document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement && ptOn_()) pt_(false); });
+function ptEnd_() { return ptOn_() ? '<button type="button" class="pf-btn pt-end" onclick="pt_(false)">✕ PT 끝내기 <small>Esc</small></button>' : ''; }
+function ptKpi_(list) { return ptOn_() ? `<div class="pt-kpi">${list.map(function (x) { return `<div><span>${x[0]}</span><b${x[3] ? ' class="big"' : ''}>${x[1]}</b>${x[2] ? `<small>${x[2]}</small>` : ''}</div>`; }).join('')}</div>` : ''; }
+// 그린 뒤 손질: 재고·선매출 탭을 제목 줄로 · 줄 번갈아 색
+function ptTidy_(root) {
+  if (!ptOn_()) return;
+  const tabs = root.querySelector('.pf-wrap > .notif-tabs'), meta = root.querySelector('.wk-top .wk-meta'); if (tabs && meta) meta.parentNode.insertBefore(tabs, meta);
+  root.querySelectorAll('table.cf-t, table.iv-t:not([data-frz])').forEach(function (t) { let z = 0; [...t.rows].forEach(function (tr) { const c = tr.cells[0]; if (!c || c.tagName !== 'TD' || c.matches('.tot, .sys, .cf-loose') || tr.classList.contains('iv-sub')) return; tr.classList.add('ptz' + (z++ % 2)); }); });
+}
 // 2026-12-07 재홍님: Esc = 원래 보기. 한 번에 하나씩 — ① 처리 예정월 달력이 열려 있으면 달력만 닫음(달력 쪽 듣기가 닫음)
 // ② 보고서에서 펼친 고객사 세부가 있으면 접음 ③ 넓게 보기면 원래 크기. 이 듣기가 달력보다 먼저 등록돼 먼저 불림
 window.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape' || spMp_) return;
-  if (document.getElementById('confirmed-view').style.display !== 'none') { if (document.body.classList.contains('sp-wide')) spWide_(); return; } // 2026-12-07 확정 실적도 Esc = 원래 크기
+  if (document.getElementById('confirmed-view').style.display !== 'none') { if (ptOn_()) pt_(false); else if (document.body.classList.contains('sp-wide')) spWide_(); return; } // 2026-12-07 확정 실적도 Esc = 원래 크기
   const v = document.getElementById('stock-view'); if (!v || v.style.display === 'none') return;
   if (sp_.open) { sp_.open = null; spRender_(); return; }
+  if (ptOn_()) { pt_(false); return; }
   if (document.body.classList.contains('sp-wide')) spWide_();
 }, true);
 function spTab_(k) { sp_.tab = k; sp_.open = null; spRender_(); }
@@ -9843,14 +9882,16 @@ ${foldSteps_('sp', !!r.final && !sp_.up && !!r.ym && (r.status || []).length > 0
     h += `<div class="feed-empty">${!r.team ? '올리기 권한만 있어요. 위 [📤 재고/선매출 올리기]로 본사 회계 파일을 올려 주세요.' : !r.ym ? (r.canUpload ? '아직 올린 자료가 없어요. 위 [📤 재고/선매출 올리기]로 본사 회계 파일(실적자료_회계_YYYYMM.xlsx)을 올려 주세요. 파일은 매월 회계 담당 팀장에게 메일로 받아요.' : '아직 올린 재고·선매출 자료가 없어요.') : '자료가 없어요.'}</div>`;
     root.innerHTML = h + '</div>'; return;
   }
+  const ptm = spMon_(r.ym), ptp = spMon_(spPrevYm_(r.ym)), ptv = function (x) { return x.prev === null ? '전월 요약 없음' : ptp + '월 ' + spN_(x.prev) + spChg_(x.cur, x.prev); };
+  h += ptKpi_([[ptm + '월 재고', spN_(d.summary.stock.cur), ptv(d.summary.stock)], [ptm + '월 선매출', spN_(d.summary.pre.cur), ptv(d.summary.pre)], ['예정월 지남', r.overdue && r.overdue.total ? r.overdue.total + '건' : '없음', '', 1]]); // PDF 요약 줄과 같은 3칸
   h += spSummary_(r, d);
   if (!upTools) h += `<div class="cf-bar" style="justify-content:flex-end;margin-top:10px">${spWideBtn_(wide, '')}</div>`; // 2026-12-15 관리 줄이 없을 때만 예전 자리
   const RS = d.reports['재고'], RP = d.reports['선매출'];
-  const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)], ['지남', '예정월 지남', String(r.overdue ? r.overdue.total : 0)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
+  const tabs = [['재고', '재고 보고서', RS.rows.length + '곳'], ['선매출', '선매출 보고서', RP.rows.length + '곳'], ['목록', '품목 목록', String(d.items.length)], ['지남', '예정월 지남', String(r.overdue ? r.overdue.total : 0)]].concat((r.mine && r.mine.n) || (r.assign && Object.keys(r.assign.map).length) ? [['내입력', '✎ 내 입력', r.mine && r.mine.n ? (r.mine.done ? '✓' : r.mine.filled + '/' + r.mine.n) : '0']] : []).filter(function (t) { return !ptOn_() || t[0] !== '내입력'; }); // 2단계: 팀장이 답변할 품목(앱 미가입자 몫 등) · 넘기기
   h += `<div class="notif-tabs iv-nt">${tabs.map(function (t) { return `<button type="button" class="notif-tab ${sp_.tab === t[0] ? 'active' : ''}" onclick="spTab_('${t[0]}')">${t[1]} <span class="notif-tab-count">${t[2]}</span></button>`; }).join('')}</div><div class="iv-panel">`;
   h += sp_.tab === '목록' ? spList_(d) : sp_.tab === '지남' ? spOverdue_(r, d) : sp_.tab === '내입력' ? (r.final ? '' : spAssignHtml_(r)) + spMyBody_(r, d.items.filter(function (it) { return it.who === r.myName; })) : spReport_(r, d, sp_.tab);
   root.innerHTML = h + '</div></div>';
-  spWidths_(); spTopScroll_(root); spFreeze_(root); if (sp_.tab === '내입력') spMyBar_(); // 2026-12-07 재홍님: 주문품명·규격 폭(기억한 값) · 표 위에도 가로 스크롤 막대 · 2단계 내 입력 아래 줄
+  ptTidy_(root); spWidths_(); spTopScroll_(root); spFreeze_(root); if (sp_.tab === '내입력') spMyBar_(); // 2026-12-07 재홍님: 주문품명·규격 폭(기억한 값) · 표 위에도 가로 스크롤 막대 · 2단계 내 입력 아래 줄
 }
 // 보고서(재고/선매출): 구매사-통합 줄 × 전월·정산·신규·당월 + 처리 예정월 칸. 금액을 누르면 그 구매사·그 칸 품목이 아래로 펼쳐짐(재고 보고서엔 재고만)
 function spReport_(r, d, kind) {
@@ -10322,7 +10363,7 @@ function spMyBody_(r, items) {
   const left = function (kind) { return items.filter(function (it) { return it.kind === kind; }).filter(function (it) { return spBadAny_(spVal_(it), ym, it.kind); }).length; };
   const tabs = ['재고', '선매출'].map(function (k) { const n = items.filter(function (it) { return it.kind === k; }).length, l = left(k); return `<button type="button" class="notif-tab ${sp_.myTab === k ? 'active' : ''}" onclick="sp_.myTab='${k}';spRender_()">${k} <span class="notif-tab-count">${n}</span>${l && !ro ? ` <span class="iv-left">미입력 ${l}</span>` : ''}</button>`; }).join('');
   let h = `<div class="notif-tabs iv-nt iv-mytabs">${tabs}</div><div class="iv-panel">`;
-  h += `<div class="cf-bar" style="margin:0 0 8px;flex-wrap:nowrap">${r.viewOnly ? `<span class="pf-mut">👁 읽기 전용 — 내가 구매사담당인 품목이에요. 답변(처리 예정월·처리 방법·미처리 원인)은 ${escapeHtml(spWhoList_(items) || '사무소 소장')}님이 해요.</span>` : r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint" style="min-width:0"><span class="cf-lg">📋 엑셀에서 [처리 예정월·처리 방법·미처리 원인] 여러 줄 복사 → 첫 칸에 붙여넣기 · </span>미처리 원인 필수: 기타·보관 중(어디에)·상계(상계 아이템키)</span>'}${ro ? `<span class="sp-xl">${spXlBtn_('')}</span>` : ''}${spWideBtn_(wide, ro ? '' : 'margin-left:auto')}</div>`;
+  h += `<div class="cf-bar" style="margin:0 0 8px;flex-wrap:nowrap">${r.viewOnly ? `<span class="pf-mut">👁 읽기 전용 — 내가 구매사담당인 품목이에요. 답변(처리 예정월·처리 방법·미처리 원인)은 ${escapeHtml(spWhoList_(items) || '사무소 소장')}님이 해요.</span>` : r.final ? '<span class="pf-mut">🔒 팀장이 최종 확정한 달이에요. 고칠 일이 있으면 팀장에게 말해 주세요.</span>' : ro ? '<span class="pf-mut">✓ 입력 완료한 달이에요. 고치려면 아래 [완료 취소]를 눌러 주세요.</span>' : '<span class="iv-hint" style="min-width:0"><span class="cf-lg">📋 엑셀에서 [처리 예정월·처리 방법·미처리 원인] 여러 줄 복사 → 첫 칸에 붙여넣기 · </span>미처리 원인 필수: 기타·보관 중(어디에)·상계(상계 아이템키)</span>'}${ro ? `<span class="sp-xl">${spXlBtn_('')}</span>` : ''}${spWideBtn_(wide, ro ? '' : 'margin-left:auto', true)}</div>`;
   if (!ro) h += spBulkHtml_(items.filter(function (it) { return it.kind === sp_.myTab; }));
   h += spMyTable_(items.filter(function (it) { return it.kind === sp_.myTab; }), ro);
   return h + `<div class="cf-bar" id="sp-bar"></div></div>`;
