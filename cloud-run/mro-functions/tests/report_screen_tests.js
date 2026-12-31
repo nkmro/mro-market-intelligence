@@ -72,13 +72,13 @@ t('U15 수정·삭제는 내 댓글에만', !/comment-delete-btn/.test(r1) && /c
   // 품목별 답변 안내(12/30 재홍님): 댓글이 달린 뒤가 아니라 쓰기 전 글칸에
   const form = (h) => { const i = h.indexOf('class="rv-cmp"'); return i < 0 ? '' : h.slice(i, h.indexOf('</div></div>', i)); };
   ctx.rpt().cmp = null; draw(); ctx.rptCmpOpen_('R1', '9', ''); let f = form(view.innerHTML);
-  t('G1 품목 2건 이상 첫 댓글: 글칸 위에 안내 + 품목 이름이 흐린 글로(태그는 글자로만)', /품목별로 나눠서 답변해 주세요/.test(f) && f.indexOf('placeholder="&lt;b&gt;비닐&lt;/b&gt; : &#10;품목12 : "') > 0 && f.indexOf('<b>비닐') < 0 && /min-height:62px/.test(f), f);
+  t('G1 품목 2건 이상 첫 댓글: 글칸 위에 안내 + 품목 이름이 흐린 글로(태그는 글자로만)', /품목별 답변 권장/.test(f) && f.indexOf('placeholder="&lt;b&gt;비닐&lt;/b&gt; : &#10;품목12 : "') > 0 && f.indexOf('<b>비닐') < 0 && /min-height:62px/.test(f), f);
   t('G2 흐린 글은 보내지 않음(글은 빈칸)', ctx.rpt().cmp.text === '' && /><\/textarea>/.test(f));
   ctx.rptCmpClose_(); ctx.rptCmpOpen_('R2', '20', ''); f = form(view.innerHTML);
-  t('G3 품목 1건이면 안내 없음', !/품목별로|min-height/.test(f) && /확인 내용을 입력하세요/.test(f), f);
+  t('G3 품목 1건이면 안내 없음', !/품목별 답변|min-height/.test(f) && /확인 내용을 입력하세요/.test(f), f);
   ctx.rptCmpClose_(); draw([C('q1', 'R1', '9', '박도윤', 'park@x')]); ctx.rptCmpOpen_('R1', '9', 'q1'); f = form(view.innerHTML);
-  t('G4 답장에는 안내 없음', !/품목별로/.test(f) && /답장을 입력하세요/.test(f), f);
-  t('G5 달린 댓글 머리는 「이 담당의 댓글」만', /content: '💬 이 담당의 댓글';/.test(H) && !/답변 권장/.test(H));
+  t('G4 답장에는 안내 없음', !/품목별 답변/.test(f) && /답장을 입력하세요/.test(f), f);
+  t('G5 달린 댓글 머리는 「이 담당의 댓글」만', /content: '💬 이 담당의 댓글';/.test(H) && !H.includes('담당의 댓글 (품목별 답변 권장)'));
   ctx.rptCmpClose_();
   // 한글 조합
   ctx.rptCmpOpen_('R1', '9', 'z9'); const before = view.innerHTML; view.on.compositionstart(); ctx.rpt().cmp.text = 'ㄱ'; ctx.renderReports_();
