@@ -7193,6 +7193,21 @@ async function sendReportForbiddenMail_(today, detail) {
   return !!(r && r.ok);
 }
 
+// 10일 규칙(12/31): 오래된 시세로 빠진 원자재를 관리자에게 하루 1통. 문서를 먼저 만들어 두 번 안 가게(위 권한 오류 메일과 같은 방식)
+async function sendReportStaleMail_(today, stale) {
+  const ref = firestore.collection(REPORT_ALERTS).doc(today + '_stale');
+  try { await ref.create({ date: today, stale: stale, atMs: Date.now() }); }
+  catch (e) {
+    if (e && e.code === 6) return false; // 6 = ALREADY_EXISTS: 오늘 이미 보냄
+    console.error('[report] 오래된 시세 메일 기록 실패(메일은 보냄): ' + e);
+  }
+  const text = '최신 시세가 ' + reportPost.STALE_DAYS + '일보다 오래돼 오늘(' + today + ') 시황 리포트에 쓰지 않은 시세입니다.\n\n' +
+    stale.map(function (s) { return '- ' + s.postName + ': 시세 「' + s.name + '」 마지막 날짜 ' + s.last + (s.skipped ? ' → 게시물을 만들지 않음' : ' → 이 시세만 빼고 게시물은 만듦'); }).join('\n') +
+    '\n\n「시황-출처」 시트에서 그 이름의 항목번호와 사용(Y)을 확인해 주세요. 새 시세가 들어오면 다음 주 그 요일부터 다시 만듭니다. 이 메일은 하루 1번만 갑니다.';
+  const r = await mailer.sendMessages([{ to: ADMIN_EMAIL, subject: '[MRO 워크허브] 시황 리포트에 쓰지 않은 오래된 시세 ' + stale.length + '건', text: text, html: '<pre style="font-family:inherit;white-space:pre-wrap">' + text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>' }]);
+  return !!(r && r.ok);
+}
+
 exports.reportBatchTest = async (req, res) => {
   const t0 = Date.now();
   const body = req.body || {};
@@ -7221,11 +7236,11 @@ exports.reportBatchTest = async (req, res) => {
     }
     const rawRows = (vr[1] && vr[1].values) || [], itemRows = (vr[2] && vr[2].values) || [];
     const priceRows = (vr[3] && vr[3].values) || [], postRows = (vr[4] && vr[4].values) || [];
-    const pick = due.series ? reportPost.pickTargets(rawRows, itemRows, priceRows, due.series) : { targets: [], skipped: [], pidx: reportPost.priceIndex(priceRows) };
+    const pick = due.series ? reportPost.pickTargets(rawRows, itemRows, priceRows, due.series, due.date) : { targets: [], skipped: [], stale: [], pidx: reportPost.priceIndex(priceRows) };
     const done = reportPost.reportedThisWeek(postRows, due.date);
     const fresh = pick.targets.filter(function (t) { return !done[t.postName]; });
     const refills = reportPost.pickRefills(postRows, due.date);
-    Object.assign(sum, { targets: pick.targets.length, already: pick.targets.length - fresh.length, skippedNoPrice: pick.skipped.length, refills: refills.length });
+    Object.assign(sum, { targets: pick.targets.length, already: pick.targets.length - fresh.length, skippedNoPrice: pick.skipped.filter(function (s) { return s.why !== 'STALE'; }).length, stale: pick.stale, refills: refills.length });
     const news = fresh.length || refills.length ? await readNewsBook_(readClient) : {};
     sum.newsBook = Object.keys(news).length; // 확인에 쓸 수 있는 기사 수(0이면 새벽 수집을 확인)
 
@@ -7249,7 +7264,8 @@ exports.reportBatchTest = async (req, res) => {
       // 다시 채울 때도 같은 시세 이름: 그 이름으로 시세가 있으면 그대로, 아니면 원자재마스터에서 다시 판단
       const rr = rawRows.find(function (x) { return String((x || [])[1] || '').trim() === r.postName; });
       const d = rr ? reportPost.decideTarget(rr, pick.pidx) : null;
-      t.priceNames = d && !d.skip && d.postName === r.postName ? d.priceNames : (pick.pidx[r.postName] ? [r.postName] : []);
+      const fr = d && !d.skip ? reportPost.freshNames(d.priceNames, pick.pidx, due.date) : []; // 10일 규칙. 모두 오래됐으면 이미 있는 게시물이라 원래 이름 그대로
+      t.priceNames = d && !d.skip && d.postName === r.postName ? (fr.length ? fr : d.priceNames) : (pick.pidx[r.postName] ? [r.postName] : []);
       return { type: 'refill', t: t, r: r };
     }));
     const results = await materialSuggest.runPool(jobs, REPORT_CONCURRENCY, async function (job) {
@@ -7306,6 +7322,8 @@ exports.reportBatchTest = async (req, res) => {
     // 3) 403이면 관리자 메일(하루 1번)
     const forb = results.find(function (x) { return x.r && x.r.status === 'forbidden'; });
     if (forb) { try { sum.alertMail = await sendReportForbiddenMail_(due.date, forb.r.error); } catch (me) { console.error('[report] 권한 오류 메일 실패: ' + me); } }
+
+    if (pick.stale.length) { try { sum.staleMail = await sendReportStaleMail_(due.date, pick.stale); } catch (me) { console.error('[report] 오래된 시세 메일 실패: ' + me); } }
 
     // 4) 기록 — 모두 처리했으면 오늘 끝 표시(다음 시간 호출은 DONE_TODAY)
     const counts = {};

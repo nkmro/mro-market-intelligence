@@ -54,7 +54,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     ['날짜아님', 'PP(섬유용)', 'SunSirs', '1001', 'PP fiber', 1, 'CNY', '위안/톤', 'Y', '', ''], P('2026-12-22', 'PP(섬유용)', '1001', 'PP fiber', '')
   ];
   {
-    const pk = R.pickTargets(raw, items, prices, '수지');
+    const pk = R.pickTargets(raw, items, prices, '수지', '2026-12-28');
     const names = pk.targets.map(x => x.postName + ':' + x.kind);
     t('T1 수지 대상 = PP(주원자재)·폴리에틸렌(주원자재)·나프타(폴리머의 기초 원료)·프로필렌(폴리올의 기초 원료)', JSON.stringify(names) === JSON.stringify(['PP:main', '폴리에틸렌:main', '나프타:base', '프로필렌:base']), names);
     const pp = pk.targets[0], pe = pk.targets[1];
@@ -67,9 +67,9 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     t('T6 기초 원료 게시물 코드 = 원자재마스터에 그 이름이 있으면 그 코드(나프타 RM095)', nap.code === 'RM095' && nap.from.join() === '폴리머', nap);
     const pro = pk.targets.find(x => x.postName === '프로필렌');
     t('T7 원자재마스터에 없는 기초 원료면 원래 원자재 코드(폴리올 RM091)', pro.code === 'RM091', pro);
-    const pk2 = R.pickTargets(raw, items.concat([['I11', '', '폴리머 B', '', '동부', '폴리머', '활성']]), prices, '수지');
+    const pk2 = R.pickTargets(raw, items.concat([['I11', '', '폴리머 B', '', '동부', '폴리머', '활성']]), prices, '수지', '2026-12-28');
     t('T8 같은 게시물 이름은 1건', pk2.targets.filter(x => x.postName === '나프타').length === 1);
-    const pk3 = R.pickTargets(raw, items, prices, '금속');
+    const pk3 = R.pickTargets(raw, items, prices, '금속', '2026-12-28');
     t('T9 금속: 철 → 선재(시세 있는 이름만, 열연강판 없음)', pk3.targets.length === 1 && pk3.targets[0].postName === '철' && pk3.targets[0].priceNames.join() === '선재', pk3.targets);
     t('T10 날짜·값이 이상한 시세 줄은 안 씀', R.priceIndex(prices)['PP(섬유용)'].length === 3);
   }

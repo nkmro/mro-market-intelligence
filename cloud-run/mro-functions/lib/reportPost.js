@@ -30,6 +30,7 @@ const SUNSIRS_ITEM_URL = 'https://www.sunsirs.com/commodity-price/petail-';
 // 7-나: 월 1회 자료(「시황-시세」 C열 출처로 구분). 1주 등락 없음, 1개월·3개월…은 날수가 아니라 몇 달 전 같은 날(매월 10일)과 비교
 const MONTHLY_SRC = /한국환경공단/, MONTHS_OF = { 30: 1, 90: 3, 180: 6, 365: 12 };
 const KECO_PAGE_URL = 'https://www.recycling-info.or.kr/sds/marketIndex.do?menuNo=M130301#'; // 뒤에 항목번호(K010201 …)
+const STALE_DAYS = 10; // 10일 규칙(12/31): 최신 시세가 이보다 오래된 이름은 게시물에 안 씀(월 1회 국내 자료 제외)
 const KECO_ORDER = ['K010201', 'K010101']; // 한 이름에 둘이면 「시황-출처」 1순위(골판지)가 먼저 — 큰 시세로 보임
 const KST_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 86400000;
@@ -96,8 +97,16 @@ function decideTarget(rawRow, pidx) {
   return { skip: true, why: iNames.length ? 'NO_PRICE_DATA' : (f1 ? 'BASE_NO_DATA' : 'NO_PRICE_NO_BASE') };
 }
 
+// 10일 규칙: 시세 이름의 가장 최근 날짜가 오늘보다 STALE_DAYS일 넘게 전이면 그 날짜, 아니면 null
+function staleDate_(rows, today) {
+  if (isMonthly_(rows[0])) return null;
+  const last = rows.reduce(function (a, p) { return p.date > a ? p.date : a; }, '');
+  return last < addDays(today, -STALE_DAYS) ? last : null;
+}
+function freshNames(names, pidx, today) { return names.filter(function (n) { return !staleDate_(pidx[n], today); }); }
+
 // 그날 계열의 대상 목록. 관련 활성 품목 = 품목마스터 G=활성이고 F 첫 이름 == 원자재명(설계서 4-1, 4-가 reportRelatedItems와 같은 주원자재 기준).
-function pickTargets(rawRows, itemRows, priceRows, series) {
+function pickTargets(rawRows, itemRows, priceRows, series, today) {
   const pidx = priceIndex(priceRows);
   const itemCount = {};
   (itemRows || []).forEach(function (it) {
@@ -107,7 +116,7 @@ function pickTargets(rawRows, itemRows, priceRows, series) {
   });
   const codeOf = {};
   (rawRows || []).forEach(function (r) { const n = text_(r[1]); if (n && !codeOf[n]) codeOf[n] = text_(r[0]); });
-  const targets = [], skipped = [], seen = {};
+  const targets = [], skipped = [], stale = [], seen = {};
   (rawRows || []).forEach(function (r) {
     const name = text_(r[1]);
     if (!text_(r[0]) || !name || text_(r[3]) !== '활성' || text_(r[6]) !== series) return;
@@ -116,12 +125,19 @@ function pickTargets(rawRows, itemRows, priceRows, series) {
     const d = decideTarget(r, pidx);
     if (d.skip) { skipped.push({ code: text_(r[0]), material: name, why: d.why }); return; }
     if (seen[d.postName]) { seen[d.postName].from.push(name); return; } // 같은 게시물 이름은 1건(예: 유산반토→황산, 황산)
+    // 10일 규칙: 오래된 시세 이름은 빼고, 남는 이름이 없으면 게시물을 만들지 않음
+    const names = freshNames(d.priceNames, pidx, today);
+    d.priceNames.forEach(function (n) {
+      const last = staleDate_(pidx[n], today);
+      if (last && !stale.some(function (x) { return x.postName === d.postName && x.name === n; })) stale.push({ postName: d.postName, name: n, last: last, skipped: !names.length });
+    });
+    if (!names.length) { skipped.push({ code: text_(r[0]), material: name, why: 'STALE' }); return; }
     const t = { code: codeOf[d.postName] || text_(r[0]), material: name, from: [name], kind: d.kind, postName: d.postName,
-      priceNames: d.priceNames, items: n, why: d.why || null };
+      priceNames: names, items: n, why: d.why || null };
     seen[d.postName] = t;
     targets.push(t);
   });
-  return { targets: targets, skipped: skipped, pidx: pidx };
+  return { targets: targets, skipped: skipped, stale: stale, pidx: pidx };
 }
 
 // 등락(%) — 기준일 이전(같은 날 포함) 가장 가까운 값과 비교. 없으면 null.
@@ -521,6 +537,6 @@ module.exports = {
   WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, nameMiss_, newsId_, isNotArticle_, newsBook, newsState_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
-  priceIndex, decideTarget, pickTargets, priceStats, pctChange: change_, isMonthly: isMonthly_, pubDateOf, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
+  priceIndex, decideTarget, pickTargets, freshNames, STALE_DAYS, priceStats, pctChange: change_, isMonthly: isMonthly_, pubDateOf, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
   classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };
