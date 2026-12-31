@@ -2098,9 +2098,11 @@ async function refreshSessionViaWhoami_() {
       session.team = res.team || session.team;
       session.teams = res.teams || session.teams || [session.team]; // 2026-11-18 팀장 겸임
       session.email = res.email || session.email;
+      const upBefore = !!session.stockUpload; if (res.stockUpload !== undefined) session.stockUpload = res.stockUpload; // 2026-12-31 재고·선매출 업무 담당
       localStorage.setItem('mro_session', JSON.stringify(session));
       const sidebarMe = document.getElementById('sidebar-me');
       if (sidebarMe) sidebarMe.textContent = meLabel_();
+      if (upBefore !== !!session.stockUpload) salesNewPaint_(); // 메뉴 NEW를 바로 다시
     }
   } catch (e) {
     // 네트워크 오류/타임아웃 등 — 조용히 무시. 실패해도 기존 Apps Script 기반 인증 흐름은 그대로 유지된다.
@@ -9853,7 +9855,7 @@ function spReport_(r, d, kind) {
 // - 최종 확정된 달만. 범위: 팀장 = 자기 팀 / 관리자·임원 = [팀만](화면에서 고른 팀) 또는 [전사](팀마다 view=stock을 불러 최종 확정된 팀만, 빠진 팀은 표시) — 확정 실적 출력과 같은 규칙
 // - 엑셀 4장: 재고 보고서 · 선매출 보고서 · 품목(답변 4칸 + 답변자 + 원본 29칸) · 예정월 지남(담당별 최근 3개월). 여러 시트 만들기는 spXlsx_
 // - PDF: 재고·선매출 보고서(A4 가로 · 확정 실적 PDF와 같은 서식). 전사면 팀별 요약 + 팀마다 보고서
-function spOutScope_(r) { return !r ? '' : (r.isAdmin || (session && session.role === '임원')) ? 'all' : (session && session.role === '팀장') ? 'team' : ''; }
+function spOutScope_(r) { return !r ? '' : (r.isAdmin || r.allView || (session && session.role === '임원')) ? 'all' : (session && session.role === '팀장') ? 'team' : ''; }
 function spOutOpen_(on) { sp_.out = on ? (sp_.out || { range: 'team', busy: false, msg: '' }) : null; spRender_(); }
 function spOutSet_(k, v) { sp_.out[k] = v; sp_.out.msg = ''; spRender_(); }
 function spOutHtml_(r) {
@@ -11064,8 +11066,9 @@ wkStockFinals_ = Array.isArray(res.stockFinals) ? res.stockFinals : [];
 salesNewPaint_();
 }
 function spSeenFinals_() { try { return JSON.parse(localStorage.getItem(SP_SEEN_KEY_) || '[]'); } catch (e) { return []; } }
-function spExecNew_() { if (!session || session.role !== '임원') return []; const seen = spSeenFinals_(); return wkStockFinals_.filter(function (x) { return seen.indexOf(x.key) < 0; }); }
-function spMarkFinalsSeen_() { if (!session || session.role !== '임원' || !wkStockFinals_.length) return; try { localStorage.setItem(SP_SEEN_KEY_, JSON.stringify(wkStockFinals_.map(function (x) { return x.key; }))); } catch (e) {} salesNewPaint_(); }
+function spAllViewer_() { return !!session && (session.role === '임원' || session.stockUpload === true); } // 2026-12-31 재홍님: [재고/선매출 올리기] 체크된 사람도 임원처럼 NEW
+function spExecNew_() { if (!spAllViewer_()) return []; const seen = spSeenFinals_(); return wkStockFinals_.filter(function (x) { return seen.indexOf(x.key) < 0; }); }
+function spMarkFinalsSeen_() { if (!spAllViewer_() || !wkStockFinals_.length) return; try { localStorage.setItem(SP_SEEN_KEY_, JSON.stringify(wkStockFinals_.map(function (x) { return x.key; }))); } catch (e) {} salesNewPaint_(); }
 function salesNewPaint_() {
 let seen = null; try { seen = localStorage.getItem(WK_SEEN_KEY_); } catch (e) {}
 const latestNew = !!wkBadgeKey_ && seen !== wkBadgeKey_ && !wkMgrOnly_() && session.role !== '일반'; // 4팀 완료 주차 NEW는 주간 실적 전사 보기를 볼 수 있는 사람만

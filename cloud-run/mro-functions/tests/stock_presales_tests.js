@@ -179,7 +179,19 @@ const FILE_SUMS = [{ team: '동부', kind: '재고', buyer: '가산정밀(주)',
   r = await call('getWeeklySalesTest', 'lead.c@nkmro.com', { view: 'stock', team: '동부' });
   t('B8 중부 팀장이 동부 → FORBIDDEN_TEAM, 자기 팀(중부)은 ok(품목 0건)', r.error === 'FORBIDDEN_TEAM' && (await call('getWeeklySalesTest', 'lead.c@nkmro.com', { view: 'stock' })).data.items.length === 0);
   r = await call('getWeeklySalesTest', 'acct@nkmro.com', { view: 'stock' });
-  t('B9 4팀 밖 사람(본사·일반)에게 올리기 권한만 있으면 → ok · 팀 없음(올리기 화면만) · 올리기 가능', r.ok && r.team === null && r.data === null && r.canUpload === true, r);
+  const exSame = async function (email, team) { // 임원이 보는 것과 보기 자료가 한 글자도 안 다른지
+    const pick = function (x) { return JSON.stringify([x.ok, x.team, x.teams, x.ym, x.months, x.cards, x.data, x.status, x.overdue, x.final, x.lastUpload, x.leadView, x.viewOnly, x.allView, x.canFinal, x.canMode, x.assign]); };
+    return pick(await call('getWeeklySalesTest', email, { view: 'stock', team: team })) === pick(await call('getWeeklySalesTest', 'ex@nkmro.com', { view: 'stock', team: team }));
+  };
+  t('B9 올리기 권한만 있는 4팀 밖 사람(본사·일반) = 임원과 같은 보기: 팀 4개 · 처음엔 동부 · 모든 팀 자료가 같음 · 올리기 가능(2026-12-31 재홍님)', r.ok && r.team === '동부' && r.teams.join() === '동부,서부,중부,영업지원' && r.data.items.length === 3 && r.canUpload === true && r.allView === true
+    && await exSame('acct@nkmro.com', '동부') && await exSame('acct@nkmro.com', '서부') && await exSame('acct@nkmro.com', '중부') && await exSame('acct@nkmro.com', '영업지원'), r);
+  r = await call('getWeeklySalesTest', 'lead.w@nkmro.com', { view: 'stock' });
+  t('B9-1 올리기 권한 있는 서부 팀장: 처음엔 자기 팀 · 팀 4개 · 자기 팀은 최종 확정·답변 방식 그대로', r.team === '서부' && r.teams.length === 4 && r.canFinal && r.canMode && !!r.assign, r);
+  r = await call('getWeeklySalesTest', 'lead.w@nkmro.com', { view: 'stock', team: '동부' });
+  t('B9-2 같은 팀장이 동부를 보면 보기만(최종 확정·답변 방식·넘기기 없음), 임원과 같은 자료', r.ok && !r.canFinal && !r.canMode && r.assign === null && await exSame('lead.w@nkmro.com', '동부'), r);
+  const sw = async function (b) { return (await call('saveWeeklySalesTest', 'lead.w@nkmro.com', Object.assign({ idempotencyKey: 'k' + (++kseq), team: '동부', ym: '2026-11' }, b))).error; };
+  writes = []; t('B9-3 다른 팀 쓰기는 서버가 그대로 막음(최종 확정·답변 방식·넘기기·답변·입력 완료)', (await Promise.all([sw({ action: 'stockFinal', done: true }), sw({ action: 'stockMode', mode: '고객사담당' }), sw({ action: 'stockAssign', buyer: 'x', to: 'y' }), sw({ action: 'stockAnswer', items: [] }), sw({ action: 'stockDone' })])).every(function (e) { return e === 'FORBIDDEN_TEAM'; }) && !writes.length);
+  t('B9-4 체크 없는 담당·팀장은 지금 그대로(자기 팀만)', (await call('getWeeklySalesTest', 'mgr@nkmro.com', { view: 'stock', team: '서부' })).error === 'FORBIDDEN_TEAM' && (await call('getWeeklySalesTest', 'mgr@nkmro.com', { view: 'stock' })).allView === false && (await call('getWeeklySalesTest', 'old@nkmro.com', { view: 'stock' })).error === 'FORBIDDEN');
   r = await call('getWeeklySalesTest', 'ex@nkmro.com', { view: 'stock', team: '서부' });
   t('B10 임원: 아무 팀이나 보기, 올리기는 없음', r.ok && r.team === '서부' && r.canUpload === false && r.data.items.length === 1);
   // 다시 올리기: 시트에서 5601123에 답변이 생겼다고 가정(2단계 입력 자리)

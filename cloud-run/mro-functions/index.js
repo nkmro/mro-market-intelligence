@@ -205,6 +205,7 @@ exports.sessionSyncTest = async (req, res) => {
 // POST /whoamiTest : sessionToken -> Firestore   ->    (   ).
 //  Firestore  +  Sheets , / .
 const USER_DATA_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A2:L'); // 2026-11-18: L열 겸임팀까지
+const WHOAMI_USER_RANGE = encodeURIComponent(SHEET_USER_NAME + '!A1:M'); // 2026-12-31: M열 재고선매출올리기와 그 머리글(M1)까지 — 요청은 그대로 1번
 exports.whoamiTest = async (req, res) => {
 setCors(res);
 if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
@@ -238,10 +239,10 @@ const email = session.email;
 const u0 = Date.now();
 const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'] });
 const client = await auth.getClient();
-const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${USER_DATA_RANGE}`;
+const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${WHOAMI_USER_RANGE}`;
 const resp = await client.request({ url });
 timings.sheetMs = Date.now() - u0;
-const rows = (resp.data && resp.data.values) || [];
+const all = (resp.data && resp.data.values) || [], rows = all.slice(1); // 첫 줄 = 머리글
 const rowIdx = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === String(email).trim().toLowerCase());
 const row = rowIdx >= 0 ? rows[rowIdx] : null;
 if (!row) {
@@ -260,8 +261,9 @@ timings.lastAccessMarked = true;
 console.error('[lastAccess] 기록 실패(무시): ' + e);
 }
 }
+const stockUpload = String(row[4] || '').trim() === '활성' && stockPresales.uploadHeaderOk({ values: [[(all[0] || [])[stockPresales.UPLOAD_COL]]] }) && stockPresales.canUploadOf(row); // 2026-12-31 재고·선매출 업무 담당(M열) — 메뉴 NEW를 임원처럼
 const serverMs = Date.now() - t0;
-res.status(200).json({ ok: true, serverMs, timings, email: row[0], name: row[1], role: row[2], team: row[3], teams: teamsLib.teamsOf(row[3], row[teamsLib.EXTRA_COL]), status: row[4] });
+res.status(200).json({ ok: true, serverMs, timings, stockUpload: stockUpload, email: row[0], name: row[1], role: row[2], team: row[3], teams: teamsLib.teamsOf(row[3], row[teamsLib.EXTRA_COL]), status: row[4] });
 } catch (err) {
 const serverMs = Date.now() - t0;
 res.status(500).json({ ok: false, serverMs, error: String((err && err.message) || err) });
@@ -6210,8 +6212,9 @@ async function stockView_(req, res, auth, t0, timings) {
   }
   timings.salesSheetMs = Date.now() - s0;
   if (!f.ok) return fail(f.error, { tabs: f.tabs, httpStatus: f.httpStatus });
-  const lead = cfTeam_(me, isAdmin, b.team, stockPresales.TEAMS);
-  if (!lead.ok && !(mro.canUpload && lead.error === 'NO_TEAM')) return fail(lead.error, { field: lead.field }); // 올리기 권한만 있는 사람(팀이 4팀 밖)은 올리기 화면만
+  const allView = isAdmin || mro.canUpload || !!(me && me.role === '임원'); // 2026-12-31 재홍님: [재고/선매출 올리기] 체크된 사람 = 이 업무 담당 → 보기는 임원과 같게(4팀 모두). 쓰기 권한은 그대로
+  const lead = cfTeam_(me, allView, b.team, stockPresales.TEAMS);
+  if (!lead.ok) return fail(lead.error, { field: lead.field });
   const months = stockPresales.monthsOf(f.rows[stockPresales.TAB_PROG]);
   const ym = months.indexOf(String(b.ym || '')) >= 0 ? String(b.ym) : (months[months.length - 1] || null);
   const cards = ym ? stockPresales.teamCards(f.rows[stockPresales.TAB_ITEMS], f.rows[stockPresales.TAB_PROG], ym) : [];
@@ -6228,12 +6231,12 @@ async function stockView_(req, res, auth, t0, timings) {
   const bi = stockPresales.ORIG_COLS.indexOf('구매사담당');
   const viewOnly = !!(data && !leadView && myName && !mineItems.length);
   if (data && !leadView) { data.items = viewOnly ? data.items.filter(function (it) { return String(it.v[bi] === undefined || it.v[bi] === null ? '' : it.v[bi]).trim() === myName; }) : mineItems; data.reports = null; } // 담당·일반 = 내 품목만(보고서·다른 사람 품목은 보내지 않음)
-  const isTeamLead = !!(me && me.active && me.role === '팀장' && lead.ok && lead.choices.indexOf(team) >= 0);
+  const isTeamLead = !!(me && me.active && me.role === '팀장' && (me.teams && me.teams.length ? me.teams : [weeklySales.normTeam(me.team)]).indexOf(team) >= 0); // 맡은 팀만(다른 팀은 보기만)
   const status = data && leadView ? stockPresales.answerStatus(data.items, f.rows[stockPresales.TAB_PROG], ym, team, mro.people) : null;
   const fin = ym && team ? stockPresales.finalState(f.rows[stockPresales.TAB_PROG], ym, team) : null; // 3단계 최종 확정
   const overdue = data && leadView ? stockPresales.overdueView({ itemRows: f.rows[stockPresales.TAB_ITEMS], ym: ym, team: team }) : null; // 4단계 [예정월 지남] 탭
   if (overdue) overdue.prevFinal = stockPresales.ymParts(ym).month === 1 ? null : !!stockPresales.finalState(f.rows[stockPresales.TAB_PROG], stockPresales.prevYm(ym), team); // 지난달 최종 확정 전이면 화면에 안내(1월은 지난해 파일이라 모름)
-  res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [],
+  res.status(200).json({ ok: true, serverMs: Date.now() - t0, timings, view: 'stock', year: year, years: years, ym: ym, months: months, team: team, teams: lead.ok ? lead.choices : [], allView: allView,
     isAdmin: isAdmin, canUpload: mro.canUpload, uploadHeaderOk: mro.headOk, missingTabs: f.missing, cards: leadView ? cards : [], data: data, lastUpload: lastUpload,
     leadView: leadView, viewOnly: viewOnly, myName: myName, mine: mine, mode: team ? f.settings.modes[team] : null, due: f.settings.due, holidays: f.settings.holidays, canMode: !!team && (isAdmin || isTeamLead),
     status: status, allDone: stockPresales.allDone(status), overdue: overdue, final: fin ? { at: fin.at, name: mro.names[fin.by] || fin.by } : null, canFinal: !!team && (isAdmin || isTeamLead),
