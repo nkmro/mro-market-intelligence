@@ -269,7 +269,10 @@ function isHome_(u) {
   if (seg.length && HOME_FILE.test(seg[seg.length - 1])) seg.pop();
   return seg.length === 0 || (seg.length === 1 && HOME_LANG.test(seg[0]));
 }
-function noHome_(urls) { return (urls || []).filter(function (u) { return !isHome_(u); }); }
+// 2026-12-31 7-가-2: 기사·시세가 아닌 안내 페이지 — 업체 소개, 사이트 안 검색 결과, 행사 안내(12/31 황산나트륨·가성소다, 펄프 시험에서 나옴)
+const NOT_ARTICLE_ = /^(china-suppliers|suppliers?|serch-news.*|search|industry-events|events?|webinars?|conferences?)$/;
+function isNotArticle_(u) { return String(u || '').replace(/^https?:\/\/[^/?#]*/i, '').split(/[?#]/)[0].toLowerCase().split('/').some(function (x) { return NOT_ARTICLE_.test(x); }); }
+function noHome_(urls) { return (urls || []).filter(function (u) { return !isHome_(u) && !isNotArticle_(u); }); }
 
 // K열 근거 JSON: url_citation 우선, 없으면 web_search_call 결과 주소(제목 대신 사이트 이름),
 // 그것도 없으면(2026-12-24 ①) 요약에서 지운 링크 주소(제목 = 사이트 이름 — 검색 결과 주소와 같은 {t,u} 모양). 같은 주소 1번, 최대 5개. 없으면 '[]'.
@@ -295,7 +298,7 @@ const NAME_ALIAS_ = {
   'zinc sulfate heptahydrate': ['zinc sulphate'], 'anhydrous sodium sulfate': ['sodium sulphate'], 'calcium oxide (quicklime)': ['quicklime', 'lime'], 'water softener salt': ['salt', 'sodium chloride'],
   'fluorite': ['fluorspar'], 'cpl': ['caprolactam'], 'vinyl cyanide': ['acrylonitrile'], 'methacrylate': ['mma'], 'soda ash': ['sodium carbonate']
 };
-const NEWS_MAX = 5, NEWS_TIMEOUT_MS = 8000, NEWS_MAX_DAYS = 90; // SunSirs 기사 확인: 글마다 5개·8초·90일
+const NEWS_MAX_DAYS = 90; // SunSirs 기사는 90일 안의 것만
 const NAME_OTHER_ = /^(oxide|dioxide|glycol|chloride|sulfate|sulphate|carbonate|hydroxide|nitrate|acetate)\b/;
 function words_(v) { return ' ' + String(v || '').toLowerCase().replace(/%[0-9a-f]{2}/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
 // stats(그 글의 시세) → { terms:[' zinc ', …], ids:{431:true} }. 항목명이 없으면 null(거르지 않음)
@@ -312,34 +315,31 @@ function nameMatch_(stats) {
 // 번호만 있는 SunSirs 기사(…/detail_news-37875.html, commodity-news/petail-37875.html) → 번호. 언어가 달라도 번호는 같음(12/30 확인)
 function newsId_(u) { const x = /^https?:\/\/(?:www\.)?sunsirs\.com\/(?:[a-z-]+\/detail_news|commodity-news\/petail)-(\d{1,8})\.html/i.exec(String(u || '')); return x ? x[1] : ''; }
 function newsUrl_(id) { return 'https://www.sunsirs.com/uk/detail_news-' + id + '.html'; }
-// 기사 페이지 → { title, date:'yyyy-mm-dd' }. 제목·날짜를 못 읽으면 빈 글자
-function parseNews_(html) {
-  const h = String(html || ''), t = /<title>([\s\S]*?)<\/title>/i.exec(h);
-  const d = /\b(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}) (20\d\d) \d\d:\d\d/.exec(h);
-  const mon = d ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].indexOf(d[1]) + 1 : 0;
-  return { title: t ? t[1].replace(/\s+/g, ' ').trim() : '', date: d ? d[3] + '-' + String(mon).padStart(2, '0') + '-' + String(d[2]).padStart(2, '0') : '' };
+// 「시황-기사」 A2:C(번호·날짜·제목 — Apps Script가 매일 새벽 받음) → { 번호: { date, title } }. 날짜가 시트 숫자로 바뀌어 있어도 읽음
+function newsBook(rows) {
+  const out = {};
+  (rows || []).forEach(function (r) {
+    r = r || [];
+    const id = text_(r[0]), date = typeof r[1] === 'number' ? serialToKstDate(r[1]) : text_(r[1]), title = text_(r[2]);
+    if (/^\d+$/.test(id) && /^\d{4}-\d\d-\d\d$/.test(date || '') && title) out[id] = { date: date, title: title };
+  });
+  return out;
 }
-// 'ok' | 'old'(90일보다 오래됨) | 'name'(제목에 그 원자재 없음) | 'fail'(못 엶·제목이나 날짜 없음)
-function newsState_(html, m, today) {
-  const n = parseNews_(html);
-  if (!n.title || !n.date) return 'fail';
+// 'ok' | 'old'(90일보다 오래됨) | 'name'(제목에 그 원자재 없음) | 'none'(표에 없음)
+function newsState_(n, m, today) {
+  if (!n) return 'none';
   if (n.date < addDays(today, -NEWS_MAX_DAYS)) return 'old';
   return hasName_(words_(n.title), m) ? 'ok' : 'name';
 }
-// 검색 주소 속 SunSirs 기사를 최대 5개(번호 큰 = 새 기사부터) 열어 m.news에 결과를 남김. 하나가 실패해도 리포트는 계속
-async function readNews_(urls, m, o, today) {
-  if (!m || !o.fetchPage) return;
-  const ids = []; urls.forEach(function (u) { const id = newsId_(u); if (id && ids.indexOf(id) < 0) ids.push(id); });
-  if (!ids.length || o.deadlineMs - (o.now || Date.now)() - (o.reserveMs || 0) < NEWS_TIMEOUT_MS + 2000) return;
+// 검색 주소 속 SunSirs 기사 번호를 표에서 찾아 m.news에 결과를 남김(사이트는 열지 않음 — 로봇 확인 페이지만 옴)
+function checkNews_(urls, m, book, today) {
+  if (!m) return;
   m.news = {};
-  await Promise.all(ids.sort(function (a, b) { return b - a; }).slice(0, NEWS_MAX).map(async function (id) {
-    let html = ''; try { html = await o.fetchPage(newsUrl_(id), NEWS_TIMEOUT_MS); } catch (e) { html = ''; }
-    m.news[id] = newsState_(html, m, today);
-  }));
+  urls.forEach(function (u) { const id = newsId_(u); if (id && !m.news[id]) m.news[id] = newsState_((book || {})[id], m, today); });
 }
 function aboutIt_(u, m) {
   if (!m) return true;
-  const id = newsId_(u); if (id) return !!(m.news && m.news[id] === 'ok'); // 번호만 있는 SunSirs 기사는 열어 본 결과로
+  const id = newsId_(u); if (id) return !!(m.news && m.news[id] === 'ok'); // 번호만 있는 SunSirs 기사는 「시황-기사」 표에서 찾은 결과로
   const url = String(u || ''), page = /sunsirs\.com\/.*detail[^/]*-(\d+)\.html/i.exec(url);
   if (page && !/detail_news/i.test(url)) return !!m.ids[page[1]];
   const w = words_(url.replace(/^https?:\/\/[^/?#]+/i, ''));
@@ -360,7 +360,7 @@ function offSites_(urls, allow) {
 // 이름 규칙에서 빠진 주소(앞에서부터 8개, ? 뒤는 뗌) — 규칙이 너무 엄격한지 기록을 보고 고치려고 남김
 function nameMiss_(urls, allow, m) { return noHome_(allowedUrls_(urls, allow)).filter(function (u) { return !aboutIt_(u, m); }).slice(0, 8).map(function (u) { return String(u).split(/[?#]/)[0].slice(0, 120); }); }
 function usable_(urls, allow, m) { return noHome_(allowedUrls_(urls, allow)).filter(function (u) { return aboutIt_(u, m); }); }
-function citesNoHome_(read) { return (read.citations || []).filter(function (c) { return !isHome_(c.u); }); }
+function citesNoHome_(read) { return (read.citations || []).filter(function (c) { return !isHome_(c.u) && !isNotArticle_(c.u); }); }
 function kSource(read, extraUrls, allow, m) {
   if (citesNoHome_(read).length) return 'citation';
   if (usable_(read.sourceUrls, allow, m).length) return 'search';
@@ -473,13 +473,13 @@ async function makeText(t, stats, o) {
       if (ans.ok) {
         const allow = o.allow || null; // 사이트 목록(배열). 없으면 거르지 않음(시험·예전 호출)
         const m = nameMatch_(stats); // 그 원자재 이야기인 주소만
-        if (!citesNoHome_(read).length) await readNews_(allowedUrls_((read.sourceUrls || []).concat(ans.strippedUrls || []), allow), m, o, kstParts(now()).date);
+        if (!citesNoHome_(read).length) checkNews_(allowedUrls_((read.sourceUrls || []).concat(ans.strippedUrls || []), allow), m, o.news, kstParts(now()).date);
         const k = citationsK(read, ans.strippedUrls, allow, m);
         // ② 게시물마다 검색 수·근거 수·근거 출처(citation|search|text|none) — 실행 기록에 남김
         return { mode: 'ai', title: ans.title, summary: ans.summary, k: k, status: 'ok', searches: read.searches, cites: read.citations.length,
           sources: (read.sourceUrls || []).length, sourcesAllowed: allowedUrls_(read.sourceUrls, allow).length,
           sourcesHome: allowedUrls_(read.sourceUrls, allow).filter(isHome_).length, sourcesUsable: usable_(read.sourceUrls, allow, m).length, offSites: offSites_(read.sourceUrls, allow), nameMiss: nameMiss_(read.sourceUrls, allow, m),
-          news: m && m.news ? Object.keys(m.news).map(function (id) { return id + ':' + m.news[id]; }) : [],
+          news: m && m.news ? Object.keys(m.news).slice(-10).map(function (id) { return id + ':' + m.news[id]; }) : [],
           kFrom: kSource(read, ans.strippedUrls, allow, m), kCount: JSON.parse(k).length, ms: ms, tokens: tokens, tries: tries };
       }
       st = 'bad'; last = Object.assign({}, last, { error: 'PARSE_' + ans.why });
@@ -493,7 +493,7 @@ async function makeText(t, stats, o) {
 }
 
 module.exports = {
-  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, nameMiss_, newsId_, parseNews_, newsState_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
+  WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, nameMiss_, newsId_, isNotArticle_, newsBook, newsState_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
   priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,

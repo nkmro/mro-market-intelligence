@@ -10,7 +10,7 @@ const J = JSON.stringify;
 const p2 = n => String(n).padStart(2, '0');
 function fmt(d, tz, f) { const k = new Date(d.getTime() + 9 * 3600000); return f.replace('yyyy', k.getUTCFullYear()).replace('MM', p2(k.getUTCMonth() + 1)).replace('dd', p2(k.getUTCDate())).replace('HH', p2(k.getUTCHours())).replace('mm', p2(k.getUTCMinutes())).replace(/^H$/, String(k.getUTCHours())).replace(/^M$/, String(k.getUTCMonth() + 1)); }
 const cst = n => { const i = code.indexOf('\nconst ' + n + ' = '); if (i < 0) throw new Error(n); const r = code.slice(i + 1); return (r.startsWith('const ' + n + ' = [\n') ? r.slice(0, r.indexOf('\n];') + 3) : r.slice(0, r.indexOf('\n'))) + '\n'; };
-const BLOCK = code.slice(code.indexOf('const MP_KECO_URL_'));
+const BLOCK = code.slice(code.indexOf('const MP_KECO_URL_'), code.indexOf('// ===================== 시황 리포트 7-가-2')) + '\nfunction mpCollectLists_() { listCalls.n++; }\nfunction mpIsBotPage_(h) { return /HW_CHECK/.test(h); }\n';
 const fn = n => { const i = code.indexOf('\nfunction ' + n + '('); const r = code.slice(i + 1); return r.slice(0, r.indexOf('\n}\n') + 3); };
 const USER = 'sampleuser', KEY = 'SAMPLE-KEY-0123456789-SECRET';
 
@@ -41,18 +41,19 @@ function env(o) {
   const pr = sheet([Array(11).fill('h')].concat(o.price || []));
   const NOW = new Date(o.now || '2026-12-30T02:10:00+09:00');
   class D extends Date { constructor(...a) { a.length ? super(...a) : super(NOW.getTime()); } static now() { return NOW.getTime(); } }
-  const ctx = { JSON, String, Number, Object, Array, Math, Date: D, isNaN, ADMIN_EMAIL: 'a@b', Logger: { log: s => logs.push(String(s)) },
+  const listCalls = { n: 0 };
+  const ctx = { listCalls, JSON, String, Number, Object, Array, Math, Date: D, isNaN, ADMIN_EMAIL: 'a@b', Logger: { log: s => logs.push(String(s)) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
     Utilities: { formatDate: fmt }, ScriptApp: { newTrigger: () => { props.RETRY = '1'; return { timeBased: () => ({ after: () => ({ create: () => ({ getUniqueId: () => 'T' }) }) }) }; } },
     MailApp: { sendEmail: (a, s, b) => mails.push(s + ' / ' + b) }, getSS_: () => ({ getSheetByName: n => n === '시황-출처' ? src.s : n === '시황-시세' ? pr.s : null }),
     mpFx_: () => 7.1, mpClearRetry_: () => {}, mpAiFailDigest_: () => {}, mpEnsureSettings_: () => [], mpHours_: () => ({ price: 2, report: 6, note: '' }), installPriceCollectionTrigger: () => {},
-    mpParseList_: () => ({ dates: ['2026-12-28', '2026-12-29'], rows: { 1254: [1582, 1572] } }),
-    UrlFetchApp: { fetchAll: r => r.map(() => ({ getResponseCode: () => 200, getContentText: () => '' })),
+    mpParseList_: () => o.priceHtml ? null : ({ dates: ['2026-12-28', '2026-12-29'], rows: { 1254: [1582, 1572] } }),
+    UrlFetchApp: { fetchAll: r => { if (o.priceThrow) throw new Error('네트워크'); return r.map(() => ({ getResponseCode: () => o.priceHttp || 200, getContentText: () => o.priceHtml || '' })); },
       fetch: (u, q) => { calls.push({ u, q }); if (o.throws) throw new Error('Request failed: ' + u + ' KEY=' + KEY); const y = Number(q.payload.YEAR); const b = o.body ? o.body(y) : api(y, o.last); return { getResponseCode: () => o.http || 200, getContentText: () => typeof b === 'string' ? b : J(b) }; } } };
   vm.createContext(ctx);
   vm.runInContext(['MP_SRC_SHEET_', 'MP_PRICE_SHEET_', 'MP_SECTORS_', 'MP_LIST_URL_', 'MP_SRC_HEAD_', 'MP_PRICE_HEAD_', 'MP_RETRY_PROP_', 'MP_LAST_PROP_', 'MP_RUNNING_PROP_', 'MP_PRICE_HOUR_DEFAULT_', 'MP_REPORT_HOUR_DEFAULT_', 'MP_TRIGGER_HOUR_PROP_'].map(cst).join('') + fn('mpNum_') + fn('collectMarketPrices') + BLOCK
     + '\nthis.setup = mpSetupKeco; this.col = collectMarketPrices; this.ROWS = MP_KECO_ROWS_; this.ITEMS = MP_KECO_ITEMS_;', ctx);
-  return { ctx, src, pr, logs, mails, calls, props, keco: () => pr.rows.slice(1).filter(r => r[2] === '한국환경공단'), all: () => J([logs, mails, props.MP_LAST_RESULT, pr.rows, src.rows]) };
+  return { listCalls, ctx, src, pr, logs, mails, calls, props, keco: () => pr.rows.slice(1).filter(r => r[2] === '한국환경공단'), all: () => J([logs, mails, props.MP_LAST_RESULT, pr.rows, src.rows]) };
 }
 const err = c => () => ({ result: [{ ERR_CODE: c, RESULT: 'x' }], data: null });
 
@@ -69,6 +70,11 @@ t('S6 다시 실행해도 중복 없음', e.pr.rows.length === n0 && e.src.rows.
   ['품목 이름 바뀜', { body: y => { const a = api(y); a.data.forEach(d => { d.MATERIAL_NAME = d.MATERIAL_NAME.replace('골판지', '박스'); }); return a; } }]].forEach(([n, o]) => { const x = env(o); x.ctx.setup(); t('S7 ' + n + ' → 멈춤, 시트에 쓰지 않음', x.src.writes === 0 && x.pr.writes === 0 && /^멈춤/.test(x.logs[0]), x.logs); });
 e = env({ now: '2027-01-05T10:00:00+09:00', body: y => y === 2027 ? err('E099')() : api(y) }); e.ctx.setup();
 t('S8 1월(올해 자료 없음 E099)에도 됨 — 작년 1년치', e.keco().length === 48 && e.keco()[47][0] === '2026-12-10', [e.keco().length, e.logs]);
+
+// ── L: 시세가 실패한 날에도 SunSirs 목록 수집(7-가-2)은 돈다(중간에 끝나는 길이 없음)
+[['HTTP 500', { priceHttp: 500 }], ['로봇 확인 페이지', { priceHtml: 'HW_CHECK' }], ['접속 오류', { priceThrow: true }]].forEach(([n, o]) => ['2026-12-30T02:10:00+09:00', '2026-12-30T05:10:00+09:00'].forEach(now => {
+  const x = env(Object.assign({ now }, o)); x.ctx.col(); const late = /T05/.test(now);
+  t('L1 시세 ' + n + (late ? ' · 마지막 시도(메일)' : ' · 다시 시도 예약') + ' → 목록 수집 1번 부름', x.listCalls.n === 1 && (late ? x.mails.length === 1 : x.props.RETRY === '1') && x.pr.rows.length === 1, [x.listCalls.n, x.mails, x.props, x.pr.rows.length]); }));
 
 // ── C: 매일 수집
 const ROWS = Array.from(e.ctx.ROWS).map(r => Array.from(r)), SRC = [SUN].concat(ROWS);

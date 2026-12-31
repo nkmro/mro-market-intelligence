@@ -7171,17 +7171,15 @@ async function callReportAiOnce_(prompt, timeoutMs, withSources) {
   }
 }
 
-// SunSirs 기사 페이지 1개 읽기(제목·날짜 확인용). 못 읽으면 '' — 그 기사는 근거로 안 씀
-async function fetchNewsPage_(url, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(function () { controller.abort(); }, timeoutMs);
-  try { const res = await fetch(url, { signal: controller.signal }); return res.status === 200 ? await res.text() : ''; }
-  catch (err) { return ''; } finally { clearTimeout(timer); }
+// 「시황-기사」(SunSirs 기사 번호·날짜·제목). 시트가 없거나 못 읽으면 빈 표 — 번호만 있는 기사만 근거에서 빠지고 리포트는 그대로
+async function readNewsBook_(client) {
+  try { const v = await batchGetValues(client, SPREADSHEET_ID, [encodeURIComponent('시황-기사!A2:C')], { unformatted: true }); return reportPost.newsBook((v[0] && v[0].values) || []); }
+  catch (err) { console.error('[report] 시황-기사 읽기 실패(기사 확인 없이 계속): ' + String((err && err.message) || err).slice(0, 200)); return {}; }
 }
 
 // 게시물 1건의 제목·요약·근거 — 예외 처리는 lib/reportPost.js makeText(시험 가능하게 AI 호출을 넘겨줌)
-function makeReportText_(t, stats, deadlineMs, allow) {
-  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_, allow: allow, fetchPage: fetchNewsPage_ });
+function makeReportText_(t, stats, deadlineMs, allow, news) {
+  return reportPost.makeText(t, stats, { deadlineMs: deadlineMs, reserveMs: REPORT_WRITE_RESERVE_MS, callTimeoutMs: REPORT_CALL_TIMEOUT_MS, callAi: callReportAi_, allow: allow, news: news });
 }
 
 async function sendReportForbiddenMail_(today, detail) {
@@ -7228,6 +7226,8 @@ exports.reportBatchTest = async (req, res) => {
     const fresh = pick.targets.filter(function (t) { return !done[t.postName]; });
     const refills = reportPost.pickRefills(postRows, due.date);
     Object.assign(sum, { targets: pick.targets.length, already: pick.targets.length - fresh.length, skippedNoPrice: pick.skipped.length, refills: refills.length });
+    const news = fresh.length || refills.length ? await readNewsBook_(readClient) : {};
+    sum.newsBook = Object.keys(news).length; // 확인에 쓸 수 있는 기사 수(0이면 새벽 수집을 확인)
 
     if (dryRun) {
       const out = { targets: fresh.map(function (t) { return { postName: t.postName, kind: t.kind, from: t.from, priceNames: t.priceNames, items: t.items }; }),
@@ -7235,7 +7235,7 @@ exports.reportBatchTest = async (req, res) => {
       const n = Math.min(Number(body.aiSample) || 0, 1);
       if (n && fresh.length) {
         const t = fresh[0], stats = reportPost.priceStats(pick.pidx, t.priceNames);
-        const r = await makeReportText_(t, stats, deadlineMs, allow.list);
+        const r = await makeReportText_(t, stats, deadlineMs, allow.list, news);
         out.sample = { postName: t.postName, stats: stats, link: reportPost.sunsirsLink(stats), result: r };
       }
       sum.totalMs = Date.now() - t0;
@@ -7256,7 +7256,7 @@ exports.reportBatchTest = async (req, res) => {
       if (deadlineMs - Date.now() < REPORT_MIN_START_MS) return { job: job, status: 'deferred' };
       const stats = reportPost.priceStats(pick.pidx, job.t.priceNames);
       if (!stats.length) return { job: job, status: 'no_price' };
-      const r = await makeReportText_(job.t, stats, deadlineMs, allow.list);
+      const r = await makeReportText_(job.t, stats, deadlineMs, allow.list, news);
       return { job: job, stats: stats, r: r, status: r.mode };
     });
 
@@ -7320,7 +7320,7 @@ exports.reportBatchTest = async (req, res) => {
     catch (he) { console.error('[report] 회차 기록 실패(무시): ' + he); }
     console.log('[report] ' + JSON.stringify(Object.assign({}, sum, { rows: undefined })));
     // ② 2026-12-24: 게시물마다 [이름, 상태, 검색 수, url_citation 수, 검색 주소 수, 그중 목록 통과 수, 근거 출처, K 개수] — 로그에서 바로 봄(전체는 reportRuns/{날짜}.lastRun.rows)
-    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.sourcesAllowed, r.kFrom, r.kCount, r.sourcesHome, r.sourcesUsable, r.offSites, r.nameMiss, r.news]; }))); // 12/30: 뒤에 첫 화면 수·쓸 수 있는 수·목록 밖 사이트·이름에서 빠진 주소·열어 본 기사
+    console.log('[report-rows] ' + JSON.stringify(sum.rows.map(function (r) { return [r.postName, r.status, r.searches, r.cites, r.sources, r.sourcesAllowed, r.kFrom, r.kCount, r.sourcesHome, r.sourcesUsable, r.offSites, r.nameMiss, r.news]; }))); // 12/30: 뒤에 첫 화면 수·쓸 수 있는 수·목록 밖 사이트·이름에서 빠진 주소·표에서 확인한 기사
     res.status(200).json(Object.assign({ ok: true }, sum));
   } catch (err) {
     sum.totalMs = Date.now() - t0;

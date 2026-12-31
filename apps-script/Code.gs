@@ -6129,7 +6129,7 @@ function collectMarketPrices() {
     resps.forEach(function (r, i) {
       if (r.getResponseCode() !== 200) { problems.push(MP_SECTORS_[i] + ': HTTP ' + r.getResponseCode()); return; }
       const p = mpParseList_(r.getContentText(), now);
-      if (!p) { problems.push(MP_SECTORS_[i] + ': 표가 비었거나 모양이 바뀌어 읽지 못함(사이트 갱신 중일 수 있음)'); return; }
+      if (!p) { problems.push(MP_SECTORS_[i] + (mpIsBotPage_(r.getContentText()) ? ': 로봇 확인 페이지가 와서 읽지 못함(목록 모양 아님)' : ': 표가 비었거나 모양이 바뀌어 읽지 못함(사이트 갱신 중일 수 있음)')); return; }
       Object.keys(p.rows).forEach(function (id) { if (!found[id]) found[id] = { dates: p.dates, vals: p.rows[id] }; });
     });
 
@@ -6210,6 +6210,8 @@ function collectMarketPrices() {
   }
   // 2026-12-21 2-다: AI 실패 하루 요약 메일(하루 1번 — 시세 수집 결과와 별개. 여기서 오류가 나도 시세 수집에는 영향 없음)
   try { mpAiFailDigest_(); } catch (e) { Logger.log('AI 실패 요약 확인 오류: ' + e); }
+  // 2026-12-31 7-가-2: SunSirs 기사 제목·항목 이름 목록(시세 저장이 모두 끝난 뒤 — 여기서 오류가 나도 시세에는 영향 없음)
+  try { mpCollectLists_(); } catch (e) { Logger.log('SunSirs 목록 수집 오류(시세와 별개): ' + e); }
 }
 
 function mpClearRetry_() {
@@ -6822,4 +6824,137 @@ function mpSetupKeco() {
     const p = all.filter(function (x) { return x.date === last && x.name === MP_KECO_ITEMS_[id]; })[0];
     Logger.log('  ' + MP_KECO_ITEMS_[id] + ' ' + last.slice(0, 7) + ' = ' + p.value + '원/kg');
   });
+}
+
+// ===================== 시황 리포트 7-가-2: SunSirs 기사 제목·항목 이름 목록 (2026-12-31, 설계서 4-8의 5) =====================
+// - 왜: Cloud Run에서 SunSirs를 열면 로봇 확인 페이지(HW_CHECK)만 온다. 그 확인을 흉내 내 통과하지 않고, 정상으로 열리는 이 수집이 목록만 받아 시트에 둔다.
+// - 「시황-기사」: 기사 번호·날짜·제목(본문은 받지 않음). 리포트가 번호만 있는 SunSirs 주소를 근거로 써도 되는지 이 표로 확인한다. 100일 지난 줄은 지운다.
+// - 「시황-항목」: SunSirs 전체 항목 이름(약 441개). 7-라 자동 찾기가 읽는다.
+// - 두 시트는 이 코드만 쓴다. 로봇 확인 페이지가 오면 그날은 바로 멈추고, 3일 이어서 못 받으면 관리자 메일 1통.
+const MP_NEWS_SHEET_ = '시황-기사', MP_NEWS_HEAD_ = ['기사번호', '날짜', '제목'];
+const MP_ITEM_SHEET_ = '시황-항목', MP_ITEM_HEAD_ = ['항목번호', '항목명', '분야', '최근 값', '처음 본 날', '마지막 본 날'];
+const MP_NEWS_URL_ = 'https://www.sunsirs.com/commodity-news/list-';
+const MP_ITEM_URL_ = MP_LIST_URL_ + 'rubber-plastics.html'; // 12/30 확인: 이 1장에 전체 항목이 있음
+const MP_NEWS_KEEP_DAYS_ = 100, MP_NEWS_DAILY_PAGES_ = 15, MP_ITEM_MIN_ = 300, MP_LISTS_FAIL_DAYS_ = 3;
+const MP_LISTS_FAIL_PROP_ = 'MP_LISTS_FAIL'; // 이어서 못 받은 날: '횟수|마지막 날짜'
+
+function mpIsBotPage_(html) { return /HW_CHECK/.test(String(html)); }
+
+// 페이지 1장 → 글. 못 받으면 오류를 던진다(로봇 확인 페이지면 BOT)
+function mpListPage_(url) {
+  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+  const h = r.getContentText();
+  if (mpIsBotPage_(h)) throw new Error('BOT 로봇 확인 페이지가 옴');
+  return h.replace(/<!--[\s\S]*?-->/g, '');
+}
+
+function mpListText_(s) {
+  return String(s).replace(/&#0?39;|&rsquo;|&lsquo;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+// 기사 목록 1장 → [[번호, 'yyyy-MM-dd', 제목]] (제목 바로 뒤에 날짜가 붙은 본 목록만 — 옆 칸의 추천 기사는 빠짐)
+function mpParseNewsList_(html) {
+  const re = /petail-(\d{1,8})\.html"[^>]*>([^<]*)<\/a>\s*<\/div>\s*<div class="shl-news-selldate">\s*(\d{4}-\d\d-\d\d)/g, out = [];
+  let m;
+  while ((m = re.exec(html)) !== null) if (mpListText_(m[2])) out.push([Number(m[1]), m[3], mpListText_(m[2])]);
+  return out;
+}
+
+// 전체 항목 1장 → [[번호, 이름, 분야, 값]] (이름이 빈 항목은 뺌)
+function mpParseItemList_(html) {
+  const re = /<li data_id="(\d+)"[^>]*>\s*<a [^>]*>\s*<p>([^<]*)<\/p>\s*<p>([^<]*)<\/p>\s*<p>([^<]*)<\/p>\s*<p>([^<]*)<\/p>/g, out = [], seen = {};
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const name = mpListText_(m[2].replace(/[^\x20-\x7e]/g, ' ')), v = mpNum_(m[5]);
+    if (seen[m[1]] || !name) continue;
+    seen[m[1]] = true;
+    out.push([Number(m[1]), name, mpListText_(m[3]), v === null ? '' : v]);
+  }
+  return out;
+}
+
+function mpDayAgo_(now, n) { return Utilities.formatDate(new Date(now.getTime() - n * 86400000), 'Asia/Seoul', 'yyyy-MM-dd'); }
+function mpCellDay_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : String(v).trim(); }
+
+function mpListSheet_(name, head) {
+  const ss = getSS_();
+  let sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  const n = sh.getLastRow() - 1;
+  return { sh: sh, rows: n > 0 ? sh.getRange(2, 1, n, head.length).getValues() : [] };
+}
+
+// 표 전체를 새 내용으로. 먼저 쓰고 남는 아래 줄만 비운다(쓰기가 실패하면 예전 내용이 남음). 날짜 칸은 글자로
+function mpListWrite_(t, rows, width, dayCols) {
+  if (!rows.length) return;
+  const more = rows.length + 1 - t.sh.getMaxRows();
+  if (more > 0) t.sh.insertRowsAfter(t.sh.getMaxRows(), more); // 새 시트는 1,000줄이라 모자라면 늘림
+  dayCols.forEach(function (c) { t.sh.getRange(2, c, rows.length, 1).setNumberFormat('@'); });
+  t.sh.getRange(2, 1, rows.length, width).setValues(rows);
+  if (t.rows.length > rows.length) t.sh.getRange(rows.length + 2, 1, t.rows.length - rows.length, width).clearContent();
+}
+
+// 기사 목록 받기. all=true면 사이트가 보여 주는 끝(12/31 확인: 약 100장·두 달 반)까지, 아니면 이미 아는 기사가 나올 때까지(최대 15장).
+// 도중에 멈춰도 그때까지 받은 것은 저장하고 오류를 다시 던진다. 반환: 새 기사 수
+function mpCollectNews_(now, all, budgetMs) {
+  const t = mpListSheet_(MP_NEWS_SHEET_, MP_NEWS_HEAD_), by = {}, t0 = Date.now(), keep = mpDayAgo_(now, MP_NEWS_KEEP_DAYS_);
+  t.rows.forEach(function (r) { if (r[0]) by[r[0]] = [Number(r[0]), mpCellDay_(r[1]), String(r[2])]; });
+  const seen = {};
+  let added = 0, err = null, p = 1;
+  try {
+    for (; p <= (all ? 200 : MP_NEWS_DAILY_PAGES_) && Date.now() - t0 < budgetMs; p++) {
+      if (p > 1) Utilities.sleep(700); // 사이트에 부담을 주지 않게 한 장씩 천천히
+      const list = mpParseNewsList_(mpListPage_(MP_NEWS_URL_ + p + '.html'));
+      if (!list.length) throw new Error('기사 목록 모양이 바뀌어 읽지 못함(' + p + '쪽)');
+      const fresh = list.filter(function (a) { return !by[a[0]]; }), again = list.every(function (a) { return seen[a[0]]; });
+      list.forEach(function (a) { seen[a[0]] = true; });
+      fresh.forEach(function (a) { by[a[0]] = a; });
+      added += fresh.length;
+      if (again || list[list.length - 1][1] < keep || (!all && fresh.length < list.length)) break; // 마지막 장 반복 · 보관 기간 밖 · 아는 기사가 나옴
+    }
+  } catch (e) { err = e; }
+  const rows = Object.keys(by).map(function (k) { return by[k]; }).filter(function (a) { return a[1] >= keep; }).sort(function (a, b) { return b[0] - a[0]; });
+  if (added || rows.length < t.rows.length) mpListWrite_(t, rows, MP_NEWS_HEAD_.length, [2]);
+  Logger.log('SunSirs 기사 목록: ' + Math.min(p, all ? 200 : MP_NEWS_DAILY_PAGES_) + '쪽까지, 새 기사 ' + added + '건, 저장된 기사 ' + rows.length + '건' + (rows.length ? '(' + rows[rows.length - 1][1] + '~' + rows[0][1] + ')' : ''));
+  if (err) throw err;
+  return added;
+}
+
+// 전체 항목 이름. 사라진 항목도 지우지 않는다(마지막 본 날로 구분). 반환: 새 항목 수
+function mpCollectItems_(now) {
+  const list = mpParseItemList_(mpListPage_(MP_ITEM_URL_)), today = mpDayAgo_(now, 0);
+  if (list.length < MP_ITEM_MIN_) throw new Error('항목 목록이 ' + list.length + '개뿐이라 쓰지 않음');
+  const t = mpListSheet_(MP_ITEM_SHEET_, MP_ITEM_HEAD_), by = {};
+  t.rows.forEach(function (r) { if (r[0]) by[r[0]] = [Number(r[0]), r[1], r[2], r[3], mpCellDay_(r[4]), mpCellDay_(r[5])]; });
+  let added = 0;
+  list.forEach(function (x) { const old = by[x[0]]; if (!old) added++; by[x[0]] = [x[0], x[1], x[2], x[3], old ? old[4] : today, today]; });
+  const rows = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a[0] - b[0]; });
+  mpListWrite_(t, rows, MP_ITEM_HEAD_.length, [5, 6]);
+  Logger.log('SunSirs 항목 이름: 받은 ' + list.length + '개, 새 항목 ' + added + '개, 저장 ' + rows.length + '개');
+  return added;
+}
+
+// 매일 시세 수집 끝에 부름. 한쪽이 실패해도 다른 쪽은 하되, 로봇 확인 페이지면 그날은 더 부르지 않는다.
+function mpCollectLists_() {
+  const now = new Date(), today = mpDayAgo_(now, 0), errs = [];
+  try { mpCollectNews_(now, false, 60000); } catch (e) { errs.push('기사 목록: ' + e.message); }
+  if (!/BOT/.test(errs.join())) { try { mpCollectItems_(now); } catch (e) { errs.push('항목 이름: ' + e.message); } }
+  const props = PropertiesService.getScriptProperties();
+  if (!errs.length) { props.deleteProperty(MP_LISTS_FAIL_PROP_); return; }
+  Logger.log('SunSirs 목록 문제: ' + errs.join(' / '));
+  const f = String(props.getProperty(MP_LISTS_FAIL_PROP_) || '0|').split('|');
+  if (f[1] === today) return; // 같은 날 다시 실행된 것은 하루로 셈
+  const n = Number(f[0]) + 1;
+  props.setProperty(MP_LISTS_FAIL_PROP_, n + '|' + today);
+  if (n === MP_LISTS_FAIL_DAYS_) MailApp.sendEmail(ADMIN_EMAIL, '[MRO 워크허브] SunSirs 기사 목록을 ' + n + '일째 못 받음',
+    errs.join('\n') + '\n\n시세 수집과는 별개입니다(시세에 문제가 있으면 따로 메일이 갑니다).\n리포트는 그대로 만들어지지만, 새 SunSirs 기사는 근거로 붙지 않습니다. 다시 받아지면 자동으로 이어집니다.', { name: 'MRO 워크허브' });
+}
+
+// 편집기에서 ▶실행(1번): 두 시트를 만들고, 사이트가 보여 주는 지난 기사 제목을 끝까지 받는다(약 3~4분). 다시 실행해도 중복 없음.
+function mpSetupLists() {
+  const now = new Date();
+  mpCollectItems_(now);
+  mpCollectNews_(now, true, 280000);
+  Logger.log('준비 끝');
 }

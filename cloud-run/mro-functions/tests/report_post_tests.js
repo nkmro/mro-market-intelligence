@@ -409,30 +409,31 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     const z = await R.makeText({ postName: '아연' }, [{ name: '아연', item: 'Zinc ingot', id: '431', value: 24140, unit: '위안/톤', date: '2026-12-29', w1: 0, m1: null, m3: null }],
       { deadlineMs: 1e15, callTimeoutMs: 1000, now: () => 0, allow: A, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, [], 1, Z.concat('https://www.sunsirs.com/', 'https://news.metal.com/zinc')), tokens: 1 }) });
     t('M12 makeText 기록: 목록 통과 4 · 첫 화면 1 · 쓸 수 있는 것 0 · 목록 밖 1 · none', z.k === '[]' && z.sourcesAllowed === 4 && z.sourcesHome === 1 && z.sourcesUsable === 0 && z.offSites.join() === 'news.metal.com' && z.nameMiss.length === 3 && z.kFrom === 'none', z);
-    // v1.26: 번호만 있는 SunSirs 기사는 열어서 제목·날짜로(12/30 펄프 시험의 실제 기사 제목·날짜)
-    const pg = (title, d) => '<html><head><title>' + title + '</title></head><body><!-- x --><div>' + d + '</div></body></html>', W = M(['Wood pulp', '1']);
-    const PAGES = { 37875: pg('SunSirs: China Wood Pulp Prices Remain Weak; Expected to Fluctuate at Low Levels in the Near Term', 'November 23 2026 10:22:40'), 38049: pg('SunSirs: China Wood Pulp Prices Rebound in November', 'November 30 2026 09:29:12'),
-      30981: pg('SunSirs: Pulp Price Hike Triggers Price Increases in Speciality Paper Sector', 'March 04 2026 14:14:13'), 35620: pg('SunSirs: China Corrugated Paper Prices Dip Slightly in August', 'December 01 2026 09:32:57'), 99999: pg('', '') };
+    // v1.28(7-가-2): 번호만 있는 SunSirs 기사는 「시황-기사」 표의 제목·날짜로(12/30 펄프 시험의 실제 기사 제목·날짜)
+    const W = M(['Wood pulp', '1']), jp = (i) => 'https://sunsirs.com/jp/detail_news-' + i + '.html', NOW = Date.parse('2026-12-30T00:00:00Z');
+    const B = R.newsBook([[37875, '2026-11-23', 'SunSirs: China Wood Pulp Prices Remain Weak; Expected to Fluctuate at Low Levels in the Near Term'], ['38049', '2026-11-30', 'SunSirs: China Wood Pulp Prices Rebound in November'],
+      [30981, 46085, 'SunSirs: Pulp Price Hike Triggers Price Increases in Speciality Paper Sector'], [35620, '2026-12-01', 'SunSirs: China Corrugated Paper Prices Dip Slightly in August'], ['', '', ''], ['x', '2026-12-01', 'a'], [5, '12/1', 'a'], [6, '2026-12-01', ''], [7]]);
     t('P1 기사 번호: 언어판·petail은 같은 번호, 품목 페이지·다른 사이트는 아님', ['https://sunsirs.com/jp/detail_news-37875.html', 'https://www.sunsirs.com/commodity-news/petail-37875.html'].every((u) => R.newsId_(u) === '37875')
       && ['https://www.sunsirs.com/uk/prodetail-482.html', 'https://www.sunsirs.com/commodity-price/petail-Zinc-ingot-431.html', 'https://evil.com/uk/detail_news-1.html', 'https://sunsirs.com.evil.com/uk/detail_news-1.html'].every((u) => R.newsId_(u) === ''));
-    t('P2 제목·날짜 읽기', JSON.stringify(R.parseNews_(PAGES[38049])) === '{"title":"SunSirs: China Wood Pulp Prices Rebound in November","date":"2026-11-30"}', R.parseNews_(PAGES[38049]));
-    t('P3 판정: ok·old·name·fail', ['37875', '30981', '35620', '99999'].map((i) => R.newsState_(PAGES[i], W, '2026-12-30')).join() === 'ok,old,name,fail');
-    t('P4 90일째는 씀, 91일째는 오래됨', R.newsState_(pg('Pulp', 'October 01 2026 09:00:00'), W, '2026-12-30') === 'ok' && R.newsState_(pg('Pulp', 'September 30 2026 09:00:00'), W, '2026-12-30') === 'old');
-    const jp = (i) => 'https://sunsirs.com/jp/detail_news-' + i + '.html', NOW = Date.parse('2026-12-30T00:00:00Z');
-    const run = async (urls, fetchPage, x, cites) => R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-29', w1: 1, m1: null, m3: null }],
-      Object.assign({ deadlineMs: NOW + 200000, callTimeoutMs: 1000, now: () => NOW, allow: A, fetchPage, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, cites || [], 1, urls), tokens: 1 }) }, x || {}));
-    const got = []; const fp = async (u) => { got.push(u); return PAGES[/-(\d+)\.html/.exec(u)[1]] || ''; };
-    const r1 = await run([35620, 30981, 37875, 38049].map(jp), fp);
-    t('P5 맞는 기사만 근거로(영어판 주소·사이트 1개), 결과 기록', JSON.parse(r1.k).map((x) => x.u).join() === 'https://www.sunsirs.com/uk/detail_news-37875.html' && r1.kFrom === 'search' && r1.news.slice().sort().join() === '30981:old,35620:name,37875:ok,38049:ok' && got.every((u) => u.startsWith('https://www.sunsirs.com/uk/detail_news-')), r1);
-    got.length = 0; await run([1, 2, 3, 4, 5, 6, 7, 7].map(jp), fp);
-    t('P6 새 기사부터 최대 5개, 같은 번호는 1번만', got.map((u) => /-(\d+)\./.exec(u)[1]).join() === '7,6,5,4,3', got);
-    const r3 = await run([jp(37875), 'https://www.icis.com/pulp-price'], async () => { throw new Error('NET'); });
-    t('P7 페이지를 못 열어도 리포트는 그대로, 그 기사만 뺌', r3.mode === 'ai' && JSON.parse(r3.k).map((x) => x.u).join() === 'https://www.icis.com/pulp-price' && r3.news.join() === '37875:fail', r3);
-    got.length = 0; const r4 = await run([jp(37875)], fp, { deadlineMs: NOW + 25000, reserveMs: 0 }), n4 = got.length, r5 = await run([jp(37875)], fp, { deadlineMs: NOW + 200000 }, [cite('https://www.icis.com/pulp', 'x')]);
-    t('P8 url_citation이 있으면 열지 않음', n4 === 1 && got.length === 1 && r5.kFrom === 'citation' && r5.news.length === 0, got);
-    let clock = NOW; got.length = 0; const r6 = await R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 1, unit: '', date: '2026-12-29', w1: null, m1: null, m3: null }],
-      { deadlineMs: NOW + 60000, callTimeoutMs: 1000, now: () => clock, allow: A, fetchPage: fp, callAi: async () => { clock = NOW + 55000; return { httpStatus: 200, ms: 5, json: resp(ANS, [], 1, [jp(37875)]), tokens: 1 }; } });
-    t('P9 남은 시간이 10초보다 적으면 열지 않음', got.length === 0 && r6.k === '[]' && r6.mode === 'ai');
+    t('P2 표 읽기: 숫자·글자 번호, 숫자로 바뀐 날짜, 모자란 줄은 버림', Object.keys(B).join() === '30981,35620,37875,38049' && B[30981].date === '2026-03-04' && B[38049].date === '2026-11-30' && !Object.keys(R.newsBook(null)).length, B);
+    t('P3 판정: ok·old·name·none', ['37875', '30981', '35620', '99999'].map((i) => R.newsState_(B[i], W, '2026-12-30')).join() === 'ok,old,name,none');
+    t('P4 90일째는 씀, 91일째는 오래됨', R.newsState_({ title: 'Pulp', date: '2026-10-01' }, W, '2026-12-30') === 'ok' && R.newsState_({ title: 'Pulp', date: '2026-09-30' }, W, '2026-12-30') === 'old');
+    const run = async (urls, news, cites) => R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-29', w1: 1, m1: null, m3: null }],
+      { deadlineMs: NOW + 200000, callTimeoutMs: 1000, now: () => NOW, allow: A, news, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, cites || [], 1, urls), tokens: 1 }) });
+    const r1 = await run([35620, 30981, 37875, 38049, 37875, 99].map(jp), B);
+    t('P5 맞는 기사만 근거로(영어판 주소·사이트 1개), 결과 기록', JSON.parse(r1.k).map((x) => x.u).join() === 'https://www.sunsirs.com/uk/detail_news-37875.html' && r1.kFrom === 'search' && r1.news.join() === '99:none,30981:old,35620:name,37875:ok,38049:ok', r1);
+    for (const [n, bk] of [['표가 비었어도', {}], ['표를 안 줘도', undefined]]) { const r3 = await run([jp(37875), 'https://www.icis.com/pulp-price'], bk);
+      t('P6 ' + n + ' 리포트는 그대로, 그 기사만 뺌', r3.mode === 'ai' && JSON.parse(r3.k).map((x) => x.u).join() === 'https://www.icis.com/pulp-price' && r3.news.join() === '37875:none', r3); }
+    const r5 = await run([jp(37875)], B, [cite('https://www.icis.com/pulp', 'x')]);
+    t('P7 url_citation이 있으면 그것만', r5.kFrom === 'citation' && r5.news.length === 0, r5);
+    const r6 = await run(Array.from({ length: 14 }, (_, i) => jp(100 + i)), B); t('P8 기록은 새 번호 10개까지', r6.news.length === 10 && r6.news[9] === '113:none', r6.news);
+    // 기사가 아닌 안내 페이지(12/31 실제 주소)
+    const BAD = ['https://www.sunsirs.com/china-suppliers/265/Sodium-sulfate-59014.html', 'https://www.sunsirs.com/serch-news-1-caustic%20soda.html', 'https://www.fastmarkets.com/industry-events/shanghai-pulp-week-2026/', 'https://www.icis.com/events/pulp-2026?x=1'];
+    const GOOD = ['https://www.sunsirs.com/pt/prodetail-89.html', 'https://www.fastmarkets.com/insights/pulp-prices/', 'https://www.chemanalyst.com/Pricing-data/oxalic-acid-1556', 'https://www.mysteel.net/news/market-events-lift-steel', 'https://www.sunsirs.com/uk/detail_news-1.html', 'https://www.procurementresource.com/resource-center/lpg-price-trends', 'https://www.icis.com/a?u=/events/'];
+    t('Q1 업체 소개·검색 결과·행사 안내는 기사 아님, 나머지는 그대로', BAD.every(R.isNotArticle_) && !GOOD.some(R.isNotArticle_), [BAD.map(R.isNotArticle_), GOOD.map(R.isNotArticle_)]);
+    t('Q2 근거에서 빠짐(검색 주소·url_citation 모두)', K([BAD[2], 'https://www.fastmarkets.com/insights/pulp-prices/'], W).join() === 'https://www.fastmarkets.com/insights/pulp-prices/' && K([], W, [cite(BAD[2], 'a'), cite('https://www.icis.com/pulp', 'b')]).join() === 'https://www.icis.com/pulp');
+    const idx = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.js'), 'utf8');
+    t('Q3 서버가 SunSirs를 직접 열지 않음 · 표는 따로 읽어 실패해도 계속', !/fetchNewsPage_|fetch\([^)]*sunsirs/i.test(idx) && /readNewsBook_\(client\) \{\n  try \{/.test(idx) && !/시황-기사/.test(idx.slice(idx.indexOf('const REPORT_READ_RANGES'), idx.indexOf('const REPORT_READ_RANGES') + 400)));
   }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
