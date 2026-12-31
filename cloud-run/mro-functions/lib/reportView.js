@@ -12,6 +12,8 @@ const { rowsToPostsAll } = require('./sheetsClient');
 const STRIP_MAX = 6;       // 기초 원료 1주 띠 칸 수
 const CHAIN_MAX = 2;       // 원가 사슬 칩(기초 원료 1·2순위)
 const SPARK_DAYS = 90, SPARK_MAX = 30; // 작은 추이 차트: 최근 90일, 점 30개까지
+const VAT_KR = 1.1;        // 국내 부가세 10%(원화·부가세 포함 줄만)
+const SPARK_DAYS_MONTHLY = 370; // 월 1회 자료는 최근 1년(13점)
 const VAT = 1.13;          // 중국 부가세 13%(설계서 3장: 원래 값 ÷ 1.13 ÷ 그날 환율)
 
 function text_(v) { return String(v === undefined || v === null ? '' : v).trim(); }
@@ -32,6 +34,11 @@ function usdOf_(s, money) {
   if (!k || k.cur !== 'CNY' || !isFinite(k.fx) || k.fx <= 0) return null;
   return Math.round(s.value / (k.vat ? VAT : 1) / k.fx * 100) / 100;
 }
+// 원화 시세의 부가세 제외 값(0.1원까지). 원화가 아니면 null
+function netKrw_(s, money) {
+  const k = money[s.date + '|' + s.name + '|' + s.id];
+  return k && k.cur === 'KRW' ? Math.round(s.value / (k.vat ? VAT_KR : 1) * 10) / 10 : null;
+}
 function cutIndex_(pidx, asOf) {
   if (!asOf) return pidx;
   const out = {};
@@ -39,7 +46,7 @@ function cutIndex_(pidx, asOf) {
   return out;
 }
 function spark_(rows, id, latest) {
-  const from = reportPost.addDays(latest, -SPARK_DAYS);
+  const from = reportPost.addDays(latest, -(reportPost.isMonthly(rows.find(function (p) { return p.id === id; })) ? SPARK_DAYS_MONTHLY : SPARK_DAYS));
   const s = rows.filter(function (p) { return p.id === id && p.date >= from; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   if (s.length <= SPARK_MAX) return s.map(function (p) { return [p.date, p.value]; });
   const out = [];
@@ -54,6 +61,7 @@ function prices_(cut, money, names, withSpark) {
     const src = rows.find(function (p) { return p.date === s.date; });
     const o = { name: s.name, item: s.item, itemNo: s.id, source: (src && src.source) || '', date: s.date, value: s.value, unit: s.unit, usd: usdOf_(s, money),
       w1: s.w1, m1: s.m1, m3: s.m3, m6: reportPost.pctChange(rows, latest, 180), y1: reportPost.pctChange(rows, latest, 365) };
+    if (s.monthly) { o.monthly = true; o.net = netKrw_(s, money); }
     if (withSpark) { const k = money[s.date + '|' + s.name + '|' + s.id]; o.fx = k && isFinite(k.fx) && k.fx > 0 ? k.fx : null; o.spark = spark_(cut[s.name], s.id, s.date); }
     return o;
   });
@@ -80,8 +88,9 @@ function baseStrip(rawRows, items, sourceRows, cut, money) {
     u.items += cnt[n]; u.mats++;
   });
   return Object.keys(use).map(function (k) { return use[k]; }).filter(function (u) { return on[u.name] && cut[u.name]; })
-    .sort(function (a, b) { return b.items - a.items || b.mats - a.mats || (a.name < b.name ? -1 : 1); }).slice(0, STRIP_MAX)
-    .map(function (u) { const p = chip_(cut, money, u.name); return { name: u.name, items: u.items, item: p.item, source: p.source, date: p.date, value: p.value, unit: p.unit, w1: p.w1 }; });
+    .sort(function (a, b) { return b.items - a.items || b.mats - a.mats || (a.name < b.name ? -1 : 1); })
+    .filter(function (u) { return !chip_(cut, money, u.name).monthly; }) // 「기초 원료 1주」 띠라 월 1회 자료는 뺌
+    .slice(0, STRIP_MAX).map(function (u) { const p = chip_(cut, money, u.name); return { name: u.name, items: u.items, item: p.item, source: p.source, date: p.date, value: p.value, unit: p.unit, w1: p.w1 }; });
 }
 
 // 원가 사슬(설계서 v1.16 5-1). 주원자재 카드: 「X의 기초 원료 [1순위][2순위]」. 기초 원료 카드(주원자재 시세 없음): 연결된 주원자재들의 2순위.

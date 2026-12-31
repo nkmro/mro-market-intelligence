@@ -27,6 +27,10 @@ const PRICE_SKIP = ['없음', 'AI 실패'];
 const REPORT_MODEL_DEFAULT = 'us.openai.gpt-6-luna';
 const REPORT_URL_DEFAULT = 'https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/responses';
 const SUNSIRS_ITEM_URL = 'https://www.sunsirs.com/commodity-price/petail-';
+// 7-나: 월 1회 자료(「시황-시세」 C열 출처로 구분). 1주 등락 없음, 1개월·3개월…은 날수가 아니라 몇 달 전 같은 날(매월 10일)과 비교
+const MONTHLY_SRC = /한국환경공단/, MONTHS_OF = { 30: 1, 90: 3, 180: 6, 365: 12 };
+const KECO_PAGE_URL = 'https://www.recycling-info.or.kr/sds/marketIndex.do?menuNo=M130301#'; // 뒤에 항목번호(K010201 …)
+const KECO_ORDER = ['K010201', 'K010101']; // 한 이름에 둘이면 「시황-출처」 1순위(골판지)가 먼저 — 큰 시세로 보임
 const KST_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 86400000;
 
@@ -129,17 +133,31 @@ function pct_(series, latest, days) {
   return Math.round((latest.value - base.value) / base.value * 1000) / 10;
 }
 
+function isMonthly_(p) { return !!p && MONTHLY_SRC.test(p.source); }
+// 등락: 월 1회 출처만 달 단위로, 나머지(SunSirs)는 위 pct_ 그대로
+function change_(series, latest, days) {
+  if (!isMonthly_(series[0])) return pct_(series, latest, days);
+  const n = MONTHS_OF[days]; if (!n) return null;
+  const d = new Date(latest.date + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - n);
+  const day = d.toISOString().slice(0, 10), base = series.find(function (p) { return p.date === day; });
+  return base && base.value ? Math.round((latest.value - base.value) / base.value * 1000) / 10 : null;
+}
+
 // 게시물 이름의 시세 이름들 → 항목별 요약(최대 2개 이름 × 이름당 항목 2개까지 = 4개)
 function priceStats(pidx, names) {
   const out = [];
   (names || []).forEach(function (n) {
     const byId = {};
     (pidx[n] || []).forEach(function (p) { (byId[p.id] = byId[p.id] || []).push(p); });
-    Object.keys(byId).slice(0, 2).forEach(function (id) {
+    const ids = Object.keys(byId);
+    if (ids.length > 1 && isMonthly_(byId[ids[0]][0])) ids.sort(function (a, b) { return KECO_ORDER.indexOf(a) - KECO_ORDER.indexOf(b); });
+    ids.slice(0, 2).forEach(function (id) {
       const s = byId[id].slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       const latest = s[s.length - 1];
-      out.push({ name: n, id: id, item: latest.item, unit: latest.unit, date: latest.date, value: latest.value,
-        w1: pct_(s, latest, 7), m1: pct_(s, latest, 30), m3: pct_(s, latest, 90) });
+      const o = { name: n, id: id, item: latest.item, unit: latest.unit, date: latest.date, value: latest.value,
+        w1: change_(s, latest, 7), m1: change_(s, latest, 30), m3: change_(s, latest, 90) };
+      if (isMonthly_(latest)) { o.monthly = true; o.y1 = change_(s, latest, 365); }
+      out.push(o);
     });
   });
   return out;
@@ -156,17 +174,19 @@ function label_(s, multi) { return multi ? s.name + (s.item && s.item !== s.name
 // AI에 보내는 글. 원자재명·공개 시세·날짜만(고객사·품목·담당·회사 숫자 없음 — 설계서 4-4).
 function buildPrompt(t, stats) {
   const lines = stats.map(function (s) {
-    const ch = [['1주', s.w1], ['1개월', s.m1], ['3개월', s.m3]].filter(function (x) { return x[1] !== null; })
+    const ch = [['1주', s.w1], ['1개월', s.m1], ['3개월', s.m3]].concat(s.monthly ? [['1년', s.y1]] : []).filter(function (x) { return x[1] !== null; })
       .map(function (x) { return x[0] + ' ' + fmtPct(x[1]); }).join(', ');
+    if (s.monthly) return '- ' + s.name + ' (한국환경공단 ' + s.item + ', 한국 전국 평균 · 월 1회 조사 · 부가세 포함): ' + fmtNum(s.value) + ' ' + s.unit + ' (' + s.date + ' 조사)' + (ch ? ' / 등락 ' + ch : ' / 등락 자료 아직 없음');
     return '- ' + s.name + ' (SunSirs 항목 ' + s.item + ', 중국 내수 공장 출고가 · 부가세 포함): ' + fmtNum(s.value) + ' ' + s.unit + ' (' + s.date + ' 기준)' + (ch ? ' / 등락 ' + ch : ' / 등락 자료 아직 없음');
   });
+  const mon = !!(stats[0] && stats[0].monthly); // 첫 시세가 월 1회 국내 값이면 제목·이유 찾기도 그 기준으로
   return [
     '너는 한국 MRO 구매 담당자에게 원자재 시황을 알려 주는 분석가야.',
     '아래는 우리가 매일 모은 "' + t.postName + '" 시세야(숫자는 이 값이 정답이니 바꾸지 마).',
     lines.join('\n'),
     '',
-    '웹 검색으로 이번 주 ' + t.postName + ' 가격이 이렇게 움직인 이유(공급·수요·원료·정책 등)를 찾아서, 한국어로 아래 JSON 하나만 답해.',
-    '{"title": "제목 한 줄(40자 이내, 원자재명과 1주 방향 포함)", "summary": "요약 2문장 이내(숫자는 위 값만 사용, 이유는 검색 근거가 있는 것만)"}',
+    '웹 검색으로 ' + (mon ? '최근 한국의 ' : '이번 주 ') + t.postName + ' 가격이 이렇게 움직인 이유(공급·수요·원료·정책 등)를 찾아서, 한국어로 아래 JSON 하나만 답해.',
+    '{"title": "제목 한 줄(40자 이내, 원자재명과 ' + (mon ? '1개월' : '1주') + ' 방향 포함)", "summary": "요약 2문장 이내(숫자는 위 값만 사용, 이유는 검색 근거가 있는 것만)"}',
     '꾸밈 글자(**, #, 이모지)와 JSON 밖의 글은 쓰지 마. 출처 링크·사이트 주소는 summary에 넣지 마(출처는 따로 받음). 이유를 못 찾으면 summary에 숫자 움직임만 써.'
   ].join('\n');
 }
@@ -296,6 +316,7 @@ const NAME_ALIAS_ = {
   'wastepaper': ['waste paper', 'recovered paper', 'recycled paper'], 'white cardboard': ['paperboard'], 'polyester staple fiber': ['polyester', 'psf'], 'lpg': ['butane', 'propane'], 'asphalt': ['bitumen'],
   'ammonium paratungstate': ['tungsten', 'apt'], 'tungsten concentrate': ['tungsten'], 'lithium carbonate': ['lithium'], 'liquid ammonia': ['ammonia'], 'ammonium sulfate': ['ammonium sulphate'],
   'zinc sulfate heptahydrate': ['zinc sulphate'], 'anhydrous sodium sulfate': ['sodium sulphate'], 'calcium oxide (quicklime)': ['quicklime', 'lime'], 'water softener salt': ['salt', 'sodium chloride'],
+  '골판지': ['corrugated', 'occ', 'waste paper', 'recovered paper'], '신문지': ['newsprint', 'waste paper', 'recovered paper'], '폐pe 플레이크': ['recycled polyethylene', 'recycled plastic', 'plastic scrap'], '철스크랩': ['scrap steel', 'steel scrap', 'ferrous scrap'],
   'fluorite': ['fluorspar'], 'cpl': ['caprolactam'], 'vinyl cyanide': ['acrylonitrile'], 'methacrylate': ['mma'], 'soda ash': ['sodium carbonate']
 };
 const NEWS_MAX_DAYS = 90; // SunSirs 기사는 90일 안의 것만
@@ -395,8 +416,8 @@ function classify(r) {
 // 숫자만 제목·요약(AI 없이)
 function numbersOnly(t, stats) {
   const s0 = stats[0];
-  const w = s0 ? s0.w1 : null;
-  const title = t.postName + (w === null || w === undefined ? ' 이번 주 시세' : w === 0 ? ' 1주 보합' : ' 1주 ' + fmtPct(w));
+  const mon = !!(s0 && s0.monthly), w = s0 ? (mon ? s0.m1 : s0.w1) : null, per = mon ? ' 1개월 ' : ' 1주 ';
+  const title = t.postName + (w === null || w === undefined ? (mon ? ' 이번 달 국내 시세' : ' 이번 주 시세') : w === 0 ? per + '보합' : per + fmtPct(w));
   const multi = stats.length > 1;
   const parts = stats.slice(0, 2).map(function (s) {
     const ch = [['1주', s.w1], ['1개월', s.m1]].filter(function (x) { return x[1] !== null; }).map(function (x) { return x[0] + ' ' + fmtPct(x[1]); }).join(', ');
@@ -409,9 +430,13 @@ function numbersOnly(t, stats) {
 function sunsirsLink(stats) {
   const s = stats[0];
   if (!s || !s.id) return '';
+  if (s.monthly) return KECO_PAGE_URL + s.id;
   const slug = text_(s.item).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return SUNSIRS_ITEM_URL + (slug ? slug + '-' : '') + s.id + '.html';
 }
+
+// 시세 기준일(G열) = 첫 시세의 날짜(지금 그대로). 첫째가 국내(매월 10일)면 가장 최근 날 — 화면이 이 날짜까지만 읽어 아래 중국 시세가 잘리지 않게
+function pubDateOf(stats) { return !stats[0].monthly ? stats[0].date : stats.reduce(function (a, s) { return s.date > a ? s.date : a; }, ''); }
 
 // 시황게시물 A~K 한 줄(H = 시트 시리얼 — 쓰고 나서 날짜·시각 서식을 붙임)
 function buildRow(o) {
@@ -496,6 +521,6 @@ module.exports = {
   WEEKDAY_SERIES, REPORT_HOUR_KEY, SOURCE_ALLOW_KEY, SOURCE_ALLOW_DEFAULT, allowList, isAllowed_, siteKey_, isHome_, nameMatch_, aboutIt_, offSites_, nameMiss_, newsId_, isNotArticle_, newsBook, newsState_, REPORT_HOUR_DEFAULT, REPORT_KIND, REPORT_READY, NUMBERS_ONLY, REFILL_MAX, K_MAX,
   REPORT_MODEL_DEFAULT, REPORT_URL_DEFAULT,
   kstParts, addDays, weekStart, serialToKstDate, msToSerial, parseHour, dueState,
-  priceIndex, decideTarget, pickTargets, priceStats, pctChange: pct_, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
+  priceIndex, decideTarget, pickTargets, priceStats, pctChange: change_, isMonthly: isMonthly_, pubDateOf, fmtNum, fmtPct, buildPrompt, readResponses, parseAnswer, citationsK,
   classify, makeText, stripLinks_, linksIn_, kSource, numbersOnly, sunsirsLink, buildRow, reportedThisWeek, refillCount, nextNumbersK, pickRefills
 };

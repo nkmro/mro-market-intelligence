@@ -1294,6 +1294,7 @@ padding: 6px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
 #reports-view .t4 .sp { padding: 6px 12px; border-left: 1px solid rgba(255,255,255,.10); display: flex; flex-direction: column; justify-content: center; margin-left: auto; } #reports-view .t4 .sp small { font-size: 10px; opacity: .6; }
 #reports-view .t4 .up, #reports-view .t4x .up, #reports-view .t2 .up { color: #ff8a7a; } #reports-view .t4 .dn, #reports-view .t4x .dn, #reports-view .t2 .dn { color: #7fb0ff; } #reports-view .t4 .fl, #reports-view .t4x .fl, #reports-view .t2 .fl { color: #c9c5d8; }
 #reports-view .t4x { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; background: #2a2452; color: #fff; border-radius: 0 0 12px 12px; padding: 7px 14px; margin: 0 0 12px; font-size: 12px; } #reports-view .t4x .l { font-size: 10.5px; opacity: .65; }
+#reports-view .t2 .pill { font-size: 11px; font-weight: 800; border-radius: 6px; padding: 1px 7px; margin-right: 4px; background: #2f6fd6; } #reports-view .t2 .pill.cn { background: #e0533d; }
 #reports-view .t2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; margin: -6px 0 12px; background: #2a2350; color: #fff; border-radius: 10px; padding: 9px 16px; font-size: 12.5px; } #reports-view .t2 .n { font-weight: 700; font-size: 13.5px; } #reports-view .t2 .v { margin-left: auto; } #reports-view .t2 .v b { font-size: 15px; } #reports-view .t2 .w { color: #cfc9e6; white-space: nowrap; }
 #reports-view .t4-src { font-size: 11.5px; color: var(--text-muted); margin: -4px 0 10px; } #reports-view .t4-src a { color: var(--accent); font-weight: 700; text-decoration: none; }
 #reports-view .ai4 { overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; color: #2f2c40; margin: 4px 0 6px; }
@@ -3900,7 +3901,7 @@ let rpt_ = { req: 0, data: null, week: null, day: 0, loading: false, err: '', po
 // 바로 뜨게(2026-12-29): 리포트는 아침에 한 번 만들어지는 자료라, 가진 것을 먼저 그리고 뒤에서 새로 읽어 바뀐 것만 반영한다.
 //  ① 앱을 열면 뒤에서 미리 읽음(rptPreload_) ② 본 주는 화면 메모리에(rpt_.weeks) ③ 이번 주는 이 기기에도(같은 사람·같은 날만 씀, 로그아웃하면 지움)
 const RPT_KEEP_KEY_ = 'mro_reports_week';
-const RPT_KEEP_VER_ = 1; // getReportsTest 응답 모양을 바꾸면 1 올린다 — 예전 모양의 저장분은 쓰지 않음
+const RPT_KEEP_VER_ = 2; // getReportsTest 응답 모양을 바꾸면 1 올린다 — 예전 모양의 저장분은 쓰지 않음
 function rptKeep_(d) {
 rpt_.weeks[d.week.isCurrent ? 'now' : d.week.start] = d;
 if (d.week.isCurrent) try { localStorage.setItem(RPT_KEEP_KEY_, JSON.stringify({ v: RPT_KEEP_VER_, email: session.email, data: d })); } catch (e) {}
@@ -3992,6 +3993,8 @@ if (Math.abs(v) < 0.05) return '<span class="fl">– 0.0%</span>';
 return `<span class="${v > 0 ? 'up' : 'dn'}">${v > 0 ? '▲' : '▼'}${Math.abs(v).toFixed(1)}%</span>`;
 }
 function rptRaw_(p) { return rptNum_(p.value) + escapeHtml(p.unit || ''); }
+// 월 1회 국내 시세(한국환경공단): 원/kg, 부가세 10% 뺀 값을 크게
+function rptNet_(p) { return p.monthly && p.net !== null && p.net !== undefined ? { v: rptNum_(p.net), u: escapeHtml(p.unit || '') } : null; }
 function rptUsd_(p) { return { v: rptNum_(p.usd), u: '달러/' + escapeHtml(String(p.unit || '').split('/')[1] || 't').replace('톤', 't') }; }
 // '와/과': 한글은 받침, 영문은 읽는 소리(L·M·N·R로 끝나면 과)
 function rptWa_(s) { const c = String(s).slice(-1), k = c.charCodeAt(0) - 0xAC00; return (k >= 0 && k < 11172 ? k % 28 > 0 : /[LMNR]/i.test(c)) ? '과' : '와'; }
@@ -4000,7 +4003,7 @@ if (!pts || pts.length < 2) return '';
 const v = pts.map(function (p) { return p[1]; }), mn = Math.min.apply(null, v), r = Math.max.apply(null, v) - mn || 1;
 const xy = v.map(function (x, i) { return [(i / (v.length - 1) * 92 + 2).toFixed(1), (27 - (x - mn) / r * 24).toFixed(1)]; });
 const days = Math.round((Date.parse(pts[pts.length - 1][0]) - Date.parse(pts[0][0])) / 86400000) + 1, last = xy[xy.length - 1];
-return `<div class="sp"><small>최근 ${days < 14 ? days + '일' : days < 60 ? Math.round(days / 7) + '주' : Math.round(days / 30) + '개월'}</small><svg width="96" height="30" viewBox="0 0 96 30"><polyline points="${xy.join(' ')}" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="#ffd27a"/></svg></div>`;
+return `<div class="sp"><small>최근 ${days < 14 ? days + '일' : days < 60 ? Math.round(days / 7) + '주' : days > 350 ? '1년' : Math.round(days / 30) + '개월'}</small><svg width="96" height="30" viewBox="0 0 96 30"><polyline points="${xy.join(' ')}" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="#ffd27a"/></svg></div>`;
 }
 
 // ── 화면
@@ -4039,26 +4042,31 @@ const ps = post.prices || [], p = ps[0], kind = post.chain && post.chain.kind ==
 if (!p) return `<div class="t4 old"><div class="mn"><b>${escapeHtml(post.materialName)}</b><small>${kind}</small><span class="pill old">시세 자료 없음</span></div></div>`;
 const same = ps.length > 1 && ps.every(function (x) { return x.item === p.item; }); // 항목 이름이 같으면 번호로 구분
 const label = function (x) { return escapeHtml(x.item || x.name) + (same ? ' · ' + escapeHtml(x.itemNo) : ''); };
-const more = [['6개월', p.m6], ['1년', p.y1]].filter(function (c) { return c[1] !== null && c[1] !== undefined; }), open = more.length && rpt_.ext[post.id];
-const cn = /위안/.test(p.unit || ''), hasUsd = p.usd !== null && p.usd !== undefined, u = hasUsd ? rptUsd_(p) : null;
+const more = (p.monthly ? [['6개월', p.m6]] : [['6개월', p.m6], ['1년', p.y1]]).filter(function (c) { return c[1] !== null && c[1] !== undefined; }), open = more.length && rpt_.ext[post.id];
+const cn = /위안/.test(p.unit || ''), hasUsd = p.usd !== null && p.usd !== undefined, u = hasUsd ? rptUsd_(p) : rptNet_(p);
 const cell = function (n, v, m) { return `<div class="it${m ? ' more' + (open ? ' open' : '') : ''}"${m ? ` role="button" onclick="rptExt_('${post.id}')"` : ''}><small>${n}</small><b>${rptPct_(v)}</b></div>`; };
-const main = `<div class="t4${open ? ' hasx' : ''}"><div class="mn"><b>${escapeHtml(post.materialName)}</b><small>${kind}${ps.length > 1 ? ' · ' + label(p) : ''}</small><span class="pill ${cn ? 'cn' : 'kr'}">${cn ? '중국' : '국내'} · ${escapeHtml(p.source)}</span><em>${rptMd_(p.date)} 기준</em></div>
-<div class="it now"><small>현재 값</small><div><b>${hasUsd ? u.v + '<small>' + u.u + '</small>' : rptRaw_(p)}</b>${hasUsd ? `<div class="sub">부가세 제외 · 원래 ${rptRaw_(p)}</div>` : ''}</div></div>${cell('1주', p.w1)}${cell('1개월', p.m1)}${cell('3개월', p.m3, more.length > 0)}${rptSpark_(p.spark)}</div>`;
+const main = `<div class="t4${open ? ' hasx' : ''}"><div class="mn"><b>${escapeHtml(post.materialName)}</b><small>${kind}${ps.length > 1 ? ' · ' + label(p) : ''}</small><span class="pill ${cn ? 'cn' : 'kr'}">${cn ? '중국' : '국내'} · ${escapeHtml(p.source)}</span><em>${p.monthly ? Number(p.date.slice(5, 7)) + '월 조사(' + rptMd_(p.date) + ' 기준)' : rptMd_(p.date) + ' 기준'}</em></div>
+<div class="it now"><small>현재 값</small><div><b>${u ? u.v + '<small>' + u.u + '</small>' : rptRaw_(p)}</b>${u ? `<div class="sub">부가세 제외 · 원래 ${rptRaw_(p)}</div>` : ''}</div></div>${p.monthly ? '' : cell('1주', p.w1)}${cell('1개월', p.m1)}${cell('3개월', p.m3, more.length > 0)}${p.monthly ? cell('1년', p.y1) : ''}${rptSpark_(p.spark)}</div>`;
 const ext = open ? `<div class="t4x"><span class="l">펼친 기간</span>${more.map(function (c) { return `<span>${c[0]} <b>${rptPct_(c[1])}</b></span>`; }).join('')}</div>` : '';
 const rest = ps.slice(1).map(function (x) {
-const y = x.usd !== null && x.usd !== undefined ? rptUsd_(x) : null;
-return `<div class="t2"><span class="n">${label(x)}</span><span class="v"><b>${y ? y.v : rptRaw_(x)}</b>${y ? ' ' + y.u : ''}</span><span class="w">1주 <b>${rptPct_(x.w1)}</b></span><span class="w">1개월 <b>${rptPct_(x.m1)}</b></span><span class="w">3개월 <b>${rptPct_(x.m3)}</b></span></div>`;
+const y = x.usd !== null && x.usd !== undefined ? rptUsd_(x) : rptNet_(x), w = function (n, v) { return `<span class="w">${n} <b>${rptPct_(v)}</b></span>`; };
+const tag = ps.some(function (q) { return q.monthly; }) ? `<span class="pill ${x.monthly ? 'kr' : 'cn'}">${x.monthly ? '국내' : '중국'}</span> ` : ''; // 국내·중국이 한 카드에 있을 때만
+return `<div class="t2"><span class="n">${tag}${tag && !x.monthly ? escapeHtml(x.name) + '(' + label(x) + ')' : label(x)}</span><span class="v"><b>${y ? y.v : rptRaw_(x)}</b>${y ? ' ' + y.u : ''}</span>${x.monthly ? '' : w('1주', x.w1)}${w('1개월', x.m1)}${w('3개월', x.m3)}${x.monthly ? w('1년', x.y1) : ''}</div>`;
 }).join('');
 const sName = /^https?:\/\//i.test(post.link || '') ? `<a href="${escapeHtml(post.link)}" target="_blank" rel="noopener">${escapeHtml(p.source)}</a>` : `<b>${escapeHtml(p.source)}</b>`;
+if (p.monthly) {
+const c = ps.find(function (x) { return !x.monthly; });
+return main + ext + rest + `<div class="t4-src">출처: ${sName} 재활용가능자원 가격조사(매월 10일 기준 · 전국 평균)${c ? ' · <b>' + escapeHtml(c.source) + '</b> ' + rptMd_(c.date) + ' 기준' + (c.fx ? ' · 환율 1달러 = ' + Number(c.fx).toFixed(4) + '위안' : '') : ''} · 등락은 원래 값 기준</div>`;
+}
 return main + ext + rest + `<div class="t4-src">출처: ${sName} ${ps.map(label).join(', ')} · 등락은 ${cn ? '원래 위안 값' : '원래 값'} 기준${p.fx ? ' · 환율 1달러 = ' + Number(p.fx).toFixed(4) + '위안' : ''}</div>`;
 }
 // 원가 사슬: 「X의 기초 원료 [1순위][2순위]」 · 기초 원료 카드는 「X와 함께 쓰는 원료」. 시세 있는 원료가 없으면 안 그림
 function rptChain_(post) {
 const c = post.chain, raws = (c && c.raws) || []; if (!raws.length) return '';
 const base = c.kind === 'base', sel = rpt_.pop[post.id], r = raws[sel];
-const chips = raws.map(function (x, i) { return `<button type="button" class="chip${sel === i ? ' on' : ''}" onclick="rptPop_('${post.id}', ${i})">${raws.length > 1 && !base ? `<em>${x.rank}순위</em>` : ''}${escapeHtml(x.name)}<i>${rptPct_(x.price.w1)}</i></button>`; }).join('');
-const p = r && r.price, y = p && p.usd !== null && p.usd !== undefined ? rptUsd_(p) : null;
-const pop = !r ? '' : `<div class="rv-pop"><div class="t"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(p.source)} · ${escapeHtml(p.item)} · ${rptMd_(p.date)} 기준</small><button type="button" onclick="rptPop_('${post.id}', ${sel})">닫기 ✕</button></div><div class="g"><span><small>현재</small>${y ? y.v + ' ' + y.u + ' <small>(원래 ' + rptRaw_(p) + ')</small>' : rptRaw_(p)}</span><span><small>1주</small>${rptPct_(p.w1)}</span><span><small>1개월</small>${rptPct_(p.m1)}</span><span><small>3개월</small>${rptPct_(p.m3)}</span></div></div>`;
+const chips = raws.map(function (x, i) { return `<button type="button" class="chip${sel === i ? ' on' : ''}" onclick="rptPop_('${post.id}', ${i})">${raws.length > 1 && !base ? `<em>${x.rank}순위</em>` : ''}${escapeHtml(x.name)}<i>${x.price.monthly ? '1개월 ' + rptPct_(x.price.m1) : rptPct_(x.price.w1)}</i></button>`; }).join('');
+const p = r && r.price, y = p && (p.usd !== null && p.usd !== undefined ? rptUsd_(p) : rptNet_(p));
+const pop = !r ? '' : `<div class="rv-pop"><div class="t"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(p.source)} · ${escapeHtml(p.item)} · ${rptMd_(p.date)} 기준</small><button type="button" onclick="rptPop_('${post.id}', ${sel})">닫기 ✕</button></div><div class="g"><span><small>현재</small>${y ? y.v + ' ' + y.u + ' <small>(원래 ' + rptRaw_(p) + ')</small>' : rptRaw_(p)}</span>${p.monthly ? '' : `<span><small>1주</small>${rptPct_(p.w1)}</span>`}<span><small>1개월</small>${rptPct_(p.m1)}</span><span><small>3개월</small>${rptPct_(p.m3)}</span></div></div>`;
 return `<div class="f1"><span class="fbm">${escapeHtml(c.name)}<span class="k2">${base ? rptWa_(c.name) + ' 함께 쓰는 원료' : '의 기초 원료'}</span></span>${chips}</div>${pop}`;
 }
 function rptCard_(post) {

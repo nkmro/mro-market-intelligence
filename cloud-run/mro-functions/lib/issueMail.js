@@ -58,13 +58,15 @@ function commentLink(e){
 // 2026-12-23 4-다(설계서 v1.15 §4-6): 리포트 게시물의 「이번 주 값」 — 출처 링크(F열, …-{항목번호}.html)의 SunSirs 항목 1개를
 // 시황-시세에서 찾아 최신 값·기준일·1주 등락. 못 찾으면 null(메일은 값 줄 없이 나감).
 function reportWeekValue(link, pidx) {
-  const m = String(link || '').match(/-(\d+)\.html(?:[?#].*)?$/);
+  const m = String(link || '').match(/-(\d+)\.html(?:[?#].*)?$/) || String(link || '').match(/^https:\/\/www\.recycling-info\.or\.kr\/.*#(K\d+)$/); // 국내는 주소 끝 #K010201
   if (!m || !pidx) return null;
   const id = m[1];
   const name = Object.keys(pidx).find(function (n) { return pidx[n].some(function (p) { return p.id === id; }); });
   if (!name) return null;
   const st = reportPost.priceStats(pidx, [name]).find(function (x) { return x.id === id; });
-  return st ? { item: st.item, value: st.value, unit: st.unit, date: st.date, w1: st.w1 } : null;
+  if (!st) return null;
+  const o = { item: st.item, value: st.value, unit: st.unit, date: st.date, w1: st.w1 };
+  return st.monthly ? Object.assign(o, { monthly: true, m1: st.m1 }) : o;
 }
 // 4-7: 리포트 고정 댓글의 품목 줄 = 대표 품목명 + " 외 n건(○○ 담당)". 연결 품목 계산에 원자재마스터(rawMap)가 필요 —
 // 5단계에서 연결하기 전(rawMap 없음)에는 빈 글(품목명만 나감).
@@ -74,8 +76,10 @@ function reportGroupText(post, item, allItems, rawMap) {
   const n = feedEngine.relatedActiveItems(post, allItems || [], rawMap).filter(function (it) { return String(it.manager || '').trim() === mgr; }).length;
   return n > 1 ? ' 외 ' + (n - 1) + '건(' + mgr + ' 담당)' : '';
 }
+function srcLabel(link) { return /recycling-info\.or\.kr/.test(String(link || '')) ? '한국환경공단' : 'SunSirs'; }
 function weekValueText(w) {
   if (!w) return '';
+  if (w.monthly) return '국내 ' + w.item + ' ' + reportPost.fmtNum(w.value) + ' ' + w.unit + ' (' + w.date + ' 조사, ' + (w.m1 === null ? '1개월 등락 자료 아직 없음' : '1개월 ' + reportPost.fmtPct(w.m1)) + ')';
   const p = reportPost.fmtPct(w.w1);
   return w.item + ' ' + reportPost.fmtNum(w.value) + ' ' + w.unit + ' (' + w.date + ' 기준, ' + (p ? '1주 ' + p : '1주 등락 자료 아직 없음') + ')';
 }
@@ -129,8 +133,8 @@ function card(g,o){
    '<div style="font-size:16px;font-weight:700;color:'+C.text+';line-height:1.4;margin:2px 0 6px;">'+esc(e.postSummary||e.postTitle)+'</div>'+
    (e.postSummary&&e.postTitle?'<div style="font-size:14px;color:'+C.muted+';line-height:1.6;margin-bottom:8px;">'+esc(e.postTitle)+'</div>':'')+
    // 4-다: 리포트는 「📈 이번 주 값」 줄 + 「🔗 출처 보기 (SunSirs)」, 뉴스는 예전 그대로 「🔗 기사 원문 보기」
-   (e.isReport&&e.weekValue?'<div style="font-size:13px;color:'+C.text+';margin-bottom:6px;">📈 이번 주 값 · '+esc(weekValueText(e.weekValue))+'</div>':'')+
-   (link?'<div style="margin-bottom:12px;"><a href="'+esc(link)+'" style="font-size:13px;color:'+C.blue+';text-decoration:none;"><span style="color:'+C.blue+';">'+(e.isReport?'🔗 출처 보기 (SunSirs)':'🔗 기사 원문 보기')+'</span></a></div>':'')+
+   (e.isReport&&e.weekValue?'<div style="font-size:13px;color:'+C.text+';margin-bottom:6px;">📈 '+(e.weekValue.monthly?'최근 값':'이번 주 값')+' · '+esc(weekValueText(e.weekValue))+'</div>':'')+
+   (link?'<div style="margin-bottom:12px;"><a href="'+esc(link)+'" style="font-size:13px;color:'+C.blue+';text-decoration:none;"><span style="color:'+C.blue+';">'+(e.isReport?'🔗 출처 보기 ('+srcLabel(link)+')':'🔗 기사 원문 보기')+'</span></a></div>':'')+
    g.entries.map(function(x){return commentBlock(x,o);}).join(COMMENT_DIVIDER)+
   '</td></tr></table>';
 }
@@ -160,9 +164,9 @@ function buildText(r){
   const groups=groupByPost(r.entries);
   return r.name+'님, 오늘 선정된 이슈 댓글 '+r.entries.length+'건입니다.'+(groups.length<r.entries.length?' (시황 '+groups.length+'건)':'')+'\n\n'+groups.map(function(g,i){
     const p=g.post; const link=safeUrl(p.link); const one=g.entries.length===1;
-    const linkLabel=p.isReport?'출처 보기(SunSirs)':'기사 원문'; // 4-다
+    const linkLabel=p.isReport?'출처 보기('+srcLabel(link)+')':'기사 원문'; // 4-다
     // 댓글 1건인 게시물은 예전과 똑같은 모양(기사 원문 줄이 댓글 아래), 2건 이상이면 기사 원문은 게시물 줄 바로 아래 한 번
-    return (i+1)+'. ['+(p.materialName||'')+'] '+(p.postSummary||p.postTitle)+(p.isReport&&p.weekValue?'\n   이번 주 값: '+weekValueText(p.weekValue):'')+(!one&&link?'\n   '+linkLabel+': '+link:'')+'\n'+
+    return (i+1)+'. ['+(p.materialName||'')+'] '+(p.postSummary||p.postTitle)+(p.isReport&&p.weekValue?'\n   '+(p.weekValue.monthly?'최근 값':'이번 주 값')+': '+weekValueText(p.weekValue):'')+(!one&&link?'\n   '+linkLabel+': '+link:'')+'\n'+
       g.entries.map(function(e){
         return (e.itemName?'   품목: '+(e.customer?e.customer+' / ':'')+e.itemName+(e.groupText||'')+'\n':'')+
           '   '+e.authorName+' '+(e.authorRole||'')+': '+String(e.content).replace(/\n/g,'\n   ')+

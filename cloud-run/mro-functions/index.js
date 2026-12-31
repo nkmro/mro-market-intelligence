@@ -7272,7 +7272,7 @@ exports.reportBatchTest = async (req, res) => {
       if (doneNow[x.job.t.postName]) { x.status = 'dup'; return; }
       doneNow[x.job.t.postName] = true;
       newRows.push(reportPost.buildRow({ id: crypto.randomUUID(), code: x.job.t.code, postName: x.job.t.postName, title: x.r.title, summary: x.r.summary,
-        link: reportPost.sunsirsLink(x.stats), pubDate: x.stats[0].date, createdSerial: createdSerial, k: x.r.k }));
+        link: reportPost.sunsirsLink(x.stats), pubDate: reportPost.pubDateOf(x.stats), createdSerial: createdSerial, k: x.r.k }));
     });
     let appendedAt = null;
     if (newRows.length) {
