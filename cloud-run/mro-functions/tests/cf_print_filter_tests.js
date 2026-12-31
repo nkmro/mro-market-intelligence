@@ -26,7 +26,7 @@ t('P6 버튼: 고른 칸 on · 0이면 누를 수 없음 · 시스템 고객사 
 {
   const fd = Object.assign({}, d, { final: { at: 'x' } }), hid = (x) => (x.match(/style="display:none"/g) || []).length;
   ctx.cf_.only = ''; ctx.cf_.open = null; const f1 = ctx.cfTable_(fd, '동부 합계'), b1 = ctx.cfTable_(d, '동부 합계');
-  t('G1 확정된 달: 연결 고객사 3줄이 접힘 · 계열에는 이름과 곳 수만(매입 미마감·이익 고침 글자 없음) · 연결 안 된 고객사와 합계는 보임', hid(f1) === 3 && (f1.match(/class="cf-gr shut"/g) || []).length === 2 && /가산 <small>2곳<\/small>/.test(f1) && !/이익 고침/.test(f1) && !/class="cf-k/.test(f1.split('cf-gr shut')[1].split('</td>')[0]) && !/display:none"><td class="l sticky sys">다온/.test(f1) && /동부 합계/.test(f1), f1);
+  t('G1 확정된 달: 연결 고객사 3줄이 접힘 · 계열에는 이름만(세모·곳 수·매입 미마감·이익 고침 글자 없음) · 연결 안 된 고객사와 합계는 보임', hid(f1) === 3 && (f1.match(/class="cf-gr shut"/g) || []).length === 2 && /펼쳐지거나 접혀요">가산<\/button><\/td>/.test(f1) && !/이익 고침/.test(f1) && !/class="cf-k/.test(f1.split('cf-gr shut')[1].split('</td>')[0]) && !/display:none"><td class="l sticky sys">다온/.test(f1) && /동부 합계/.test(f1), f1);
   t('G2 확정 전: 접힌 줄도 누르는 단추도 없음', hid(b1) === 0 && !/cf-gr|cf-gbtn|cfToggle_/.test(b1));
   ctx.cf_.only = 'edited'; const f2 = ctx.cfTable_(fd, '동부 합계');
   t('G3 한눈에로 골라 볼 때는 펼쳐서 보임', hid(f2) === 0 && /가산1/.test(f2)); ctx.cf_.only = '';
