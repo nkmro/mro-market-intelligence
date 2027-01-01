@@ -9805,11 +9805,11 @@ function foldSteps_(key, on, html) { return on ? `<div class="fold-steps" data-f
 function spWideBtn_(wide, style, noPt) { return `<span class="pt-box" style="${style}"><span class="sp-widebox"><button type="button" class="pf-btn" onclick="spWide_()">${wide ? '⤡ 원래 크기' : '⤢ 넓게 보기'}</button>${wide ? '<small>Esc 키를 누르면 원래 크기</small>' : ''}</span>${noPt ? '' : '<button type="button" class="pf-btn" title="회의용: 표가 크게 보이게 메뉴·관리 줄을 숨기고 전체 화면으로" onclick="pt_(true)">🖥 PT모드</button>'}</span>`; }
 // 2026-12-31 재홍님: PT모드(실적 회의) — 넓게 보기 + 전체 화면. 끝내기 = [✕ PT 끝내기] 또는 Esc(전체 화면이 풀리면 같이 끝남). 전체 화면이 안 되는 기기에서는 창 안에서만 크게
 function ptOn_() { return document.body.classList.contains('pt-mode'); }
-function ptOff_() { document.body.classList.remove('pt-mode'); if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
+function ptOff_() { document.body.classList.remove('pt-mode'); if (sp_.ptBack && sp_.ptBack === sp_.team + '|' + sp_.ym) sp_.tab = '내입력'; sp_.ptBack = null; if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {}); }
 function pt_(on) {
   if (on === ptOn_()) return;
   if (on) {
-    document.body.classList.add('pt-mode'); if (sp_.tab === '내입력') sp_.tab = '재고';
+    document.body.classList.add('pt-mode'); if (sp_.tab === '내입력') { sp_.ptBack = sp_.team + '|' + sp_.ym; sp_.tab = '재고'; } // 2027-01-01 재홍님: 끝나면 [내 입력]으로 돌아옴(그 사이 다른 탭·팀·달을 고르면 그대로)
     const el = document.documentElement, p = el.requestFullscreen ? el.requestFullscreen() : null; if (p && p.catch) p.catch(function () {});
   } else ptOff_();
   if (document.getElementById('confirmed-view').style.display !== 'none') cfRender_(); else spRender_();
@@ -9833,8 +9833,8 @@ window.addEventListener('keydown', function (e) {
   if (ptOn_()) { pt_(false); return; }
   if (document.body.classList.contains('sp-wide')) spWide_();
 }, true);
-function spTab_(k) { sp_.tab = k; sp_.open = null; spRender_(); }
-function spOnly_(k) { sp_.only = sp_.only === k ? '' : k; sp_.tab = '목록'; spRender_(); }
+function spTab_(k) { sp_.tab = k; sp_.ptBack = null; sp_.open = null; spRender_(); }
+function spOnly_(k) { sp_.only = sp_.only === k ? '' : k; sp_.tab = '목록'; sp_.ptBack = null; spRender_(); }
 function spExpand_(kind, bi, bucket) { const o = sp_.open; sp_.open = o && o.kind === kind && o.bi === bi && o.bucket === bucket ? null : { kind: kind, bi: bi, bucket: bucket }; spRender_(); }
 function spSteps_(r) {
   const up = r.lastUpload, n = (r.cards || []).filter(function (c) { return c.uploaded; }).length;

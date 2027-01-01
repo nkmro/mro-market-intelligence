@@ -421,7 +421,7 @@ const at = (date, h, m) => Date.parse(date + 'T00:00:00Z') - KST + (h || 0) * 36
     const run = async (urls, news, cites) => R.makeText({ postName: '펄프' }, [{ name: '펄프', item: 'Wood pulp', id: '1', value: 5000, unit: '위안/톤', date: '2026-12-29', w1: 1, m1: null, m3: null }],
       { deadlineMs: NOW + 200000, callTimeoutMs: 1000, now: () => NOW, allow: A, news, callAi: async () => ({ httpStatus: 200, ms: 5, json: resp(ANS, cites || [], 1, urls), tokens: 1 }) });
     const r1 = await run([35620, 30981, 37875, 38049, 37875, 99].map(jp), B);
-    t('P5 맞는 기사만 근거로(영어판 주소·사이트 1개), 결과 기록', JSON.parse(r1.k).map((x) => x.u).join() === 'https://www.sunsirs.com/uk/detail_news-37875.html' && r1.kFrom === 'search' && r1.news.join() === '99:none,30981:old,35620:name,37875:ok,38049:ok', r1);
+    t('P5 맞는 기사만 근거로(영어판 주소·사이트 1개 — 2027-01-01부터 가장 최근 것), 결과 기록', JSON.parse(r1.k).map((x) => x.u).join() === 'https://www.sunsirs.com/uk/detail_news-38049.html' && r1.kFrom === 'search' && r1.news.join() === '99:none,30981:old,35620:name,37875:ok,38049:ok', r1);
     for (const [n, bk] of [['표가 비었어도', {}], ['표를 안 줘도', undefined]]) { const r3 = await run([jp(37875), 'https://www.icis.com/pulp-price'], bk);
       t('P6 ' + n + ' 리포트는 그대로, 그 기사만 뺌', r3.mode === 'ai' && JSON.parse(r3.k).map((x) => x.u).join() === 'https://www.icis.com/pulp-price' && r3.news.join() === '37875:none', r3); }
     const r5 = await run([jp(37875)], B, [cite('https://www.icis.com/pulp', 'x')]);
