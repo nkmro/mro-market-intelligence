@@ -6779,7 +6779,8 @@ function mpKecoCollect_(srcVals, have, now, stamp, problems) {
     const got = mpKecoFetch_(y);
     if (got.err) { problems.push('환경공단: ' + got.err); return []; }
     const out = mpKecoLines_(want, got.rows, have, stamp);
-    if (day === 10 && lack().length === want.length) problems.push('환경공단: ' + m + '월 자료가 아직 공개되지 않음'); // 보통 25일 공개 — 다음 달 10일까지 없으면 한 번 알림
+    const left = lack(); // 보통 25일 공개 — 다음 달 10일까지 없으면 한 번 알림(2027-01-01 7-다: 일부 품목만 빠져도)
+    if (day === 10 && left.length) problems.push('환경공단: ' + m + '월 자료' + (left.length === want.length ? '가 아직 공개되지 않음' : '에 일부 품목이 없음 — ' + left.map(function (w) { return w.name + ' ' + w.item; }).join(', ') + '(지난 값이 그대로 보임)'));
     return out;
   } catch (e) { problems.push('환경공단: 처리 중 문제가 생겨 이번에는 건너뜀'); return []; }
 }

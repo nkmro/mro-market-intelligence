@@ -93,6 +93,14 @@ x = env({ src: SRC, throws: true }); x.ctx.col(); t('C8 접속 오류여도 SunS
 x = env({}); x.ctx.col(); t('C9 국내 줄이 없으면(준비 전) 부르지 않음', x.calls.length === 0 && x.mails.length === 0);
 x = env({ src: [SUN].concat(ROWS.map(r => { const c = r.slice(); c[12] = 'N'; return c; })) }); x.ctx.col(); t('C10 사용=N이면 받지 않음', x.calls.length === 0);
 
+// 2027-01-01 7-다: 일부 품목만 빠진 달도 10일에 알림
+const part = y => { const a = api(y); a.data = a.data.filter(d => !(/신문지|철스크랩/.test(d.MATERIAL_NAME) && /^2026\D?12$/.test(d.INPUT_YYMM))); return a; };
+x = env({ src: SRC, price: nov, body: part, now: '2027-01-10T02:10:00+09:00' }); x.ctx.col();
+t('C11 12월에 신문지·고철만 빠짐 → 받은 2개는 저장, 메일 1통에 빠진 이름만', x.keco().filter(r => r[0] === '2026-12-10').map(r => r[3]).sort().join() === 'K010201,K020101' && x.mails.length === 1 && /12월 자료에 일부 품목이 없음 — 폐지\(국내\) 신문지, 고철\(국내\) 철스크랩\(/.test(x.mails[0]) && !/골판지|공개되지/.test(x.mails[0]), x.mails);
+t('C12 일부 문제로 보냄(다시 시도 예약 없음)', /일부 문제/.test(J(x.mails)) && !x.props.RETRY, [x.mails, x.props]);
+['2027-01-09', '2027-01-11', '2026-12-26'].forEach(d => { x = env({ src: SRC, price: nov, body: part, now: d + 'T02:10:00+09:00' }); x.ctx.col(); t('C13 10일이 아니면 조용함(' + d + ')', x.mails.length === 0 && x.calls.length === 1, x.mails); });
+x = env({ src: SRC, price: nov, now: '2027-01-10T02:10:00+09:00' }); x.ctx.col(); t('C14 10일에 네 품목을 다 받으면 메일 없음', x.mails.length === 0 && x.keco().filter(r => r[0] === '2026-12-10').length === 4, x.mails);
+
 // ── K: 키 보호
 const leak = [env({ throws: true, src: SRC }), env({ body: err('E003'), src: SRC }), env({ http: 500, src: SRC }), env({ src: SRC })]; leak.forEach(z => { z.ctx.col(); z.ctx.setup(); });
 t('K1 기록·메일·시트 어디에도 키·아이디가 없음', leak.every(z => !z.all().includes(KEY) && !z.all().includes(USER)));
